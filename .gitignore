@@ -1,0 +1,63 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+test-results/
+playwright-report/
+
+# next.js
+/.next/
+/.next-uji/
+/out/
+
+# production
+/build
+
+# misc
+.DS_Store
+.vscode/
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# env files (can opt-in for committing if needed)
+.env*
+!.env.example
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+scripts/hasil/
+
+# ekstensi hasil bangun
+ekstensi/dist/
+
+# rekaman panggilan AI untuk uji manual (berisi data pribadi)
+/jejak-ai/
+
+# catatan internal & uji E2E lokal (tidak dipublikasikan ke GitHub)
+/e2e/
+/docs/temuan/
+/docs/fase-4.md
+/docs/port-skp2026.md
+/docs/rencana-berbayar-dan-tahun-2027.md
+/docs/rencana-fitur-lanjutan.md
+/docs/rencana-skill-soul-memory.md
+/docs/UJI-MANUAL.md

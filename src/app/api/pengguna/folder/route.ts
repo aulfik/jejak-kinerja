@@ -1,0 +1,25 @@
+import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { rapikanFolder } from "@/lib/bukti";
+
+// Ubah folder Drive utama pengguna (cadangan bila log dan RHK tidak punya tautan).
+export async function PATCH(request: Request) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ galat: "Silakan masuk dulu." }, { status: 401 });
+
+  const body = await request.json().catch(() => null);
+  const folder = rapikanFolder(body?.folderDriveUtama);
+  if (!folder.ok) return NextResponse.json({ galat: folder.galat }, { status: 400 });
+
+  const { data, error } = await supabase
+    .from("profiles")
+    .update({ folder_drive_utama: folder.nilai })
+    .eq("id", user.id)
+    .select("folder_drive_utama")
+    .maybeSingle();
+  if (error || !data) return NextResponse.json({ galat: "Gagal menyimpan folder." }, { status: 500 });
+  return NextResponse.json({ folderDriveUtama: data.folder_drive_utama });
+}

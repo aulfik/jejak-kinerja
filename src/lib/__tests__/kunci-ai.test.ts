@@ -1,0 +1,47 @@
+import { describe, expect, it, vi } from "vitest";
+import { SkemaHapusKunciAi, SkemaSimpanKunciAi, samarkanKunci, validasiFormatKunci } from "@/lib/kunci-ai";
+import { dekripsiKunci, enkripsiKunci } from "@/lib/kunci-ai-kripto";
+
+describe("kunci API pribadi (BYOK) & kripto AES-256-GCM", () => {
+  it("memvalidasi awalan sk-ant- vs sk- dan menyamarkan hint", () => {
+    const okAnthropic = validasiFormatKunci("anthropic", "  sk-ant-api03-abcdef1234567890xyz  ");
+    expect(okAnthropic.ok).toBe(true);
+    if (okAnthropic.ok) expect(okAnthropic.hint).toBe("sk-ant-...0xyz");
+
+    expect(validasiFormatKunci("anthropic", "sk-proj-1234567890abcdef").ok).toBe(false);
+    expect(validasiFormatKunci("openai", "sk-ant-api03-1234567890abcdef").ok).toBe(false);
+    expect(validasiFormatKunci("openai", "sk-proj-1234567890abcd").ok).toBe(true);
+    expect(samarkanKunci("sk-proj-1234567890abcd")).toBe("sk-...abcd");
+  });
+
+  it("melakukan enkripsi dan dekripsi round-trip serta menolak ciphertext terubah", () => {
+    const rahasia = "sk-ant-api03-rahasia-pengujian-1234567890";
+    const ct = enkripsiKunci(rahasia);
+    expect(ct.startsWith("v1.")).toBe(true);
+    expect(ct).not.toContain("rahasia");
+    expect(dekripsiKunci(ct)).toBe(rahasia);
+
+    const bagian = ct.split(".");
+    const rusak = `${bagian[0]}.${bagian[1]}.${bagian[2]}.${bagian[3].slice(0, -2)}AA`;
+    expect(() => dekripsiKunci(rusak)).toThrow();
+  });
+
+  it("menolak fallback lokal saat produksi VPS tanpa BYOK_ENCRYPTION_KEY", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("BYOK_ENCRYPTION_KEY", "");
+    vi.stubEnv("BYOK_ALLOW_DEV_FALLBACK", "");
+    try {
+      expect(() => enkripsiKunci("sk-ant-api03-rahasia-pengujian-1234567890")).toThrow(
+        "Kunci enkripsi BYOK belum diatur di lingkungan produksi.",
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("memvalidasi skema simpan dan hapus pengaturan kunci", () => {
+    expect(SkemaSimpanKunciAi.safeParse({ penyedia: "anthropic", modelAnthropic: "claude-sonnet-4-5" }).success).toBe(true);
+    expect(SkemaSimpanKunciAi.safeParse({ penyedia: "openai", modelOpenai: "model-palsu" }).success).toBe(false);
+    expect(SkemaHapusKunciAi.safeParse({ target: "semua" }).success).toBe(true);
+  });
+});

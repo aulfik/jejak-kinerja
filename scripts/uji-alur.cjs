@@ -1,0 +1,368 @@
+// Uji alur Jejak Kinerja tanpa AI (tidak memakai kredit API). Butuh `npm run db:start` dan `npm run dev`.
+// login OTP via Mailpit, endpoint app dengan cookie sesi, dan RLS.
+const { createRequire } = require("node:module");
+const fs = require("node:fs");
+const path = require("node:path");
+const REPO = path.resolve(__dirname, "..");
+const req = createRequire(REPO + "/package.json");
+const { createServerClient } = req("@supabase/ssr");
+
+// Nilai dari .env.local; env proses didahulukan supaya uji bisa diarahkan ke stack atau port lain.
+const berkasEnv = fs.existsSync(REPO + "/.env.local") ? fs.readFileSync(REPO + "/.env.local", "utf8") : "";
+const env = {
+  ...Object.fromEntries(
+    berkasEnv.split("\n").filter((l) => l.includes("=") && !l.startsWith("#"))
+      .map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]),
+  ),
+  ...process.env,
+};
+const URL_SB = env.NEXT_PUBLIC_SUPABASE_URL;
+const KEY = env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+const APP = process.env.APP_URL || "http://localhost:3000";
+const MAILPIT = env.MAILPIT_URL || "http://127.0.0.1:54324";
+
+let gagal = 0;
+function cek(nama, ok, info = "") {
+  console.log(`${ok ? "OK  " : "GAGAL"} ${nama}${info ? " — " + info : ""}`);
+  if (!ok) gagal++;
+}
+
+async function masuk(email) {
+  const jar = new Map();
+  const sb = createServerClient(URL_SB, KEY, {
+    cookies: {
+      getAll: () => [...jar].map(([name, value]) => ({ name, value })),
+      setAll: (list) => list.forEach(({ name, value }) => (value ? jar.set(name, value) : jar.delete(name))),
+    },
+  });
+  // Jangan menghapus isi Mailpit: uji lain bisa sedang menunggu kodenya. Email dicari per penerima.
+  const { error } = await sb.auth.signInWithOtp({ email });
+  if (error) throw error;
+  let kode = null;
+  for (let i = 0; i < 20 && !kode; i++) {
+    await new Promise((r) => setTimeout(r, 300));
+    const daftar = await (await fetch(`${MAILPIT}/api/v1/messages`)).json();
+    const m = daftar.messages?.find((x) => x.To?.some((t) => t.Address === email));
+    if (m) {
+      const isi = await (await fetch(`${MAILPIT}/api/v1/message/${m.ID}`)).json();
+      kode = (isi.Text || isi.HTML || "").match(/\b(\d{6})\b/)?.[1] ?? null;
+    }
+  }
+  if (!kode) throw new Error("kode OTP tidak ditemukan di Mailpit");
+  const { data, error: e2 } = await sb.auth.verifyOtp({ email, token: kode, type: "email" });
+  if (e2) throw e2;
+  const cookie = [...jar].map(([n, v]) => `${n}=${v}`).join("; ");
+  return { sb, user: data.user, cookie };
+}
+
+async function app(cookie, path, init = {}) {
+  const res = await fetch(APP + path, {
+    redirect: "manual",
+    ...init,
+    headers: { cookie, "Content-Type": "application/json", ...(init.headers || {}) },
+  });
+  const teks = await res.text();
+  let json = null;
+  try { json = JSON.parse(teks); } catch {}
+  return { status: res.status, teks, json };
+}
+
+const DRAF = {
+  dokumenDikenali: true, tahun: 2026, periode: "01 Januari 2026 s/d 31 Desember 2026", pendekatan: "Kualitatif",
+  instansi: "Universitas Contoh",
+  pegawai: { nama: "Dosen Contoh, S.T., M.T.", nip: "199001012020121001", pangkatGol: "Penata Muda Tk. I (III/b)", jabatan: "Asisten Ahli", unitKerja: "Jurusan Contoh" },
+  pejabatPenilai: { nama: "Ketua Jurusan Contoh", nip: null, pangkatGol: null, jabatan: "Ketua Jurusan", unitKerja: "Jurusan Contoh" },
+  periodeEvaluasi: "triwulanan",
+  rhk: [
+    { code: "U-1", jenis: "Utama", title: "Terlaksananya pembelajaran mata kuliah sesuai RPS (Penugasan dari Ketua Jurusan)", shortTitle: "Pembelajaran Mata Kuliah", penugasanDari: ["Ketua Jurusan"],
+      indikator: [{ teks: "Persentase perkuliahan terlaksana 100%", aspek: ["kuantitas"], target: { operator: "=", nilai: 100, satuan: "%", per: null, catatan: null }, jenisBukti: [], catatan: "" }],
+      targetDeskripsi: "100% perkuliahan terlaksana", defaultSatuan: "Pertemuan" },
+    { code: "T-1", jenis: "Tambahan", title: "Tim akreditasi program studi (Penugasan dari Dekan)", shortTitle: "Tim Akreditasi", penugasanDari: ["Dekan"],
+      indikator: [{ teks: "SK Penugasan; Laporan Kegiatan", aspek: [], target: null, jenisBukti: ["SK Penugasan", "Laporan Kegiatan"], catatan: "" }],
+      targetDeskripsi: "SK dan laporan tersedia", defaultSatuan: "Kegiatan" },
+  ],
+  perilaku: [], lampiran: { dukunganSumberDaya: [], skemaPertanggungjawaban: ["Dilaporkan setiap triwulan"], konsekuensi: [] },
+  hitungan: { rhkUtamaDiDokumen: 1, rhkTambahanDiDokumen: 1 }, peringatan: [], dokumenLain: [],
+};
+
+(async () => {
+  // 0. Pengujian Halaman Depan & Middleware Selamat Datang (Tamu vs Pengguna Masuk)
+  const rTamu = await app("", "/");
+  cek("GET / tanpa login me-rewrite ke selamat-datang", rTamu.status === 200 && rTamu.teks.includes("Jejak Kinerja") && rTamu.teks.includes("Ceritakan Kegiatan Harian Anda"));
+
+  const rLanding = await app("", "/selamat-datang");
+  cek("GET /selamat-datang langsung mengembalikan 200", rLanding.status === 200 && rLanding.teks.includes("Ceritakan Kegiatan Harian Anda"));
+
+  const stamp = Date.now();
+  const A = await masuk(`a${stamp}@contoh.test`);
+  cek("pengguna A masuk dengan OTP", !!A.user);
+
+  const rMasukLanding = await app(A.cookie, "/selamat-datang");
+  cek("GET /selamat-datang saat sudah masuk dialihkan ke /", rMasukLanding.status === 307 || rMasukLanding.status === 308);
+
+  const B = await masuk(`b${stamp}@contoh.test`);
+  cek("pengguna B masuk dengan OTP", !!B.user);
+
+  const { data: profil } = await A.sb.from("profiles").select("id").eq("id", A.user.id).maybeSingle();
+  cek("profil dibuat otomatis oleh trigger", !!profil);
+
+  let r = await app(A.cookie, "/");
+  cek("beranda A tanpa Rencana SKP", r.status === 200 && r.teks.includes("Masukkan Rencana SKP"), `status ${r.status}`);
+
+  r = await app(A.cookie, "/api/impor/simpan", { method: "POST", body: JSON.stringify(DRAF) });
+  cek("simpan Rencana SKP", r.status === 200 && r.json?.jumlahRhk === 2, JSON.stringify(r.json));
+
+  r = await app(A.cookie, "/rencana");
+  cek("halaman Rencana SKP menampilkan RHK", r.teks.includes("Pembelajaran Mata Kuliah") && r.teks.includes("Tim Akreditasi"));
+
+  r = await app(A.cookie, "/api/impor/simpan", { method: "POST", body: JSON.stringify(DRAF) });
+  const { data: versi } = await A.sb.from("rencana_skp").select("versi, status").order("versi");
+  cek("impor ulang mengarsipkan versi lama", JSON.stringify(versi) === JSON.stringify([{ versi: 1, status: "arsip" }, { versi: 2, status: "aktif" }]), JSON.stringify(versi));
+
+  const { data: rhkA } = await A.sb.from("rhk").select("id, code, rencana_skp!inner(status)").eq("rencana_skp.status", "aktif").order("urutan");
+  const u1 = rhkA.find((x) => x.code === "U-1");
+
+  r = await app(A.cookie, "/api/log", { method: "POST", body: JSON.stringify({
+    tanggal: "2026-10-28", rhkId: u1.id, namaAktivitas: "Perkuliahan Statistika Kelas B Pertemuan ke-9",
+    deskripsi: "Terlaksana perkuliahan Statistika Kelas B pertemuan ke-9; presensi terinput di sistem akademik.",
+    kuantitas: 1, satuan: "Pertemuan", dokumenPendukung: ["Presensi", "BAP"], isHoliday: false }) });
+  cek("simpan log", r.status === 200 && !!r.json?.id, JSON.stringify(r.json));
+  const logId = r.json?.id;
+
+  r = await app(A.cookie, "/api/log", { method: "POST", body: JSON.stringify({
+    tanggal: "2026-10-28", rhkId: null, namaAktivitas: "x", deskripsi: "deskripsi cukup panjang", kuantitas: 1, satuan: "x", dokumenPendukung: [], isHoliday: false }) });
+  cek("log tanpa RHK ditolak", r.status === 400, r.json?.galat);
+
+  r = await app(A.cookie, "/log?tw=TW4");
+  cek("halaman Log menampilkan log + tombol salin", r.teks.includes("Pertemuan ke-9") && r.teks.includes("Salin"));
+
+  r = await app(A.cookie, "/api/realisasi/simpan", { method: "POST", body: JSON.stringify({ rhkId: u1.id, periode: "TW4", tahun: 2026, teks: "Terlaksana 1 pertemuan; Sumber data: Presensi;" }) });
+  cek("simpan realisasi", r.status === 200, JSON.stringify(r.json));
+  r = await app(A.cookie, "/realisasi?periode=TW4");
+  cek("halaman Realisasi menampilkan teks tersimpan", r.teks.includes("Terlaksana 1 pertemuan"));
+
+  // Tambah entri log bertanggal masa depan (terjadwal) untuk A
+  const rJadwal = await app(A.cookie, "/api/log", { method: "POST", body: JSON.stringify({
+    tanggal: "2026-12-30", rhkId: u1.id, namaAktivitas: "Jadwal Evaluasi Akhir Semester Statistika",
+    deskripsi: "Rencana pelaksanaan evaluasi akhir semester di ruang kelas dan pengawasan.",
+    kuantitas: 2, satuan: "Pertemuan", dokumenPendukung: ["Jadwal"], isHoliday: false }) });
+  cek("simpan log terjadwal (masa depan)", rJadwal.status === 200 && !!rJadwal.json?.id, JSON.stringify(rJadwal.json));
+  const jadwalLogId = rJadwal.json?.id;
+
+  // Verifikasi statistik RHK ber-RLS & logika isTerjadwal
+  const rStatsA = await app(A.cookie, `/api/rhk/statistik?rhkId=${u1.id}`);
+  const statU1A = rStatsA.json?.stats?.[u1.id];
+  cek("Log terjadwal tidak masuk hitungan realisasi",
+    statU1A && statU1A.totalLogs === 1 && statU1A.totalOutput === 1 && statU1A.terjadwal === 1,
+    JSON.stringify(statU1A)
+  );
+
+  const rStatsB = await app(B.cookie, `/api/rhk/statistik?rhkId=${u1.id}`);
+  const statU1B = rStatsB.json?.stats?.[u1.id];
+  cek("Statistik hanya menghitung log milik user yang login",
+    !statU1B || statU1B.totalLogs === 0,
+    JSON.stringify(statU1B)
+  );
+
+  // Verifikasi ekspor CSV ber-RLS dan UTF-8 BOM
+  const resCsvA = await fetch(APP + "/api/log/ekspor?tw=TW4", { headers: { cookie: A.cookie } });
+  const bufA = Buffer.from(await resCsvA.arrayBuffer());
+  const hasBomA = bufA[0] === 0xEF && bufA[1] === 0xBB && bufA[2] === 0xBF;
+  const teksCsvA = bufA.toString("utf8");
+  cek("Ekspor CSV A menghasilkan UTF-8 BOM dan data kegiatan",
+    resCsvA.status === 200 && hasBomA && teksCsvA.includes("Perkuliahan Statistika Kelas B Pertemuan ke-9")
+  );
+
+  const resCsvB = await fetch(APP + "/api/log/ekspor?tw=TW4", { headers: { cookie: B.cookie } });
+  const bufB = Buffer.from(await resCsvB.arrayBuffer());
+  const teksCsvB = bufB.toString("utf8");
+  cek("Ekspor CSV hanya berisi data milik user yang login",
+    resCsvB.status === 200 && !teksCsvB.includes("Perkuliahan Statistika")
+  );
+
+  // RLS: B tidak melihat dan tidak bisa mengubah data A.
+  const { data: logB } = await B.sb.from("logs").select("id");
+  cek("RLS: B tidak melihat log A", logB.length === 0);
+  const { data: rencanaB } = await B.sb.from("rencana_skp").select("id");
+  cek("RLS: B tidak melihat Rencana SKP A", rencanaB.length === 0);
+  r = await app(B.cookie, `/api/log/${logId}`, { method: "DELETE" });
+  cek("B tidak bisa menghapus log A", r.status === 404, `status ${r.status}`);
+  r = await app(B.cookie, "/api/log", { method: "POST", body: JSON.stringify({
+    tanggal: "2026-10-28", rhkId: u1.id, namaAktivitas: "susup", deskripsi: "mencoba memakai RHK pengguna lain", kuantitas: 1, satuan: "x", dokumenPendukung: [], isHoliday: false }) });
+  cek("B tidak bisa memakai RHK A", r.status === 400, r.json?.galat);
+  r = await app(B.cookie, "/api/realisasi/simpan", { method: "POST", body: JSON.stringify({ rhkId: u1.id, periode: "TW4", tahun: 2026, teks: "timpa" }) });
+  cek("B tidak bisa menimpa realisasi A", r.status === 400, r.json?.galat);
+
+  // Pemeriksaan PUT /api/log/[id]
+  // 1. Pengguna A bisa mengubah lognya sendiri (200 dan isinya berubah)
+  r = await app(A.cookie, `/api/log/${logId}`, {
+    method: "PUT",
+    body: JSON.stringify({
+      tanggal: "2026-10-29",
+      rhkId: u1.id,
+      namaAktivitas: "Perkuliahan Statistika Kelas B Pertemuan ke-9 (diedit)",
+      deskripsi: "Terlaksana perkuliahan Statistika Kelas B pertemuan ke-9; presensi terinput di sistem akademik (diedit).",
+      kuantitas: 1,
+      satuan: "Pertemuan",
+      dokumenPendukung: ["Presensi", "BAP"],
+      isHoliday: false,
+    }),
+  });
+  const { data: logDiedit } = await A.sb.from("logs").select("nama_aktivitas, tanggal").eq("id", logId).single();
+  cek("pengguna A bisa mengubah lognya sendiri", r.status === 200 && logDiedit?.nama_aktivitas?.includes("(diedit)") && logDiedit?.tanggal === "2026-10-29", JSON.stringify(r.json));
+
+  // 2. Pengguna B tidak bisa mengubah log A (404)
+  r = await app(B.cookie, `/api/log/${logId}`, {
+    method: "PUT",
+    body: JSON.stringify({
+      tanggal: "2026-10-28",
+      rhkId: u1.id,
+      namaAktivitas: "B mencoba mengubah log A",
+      deskripsi: "deskripsi usaha ubah oleh pengguna B",
+      kuantitas: 1,
+      satuan: "Pertemuan",
+      dokumenPendukung: [],
+      isHoliday: false,
+    }),
+  });
+  cek("pengguna B tidak bisa mengubah log A", r.status === 404, `status ${r.status}`);
+
+  // 3. RHK milik pengguna lain ditolak (400)
+  const C = await masuk(`c${stamp}@contoh.test`);
+  await app(C.cookie, "/api/impor/simpan", { method: "POST", body: JSON.stringify(DRAF) });
+  const { data: rhkC } = await C.sb.from("rhk").select("id").order("urutan");
+  const rhkMilikC = rhkC?.[0]?.id;
+
+  r = await app(A.cookie, `/api/log/${logId}`, {
+    method: "PUT",
+    body: JSON.stringify({
+      tanggal: "2026-10-29",
+      rhkId: rhkMilikC,
+      namaAktivitas: "A mencoba memakai RHK milik pengguna lain",
+      deskripsi: "deskripsi pengujian RHK orang lain",
+      kuantitas: 1,
+      satuan: "Pertemuan",
+      dokumenPendukung: [],
+      isHoliday: false,
+    }),
+  });
+  cek("RHK milik pengguna lain ditolak saat update log", r.status === 400, r.json?.galat);
+
+  // RLS langganan: pengguna tidak bisa menambah atau mengubah baris langganan sendiri.
+  const { error: eLanggananIns } = await A.sb.from("langganan").insert({
+    user_id: A.user.id,
+    berbayar_sampai: "2030-01-01",
+  });
+  cek("RLS: pengguna tidak bisa menyisipkan baris langganan sendiri", !!eLanggananIns);
+
+  const { error: eLanggananUpd, data: dLanggananUpd } = await A.sb
+    .from("langganan")
+    .update({ berbayar_sampai: "2030-01-01" })
+    .eq("user_id", A.user.id)
+    .select();
+  cek("RLS: pengguna tidak bisa mengubah baris langganan sendiri", !!eLanggananUpd || !dLanggananUpd || dLanggananUpd.length === 0);
+
+  const { data: langgananA, error: eLanggananSel } = await A.sb
+    .from("langganan")
+    .select("*")
+    .eq("user_id", A.user.id);
+  cek("RLS: pengguna bisa membaca langganan sendiri", !eLanggananSel && Array.isArray(langgananA));
+
+  // ai_usage: boleh tambah, tidak bisa hapus.
+  await A.sb.from("ai_usage").insert({ user_id: A.user.id, fitur: "log", model: "uji", input_tokens: 1, permintaan_id: crypto.randomUUID() });
+  await A.sb.from("ai_usage").delete().eq("user_id", A.user.id);
+  const { data: usage } = await A.sb.from("ai_usage").select("id");
+  cek("ai_usage tidak bisa dihapus pengguna", usage.length === 1);
+
+  if (jadwalLogId) {
+    await app(A.cookie, `/api/log/${jadwalLogId}`, { method: "DELETE" });
+  }
+  r = await app(A.cookie, `/api/log/${logId}`, { method: "DELETE" });
+  cek("A menghapus lognya sendiri", r.status === 200);
+
+  // Tanpa memanggil AI: pengguna tanpa Rencana SKP ditolak sebelum model dipanggil.
+  r = await app(B.cookie, "/api/catat", { method: "POST", body: JSON.stringify({ pesan: "tadi mengajar" }) });
+  cek("catat tanpa Rencana SKP ditolak dengan pesan jelas", r.status === 400 && /Rencana SKP/.test(r.json?.galat ?? ""), r.json?.galat);
+
+  // Kredit (migrasi 0020): pemakaian yang dicatat memotong kredit, pengguna tidak bisa menambah kredit sendiri.
+  const { data: saldoAwal } = await A.sb.rpc("saldo_kredit");
+  cek("akun baru menerima kredit gratis", Number(saldoAwal?.saldo) > 0, JSON.stringify(saldoAwal));
+  const { error: eMutasi } = await A.sb.from("kredit_mutasi").insert({ user_id: A.user.id, jumlah: 9999, jenis: "beli" });
+  cek("RLS: pengguna tidak bisa menambah mutasi kredit sendiri", !!eMutasi);
+  const { error: eAdmin } = await A.sb.rpc("admin_tambah_kredit", { p_email: `a${stamp}@contoh.test`, p_jumlah: 9999 });
+  cek("pengguna tidak bisa memanggil admin_tambah_kredit", !!eAdmin);
+  const { error: eTahanAsing } = await A.sb.rpc("tahan_kredit", { p_fitur: "bebas", p_permintaan_id: crypto.randomUUID() });
+  cek("tahan_kredit menolak fitur yang tidak dikenal", !!eTahanAsing);
+  // Habiskan kredit dengan baris pemakaian sisipan pengguna (trigger tetap menagih).
+  await A.sb.from("ai_usage").insert({
+    user_id: A.user.id,
+    fitur: "log",
+    model: "uji",
+    output_tokens: Number(saldoAwal?.saldo ?? 0) * 1000,
+    permintaan_id: crypto.randomUUID(),
+  });
+  const { data: saldoHabis } = await A.sb.rpc("saldo_kredit");
+  cek("pemakaian sisipan pengguna tetap memotong kredit", Number(saldoHabis?.saldo) <= 0, JSON.stringify(saldoHabis));
+  r = await app(A.cookie, "/api/catat", { method: "POST", body: JSON.stringify({ pesan: "mengajar lagi" }) });
+  cek("catat ditolak 402 saat kredit habis", r.status === 402 && r.json?.kreditHabis === true, JSON.stringify(r.json));
+  r = await app(A.cookie, "/api/realisasi", { method: "POST", body: JSON.stringify({ periode: "TW4", rhkCode: "U-1" }) });
+  cek("realisasi ditolak 402 saat kredit habis (atau tanpa log, 200 tanpa AI)", r.status === 402 || r.status === 200, JSON.stringify(r.json));
+  // Pengguna tidak bisa memundurkan waktu pemakaian (created_at dikunci).
+  const { error: galatWaktu } = await A.sb.from("ai_usage").insert({ user_id: A.user.id, fitur: "realisasi", model: "uji", created_at: "2020-01-01T00:00:00Z" });
+  cek("pengguna tidak bisa mengisi created_at ai_usage", !!galatWaktu, galatWaktu?.message);
+  const formImpor = new FormData();
+  formImpor.set("teks", "Rencana SKP dosen lengkap ".repeat(20));
+  const resImpor = await fetch(APP + "/api/impor", {
+    method: "POST",
+    headers: { cookie: A.cookie },
+    body: formImpor,
+  });
+  const jsonImpor = await resImpor.json().catch(() => null);
+  cek("impor ditolak 402 saat kredit habis", resImpor.status === 402 && jsonImpor?.kreditHabis === true, JSON.stringify(jsonImpor));
+
+  // 4. Pengujian Fitur Hapus Akun (Hak PDP) & RPC hapus_akun_saya
+  const D = await masuk(`d${stamp}@contoh.test`);
+  await app(D.cookie, "/api/impor/simpan", { method: "POST", body: JSON.stringify(DRAF) });
+  const { data: rhkD } = await D.sb.from("rhk").select("id").order("urutan");
+  await app(D.cookie, "/api/log", {
+    method: "POST",
+    body: JSON.stringify({
+      tanggal: "2026-10-28",
+      rhkId: rhkD[0].id,
+      namaAktivitas: "Kegiatan Pengguna D",
+      deskripsi: "Deskripsi kegiatan D untuk pengujian hapus akun",
+      kuantitas: 1,
+      satuan: "Kegiatan",
+      dokumenPendukung: [],
+      isHoliday: false,
+    }),
+  });
+
+  const { data: logDSebelum } = await D.sb.from("logs").select("id");
+  const { data: rencanaDSebelum } = await D.sb.from("rencana_skp").select("id");
+  cek("data D sebelum dihapus tersimpan", logDSebelum?.length === 1 && rencanaDSebelum?.length === 1);
+
+  const { data: rencanaASebelum } = await A.sb.from("rencana_skp").select("id");
+  cek("data A utuh sebelum penghapusan D", rencanaASebelum?.length >= 1);
+
+  let rHapus = await app(D.cookie, "/api/pengguna/hapus", { method: "POST", body: JSON.stringify({ konfirmasi: "SALAH" }) });
+  cek("hapus akun tanpa konfirmasi 'HAPUS' ditolak 400", rHapus.status === 400);
+
+  rHapus = await app(D.cookie, "/api/pengguna/hapus", { method: "POST", body: JSON.stringify({ konfirmasi: "HAPUS" }) });
+  cek("hapus akun berhasil 200", rHapus.status === 200);
+
+  const { data: profilDSesudah } = await A.sb.from("profiles").select("id").eq("id", D.user.id);
+  const { data: rencanaDSesudah } = await A.sb.from("rencana_skp").select("id").eq("user_id", D.user.id);
+  const { data: logDSesudah } = await A.sb.from("logs").select("id").eq("user_id", D.user.id);
+  cek("setelah dihapus, data pengguna D hilang",
+    (!profilDSesudah || profilDSesudah.length === 0) &&
+    (!rencanaDSesudah || rencanaDSesudah.length === 0) &&
+    (!logDSesudah || logDSesudah.length === 0)
+  );
+
+  const { data: rencanaASesudah } = await A.sb.from("rencana_skp").select("id");
+  cek("setelah D dihapus, data pengguna A tetap utuh", rencanaASesudah?.length === rencanaASebelum?.length);
+
+  console.log(gagal ? `\n${gagal} pemeriksaan GAGAL` : "\nSemua pemeriksaan lulus");
+  process.exit(gagal ? 1 : 0);
+})().catch((e) => { console.error("Galat:", e); process.exit(1); });

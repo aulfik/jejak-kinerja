@@ -1,0 +1,114 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { ItemRealisasi } from "@/lib/ai/realisasi";
+import type { RhkRingkas } from "@/lib/data";
+import { LABEL_PERIODE, type Periode } from "@/lib/periode";
+import { ringkasHitungan } from "@/lib/narasi";
+import { amanXml } from "@/lib/privasi";
+
+/**
+ * Bahan penyusunan realisasi satu RHK pada satu periode: dipakai tombol "Susun" dan chat perbaikan.
+ * Bila RHK tanpa log, item jadi dikembalikan langsung tanpa memanggil model.
+ */
+export async function siapkanKonteksRealisasi(opsi: {
+  supabase: SupabaseClient;
+  rencana: { tahun: number };
+  targetRhk: RhkRingkas;
+  periode: Periode;
+  mulai: string;
+  batasAkhir: string;
+  berjalan: boolean;
+  hariIni: string;
+}): Promise<
+  | { jenis: "langsung"; item: ItemRealisasi }
+  | { jenis: "model"; konteks: string; jumlahLog: number; alasanNonaktif: string | null }
+> {
+  const { supabase, rencana, targetRhk, periode, mulai, batasAkhir, berjalan, hariIni } = opsi;
+  const [{ data: logs }, { data: tersimpan }, { data: terstruktur }, { data: nonaktif }] = await Promise.all([
+    supabase
+      .from("logs")
+      .select("id, tanggal, rhk_id, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung")
+      .eq("rhk_id", targetRhk.id)
+      .eq("is_holiday", false)
+      .gte("tanggal", mulai)
+      .lte("tanggal", batasAkhir)
+      .order("tanggal"),
+    supabase
+      .from("realisasi")
+      .select("rhk_id, periode, teks")
+      .eq("rhk_id", targetRhk.id)
+      .eq("tahun", rencana.tahun),
+    supabase
+      .from("rhk")
+      .select("id, indikator_terstruktur, target_deskripsi")
+      .eq("id", targetRhk.id)
+      .maybeSingle(),
+    // Tanda "tidak aktif di TW ini" dari dosen (tidak berlaku untuk realisasi Tahunan).
+    periode === "Tahunan"
+      ? Promise.resolve({ data: null })
+      : supabase.from("rhk_nonaktif").select("alasan").eq("rhk_id", targetRhk.id).eq("periode", periode).maybeSingle(),
+  ]);
+  const alasanNonaktif = (nonaktif as { alasan: string } | null)?.alasan ?? null;
+
+  const logRhk = logs ?? [];
+
+  // RHK ditandai tidak aktif dan memang tanpa log: alasan dosen dipakai apa adanya, bukan kekurangan.
+  if (logRhk.length === 0 && alasanNonaktif) {
+    const itemNonaktif: ItemRealisasi = {
+      rhkCode: targetRhk.code,
+      narasi: alasanNonaktif,
+      kondisi: "dikosongkan",
+      jejak: "Ditandai tidak aktif oleh dosen pada periode ini",
+      peringatan: [],
+      kekurangan: [],
+    };
+    return { jenis: "langsung", item: itemNonaktif };
+  }
+
+  // Bila tidak ada log pada periode ini, tidak perlu memanggil model (langsung dikosongkan).
+  if (logRhk.length === 0) {
+    const itemKosong: ItemRealisasi = {
+      rhkCode: targetRhk.code,
+      narasi: "",
+      kondisi: "dikosongkan",
+      jejak: "Tidak ada log pada periode ini",
+      peringatan: [],
+      kekurangan:
+        targetRhk.jenis === "Utama"
+          ? [`RHK Utama ${targetRhk.code} belum memiliki log di periode ini`]
+          : [],
+    };
+    return { jenis: "langsung", item: itemKosong };
+  }
+
+  const lain = (tersimpan ?? []).filter((t) => t.periode !== periode && t.teks.trim());
+  const tersimpanIni = (tersimpan ?? []).find((t) => t.periode === periode && t.teks.trim());
+
+  const detailRhk = [
+    `<rhk code="${targetRhk.code}" jenis="${targetRhk.jenis}">`,
+    `Judul: ${targetRhk.title}`,
+    `Target: ${terstruktur?.target_deskripsi ?? "-"}`,
+    `Indikator terstruktur: ${JSON.stringify(terstruktur?.indikator_terstruktur ?? targetRhk.indikator)}`,
+    `Ringkasan hitungan (dihitung server): ${ringkasHitungan(logRhk)}`,
+    `Log (${logRhk.length}):`,
+    ...logRhk.map((l) =>
+      amanXml(
+        `- ${l.id} | ${l.tanggal} | ${l.nama_aktivitas} | ${l.deskripsi} | ${l.kuantitas ?? "-"} ${l.satuan ?? ""} | bukti: ${(l.dokumen_pendukung ?? []).join("; ") || "-"}`,
+      ),
+    ),
+    `Realisasi tersimpan di periode lain: ${lain.length ? amanXml(lain.map((t) => `[${t.periode}] ${t.teks}`).join(" || ")) : "-"}`,
+    `Realisasi tersimpan periode ini (pembanding saja, bukan sumber): ${tersimpanIni ? amanXml(tersimpanIni.teks) : "-"}`,
+    `</rhk>`,
+  ].join("\n");
+
+  const konteks = [
+    `<periode kunci="${periode}" label="${LABEL_PERIODE[periode]}" jenis="${periode === "Tahunan" ? "realisasi akhir" : "realisasi progres"}" status="${berjalan ? "berjalan (sementara)" : "selesai"}">`,
+    `Rentang: ${mulai} s.d. ${batasAkhir}`,
+    `</periode>`,
+    `<hari_ini>${hariIni}</hari_ini>`,
+    `<tahun>${rencana.tahun}</tahun>`,
+    detailRhk,
+  ].join("\n");
+
+  return { jenis: "model", konteks, jumlahLog: logRhk.length, alasanNonaktif };
+}

@@ -1,0 +1,19 @@
+---
+judul: Menyusun realisasi triwulan dan tahunan
+ringkasan: Narasi per RHK dari log Anda, lengkap dengan kekurangan bukti.
+---
+## Menyusun
+
+1. Buka **Realisasi** dan pilih periode (TW1–TW4 atau Tahunan).
+2. Tekan **Susun dengan AI**. AI menyusun narasi untuk setiap RHK dari log pada periode itu, paling banyak tiga
+   RHK bersamaan.
+3. Periksa setiap narasi. Bagian *kekurangan* menunjukkan bukti atau kegiatan yang belum tercatat.
+4. Perbaiki lewat chat per RHK bila perlu ("tambahkan jumlah mahasiswa bimbingan"), lalu **Simpan** dan salin
+   ke portal.
+
+RHK tanpa log tidak memakai kredit: narasinya dikosongkan dengan catatan. Rata-rata satu RHK sekitar 8 kredit.
+
+## Periode yang belum selesai
+
+Menyusun triwulan yang masih berjalan menghasilkan draf sementara sampai hari ini. Susun ulang setelah triwulan
+berakhir.

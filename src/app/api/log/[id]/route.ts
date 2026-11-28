@@ -1,0 +1,82 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { createClient } from "@/lib/supabase/server";
+import { tentukanRhkLog } from "@/lib/rhk-log";
+
+const MasukanEdit = z
+  .object({
+    tanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    rhkId: z.string().uuid().nullable().optional(),
+    namaAktivitas: z.string().trim().min(1).max(300),
+    deskripsi: z.string().trim().min(10).max(4000),
+    kuantitas: z.number().nullable().optional(),
+    satuan: z.string().trim().max(100).nullable().optional(),
+    dokumenPendukung: z.array(z.string().trim().min(1).max(300)).max(30).optional().default([]),
+    isHoliday: z.boolean().optional().default(false),
+  });
+
+export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ galat: "Silakan masuk dulu." }, { status: 401 });
+
+  const body = await request.json().catch(() => null);
+  const hasil = MasukanEdit.safeParse(body);
+  if (!hasil.success) {
+    return NextResponse.json(
+      { galat: hasil.error.issues[0]?.message ?? "Data log belum lengkap." },
+      { status: 400 },
+    );
+  }
+  const m = hasil.data;
+
+  // Pastikan log milik pengguna ada.
+  const { data: logAda } = await supabase.from("logs").select("id").eq("id", id).maybeSingle();
+  if (!logAda) return NextResponse.json({ galat: "Log tidak ditemukan." }, { status: 404 });
+
+  // RHK harus dari Rencana SKP aktif tahun tanggal log; tanpa Rencana tahun itu → menunggu RHK.
+  const rhk = await tentukanRhkLog(supabase, m);
+  if (!rhk.ok) return NextResponse.json({ galat: rhk.galat }, { status: 400 });
+
+  // Update log milik pengguna sendiri
+  const { error, count } = await supabase
+    .from("logs")
+    .update(
+      {
+        rhk_id: rhk.rhkId,
+        menunggu_rhk: rhk.menunggu,
+        tanggal: m.tanggal,
+        nama_aktivitas: m.namaAktivitas,
+        deskripsi: m.deskripsi,
+        kuantitas: m.isHoliday ? null : (m.kuantitas ?? 1),
+        satuan: m.isHoliday ? null : (m.satuan ?? "Kegiatan"),
+        dokumen_pendukung: m.dokumenPendukung,
+        is_holiday: m.isHoliday,
+      },
+      { count: "exact" },
+    )
+    .eq("id", id);
+
+  if (error) return NextResponse.json({ galat: "Gagal memperbarui log." }, { status: 500 });
+  if (!count) return NextResponse.json({ galat: "Log tidak ditemukan." }, { status: 404 });
+
+  return NextResponse.json({ ok: true });
+}
+
+export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ galat: "Silakan masuk dulu." }, { status: 401 });
+
+  // RLS membatasi penghapusan ke log milik pengguna sendiri.
+  const { error, count } = await supabase.from("logs").delete({ count: "exact" }).eq("id", id);
+  if (error) return NextResponse.json({ galat: "Gagal menghapus log." }, { status: 500 });
+  if (!count) return NextResponse.json({ galat: "Log tidak ditemukan." }, { status: 404 });
+  return NextResponse.json({ ok: true });
+}

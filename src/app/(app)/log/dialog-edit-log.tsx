@@ -1,0 +1,303 @@
+"use client";
+
+import React, { useState, useEffect } from "react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/notion/dialog";
+import { Button, inputClass, selectClass } from "@/components/notion/ui";
+
+export interface LogItem {
+  id: string;
+  tanggal: string;
+  rhk_id: string | null;
+  nama_aktivitas: string;
+  deskripsi: string;
+  kuantitas: number | null;
+  satuan: string | null;
+  dokumen_pendukung: string[] | null;
+  link_bukti?: string | null;
+  is_holiday: boolean;
+  menunggu_rhk?: boolean;
+  diinput_portal_at?: string | null;
+}
+
+export interface RhkOption {
+  id: string;
+  code: string;
+  short_title: string;
+  title: string;
+  default_satuan?: string | null;
+  link_bukti?: string | null;
+}
+
+export interface DialogEditLogProps {
+  log: LogItem | null;
+  rhkList: RhkOption[];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSaved: () => void;
+}
+
+export function DialogEditLog({
+  log,
+  rhkList,
+  open,
+  onOpenChange,
+  onSaved,
+}: DialogEditLogProps) {
+  const [tanggal, setTanggal] = useState("");
+  const [rhkId, setRhkId] = useState("");
+  const [namaAktivitas, setNamaAktivitas] = useState("");
+  const [deskripsi, setDeskripsi] = useState("");
+  const [kuantitas, setKuantitas] = useState<number>(1);
+  const [satuan, setSatuan] = useState("Kegiatan");
+  const [linkBukti, setLinkBukti] = useState("");
+  const [isHoliday, setIsHoliday] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [galat, setGalat] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (log) {
+      setTanggal(log.tanggal || "");
+      // Log tanpa RHK (menunggu) tidak boleh diam-diam diberi RHK pertama; pengguna memilih sendiri.
+      setRhkId(log.rhk_id || "");
+      setNamaAktivitas(log.nama_aktivitas || "");
+      setDeskripsi(log.deskripsi || "");
+      setKuantitas(log.kuantitas ?? 1);
+      setSatuan(log.satuan || "Kegiatan");
+      setLinkBukti(log.dokumen_pendukung?.join("; ") || "");
+      setIsHoliday(Boolean(log.is_holiday));
+      setGalat(null);
+    }
+  }, [log, rhkList]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!log) return;
+    setSaving(true);
+    setGalat(null);
+
+    const buktiArray = linkBukti
+      .split(/[;,]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    try {
+      const res = await fetch(`/api/log/${log.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tanggal,
+          rhkId: isHoliday ? null : rhkId || null,
+          namaAktivitas,
+          deskripsi,
+          kuantitas: isHoliday ? null : Number(kuantitas),
+          satuan: isHoliday ? null : satuan,
+          dokumenPendukung: buktiArray,
+          isHoliday,
+        }),
+      });
+
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json.galat || "Gagal memperbarui log kegiatan.");
+      }
+
+      onOpenChange(false);
+      onSaved();
+    } catch (err) {
+      setGalat(err instanceof Error ? err.message : "Terjadi kesalahan saat menyimpan log.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (!log) return null;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-[calc(100%-2rem)] p-6 md:max-w-[560px]">
+        <DialogHeader>
+          <DialogTitle className="text-[18px] font-semibold text-slate-800">
+            Ubah Log Kegiatan
+          </DialogTitle>
+          <DialogDescription className="text-[13px] text-slate-500">
+            Perbarui data kegiatan harian Anda sebelum disalin ke e-Kinerja.
+          </DialogDescription>
+        </DialogHeader>
+
+        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+          {galat && (
+            <div className="rounded-md border border-red-200 bg-red-50 p-3 text-[13px] text-red-700">
+              {galat}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[12px] font-medium text-slate-600 mb-1" htmlFor="edit-tanggal">
+                Tanggal
+              </label>
+              <input
+                id="edit-tanggal"
+                type="date"
+                required
+                value={tanggal}
+                onChange={(e) => setTanggal(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+
+            <div className="flex items-center pt-5">
+              <label className="flex items-center gap-2 text-[13px] text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isHoliday}
+                  onChange={(e) => setIsHoliday(e.target.checked)}
+                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                />
+                <span>Hari Libur / Cuti Bersama</span>
+              </label>
+            </div>
+          </div>
+
+          {!isHoliday && rhkList.length === 0 && (
+            <p className="rounded-md border border-blue-200 bg-blue-50/60 px-3 py-2 text-[13px] text-slate-700">
+              <strong>Menunggu RHK.</strong> Rencana SKP tahun ini belum dimasukkan; RHK dipilih setelah Rencana SKP-nya ada.
+            </p>
+          )}
+
+          {!isHoliday && rhkList.length > 0 && (
+            <div>
+              <label className="block text-[12px] font-medium text-slate-600 mb-1" htmlFor="edit-rhk">
+                Rencana Hasil Kerja (RHK)
+              </label>
+              <select
+                id="edit-rhk"
+                value={rhkId}
+                onChange={(e) => {
+                  setRhkId(e.target.value);
+                  const selectedRhk = rhkList.find((r) => r.id === e.target.value);
+                  if (selectedRhk?.default_satuan) {
+                    setSatuan(selectedRhk.default_satuan);
+                  }
+                }}
+                className={`${selectClass} w-full`}
+                required={!isHoliday}
+              >
+                <option value="" disabled>
+                  {log.menunggu_rhk ? "— pilih RHK (log ini menunggu RHK) —" : "— pilih RHK —"}
+                </option>
+                {rhkList.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.code} — {r.short_title || r.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div>
+            <label className="block text-[12px] font-medium text-slate-600 mb-1" htmlFor="edit-aktivitas">
+              Nama Aktivitas / Kegiatan
+            </label>
+            <input
+              id="edit-aktivitas"
+              type="text"
+              required
+              value={namaAktivitas}
+              onChange={(e) => setNamaAktivitas(e.target.value)}
+              placeholder="Contoh: Perkuliahan Teori Kelas B Pertemuan 1..."
+              className={inputClass}
+            />
+          </div>
+
+          <div>
+            <label className="block text-[12px] font-medium text-slate-600 mb-1" htmlFor="edit-deskripsi">
+              Deskripsi Rincian Kegiatan
+            </label>
+            <textarea
+              id="edit-deskripsi"
+              rows={3}
+              required
+              value={deskripsi}
+              onChange={(e) => setDeskripsi(e.target.value)}
+              placeholder="Jelaskan secara terperinci apa yang dikerjakan..."
+              className="w-full rounded-md border border-slate-200 bg-slate-50/60 p-2.5 text-[14px] text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+            />
+          </div>
+
+          {!isHoliday && (
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[12px] font-medium text-slate-600 mb-1" htmlFor="edit-volume">
+                  Kuantitas / Volume
+                </label>
+                <input
+                  id="edit-volume"
+                  type="number"
+                  min="0.01"
+                  step="any"
+                  required
+                  value={kuantitas}
+                  onChange={(e) => setKuantitas(Number(e.target.value))}
+                  className={inputClass}
+                />
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-slate-600 mb-1" htmlFor="edit-satuan">
+                  Satuan
+                </label>
+                <input
+                  id="edit-satuan"
+                  type="text"
+                  required
+                  value={satuan}
+                  onChange={(e) => setSatuan(e.target.value)}
+                  placeholder="Kegiatan, Pertemuan, Dokumen..."
+                  className={inputClass}
+                />
+              </div>
+            </div>
+          )}
+
+          <div>
+            <label className="block text-[12px] font-medium text-slate-600 mb-1" htmlFor="edit-bukti">
+              Tautan Bukti Dukung / Dokumen
+            </label>
+            <input
+              id="edit-bukti"
+              type="text"
+              value={linkBukti}
+              onChange={(e) => setLinkBukti(e.target.value)}
+              placeholder="Tautan Google Drive atau nama berkas bukti..."
+              className={inputClass}
+            />
+          </div>
+
+          <DialogFooter className="mt-6 flex-row justify-end gap-2">
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              className="h-8 text-[13px]"
+              onClick={() => onOpenChange(false)}
+              disabled={saving}
+            >
+              Batal
+            </Button>
+            <Button type="submit" variant="blue" size="sm" className="h-8 text-[13px]" disabled={saving}>
+              {saving ? "Menyimpan…" : "Simpan Perubahan"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

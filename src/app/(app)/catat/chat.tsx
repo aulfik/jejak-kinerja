@@ -1,0 +1,568 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { KreditHabis } from "@/components/kredit-habis";
+import { tautanTelegram, tautanWa } from "@/lib/kontak";
+import type { DrafLog, EntriLog } from "@/lib/ai/log";
+import { PageHeader, Callout, Tag, inputClass, selectClass } from "@/components/notion/ui";
+import { Check } from "lucide-react";
+import { rapikanDrafLog } from "@/lib/draf-log";
+import { UsulanIngatan } from "@/components/usulan-ingatan";
+import { DaftarUsulan } from "../log/chat-log";
+import { HARI_REVISI_CATAT, niatUbahLog } from "@/lib/niat-chat";
+import { mundurHari } from "@/lib/periode";
+import { tahunDari } from "@/lib/tahun";
+import type { UsulanLog } from "@/lib/usulan-log";
+
+export type PesanChat = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  draf: (DrafLog & { tersimpan?: Record<number, string> }) | null;
+  /** Hasil router "ubah log" (skill revisi-log); hanya di layar, tidak disimpan di riwayat. */
+  revisi?: { usulan: UsulanLog[]; pertanyaan: string[]; ditolak: string[]; usulanIngatan?: DrafLog["usulanIngatan"] };
+};
+
+type RhkPilihan = { id: string; code: string; shortTitle: string; defaultSatuan: string | null };
+
+
+const CONTOH = [
+  "Tadi pagi mengajar Pengantar Statistika kelas B pertemuan ke-5, presensi dan BAP sudah diisi di sistem akademik",
+  "Kemarin membimbing 2 mahasiswa tugas akhir, bab 3 disetujui",
+  "Rekap minggu ini: rapat tim akreditasi Senin membahas LED kriteria 4, ada notulanya",
+  "Jumat ikut webinar penulisan artikel ilmiah, dapat sertifikat",
+];
+
+/** RHK per tahun Rencana SKP; tahun tanpa daftar = Rencana SKP belum ada → log "menunggu RHK". */
+type RhkPerTahun = Record<number, RhkPilihan[]>;
+
+export function Chat(props: {
+  awal: PesanChat[];
+  rhkPerTahun: RhkPerTahun;
+  /** Tanggal hari ini dari server (ikut penimpa tanggal uji). */
+  hariIni: string;
+  waAdmin: string | null;
+  telegramAdmin?: string | null;
+  /** Saldo kredit saat halaman dimuat; diperbarui lewat router.refresh() setelah setiap langkah AI. */
+  kredit?: number | null;
+  isianAwal?: string;
+  namaAsisten?: string;
+}) {
+  const [pesan, setPesan] = useState<PesanChat[]>(props.awal);
+  const [teks, setTeks] = useState(props.isianAwal ?? "");
+  const [sibuk, setSibuk] = useState(false);
+  const [galat, setGalat] = useState<string | null>(null);
+  const [kreditHabis, setKreditHabis] = useState<string | null>(null);
+  const router = useRouter();
+  const akhir = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    akhir.current?.scrollIntoView({ behavior: "smooth" });
+  }, [pesan.length, sibuk]);
+
+  async function kirim(isi: string) {
+    const bersih = isi.trim();
+    if (!bersih || sibuk) return;
+    setGalat(null);
+    setKreditHabis(null);
+    setSibuk(true);
+    setTeks("");
+    const sementara: PesanChat = { id: `u-${Date.now()}`, role: "user", content: bersih, draf: null };
+    setPesan((p) => [...p, sementara]);
+    try {
+      if (niatUbahLog(bersih)) {
+        await kirimRevisi(bersih);
+        return;
+      }
+      const res = await fetch("/api/catat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pesan: bersih }),
+      });
+      const json = await res.json();
+      if (res.status === 402 && json.kreditHabis) {
+        setKreditHabis(json.galat);
+        setTeks(bersih);
+        return;
+      }
+      if (!res.ok) throw new Error(json.galat ?? "Gagal menyusun draf.");
+      setPesan((p) => [
+        ...p,
+        { id: json.pesanId ?? `a-${Date.now()}`, role: "assistant", content: json.draf.balasan, draf: json.draf },
+      ]);
+    } catch (err) {
+      setGalat(err instanceof Error ? err.message : "Gagal menyusun draf.");
+      setTeks(bersih);
+    } finally {
+      setSibuk(false);
+      router.refresh();
+    }
+  }
+
+  // Router: "ubah log …" → usulan perbaikan log tersimpan 30 hari terakhir.
+  async function kirimRevisi(isi: string) {
+    const akhir = props.hariIni;
+    const res = await fetch("/api/log/revisi", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pesan: isi, riwayat: [], mulai: mundurHari(akhir, HARI_REVISI_CATAT), akhir }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (res.status === 402 && json.kreditHabis) {
+      setKreditHabis(json.galat);
+      setTeks(isi);
+      return;
+    }
+    if (!res.ok) throw new Error(json.galat ?? "Gagal menyusun usulan perbaikan.");
+    setPesan((p) => [
+      ...p,
+      {
+        id: `r-${Date.now()}`,
+        role: "assistant",
+        content: json.balasan,
+        draf: null,
+        revisi: { usulan: json.usulan ?? [], pertanyaan: json.pertanyaan ?? [], ditolak: json.ditolak ?? [], usulanIngatan: json.usulanIngatan },
+      },
+    ]);
+  }
+
+  // Klik pilihan jawaban: tambahkan "2. berita acara sidang" ke kotak pesan.
+  function jawab(nomor: number, pilihan: string) {
+    setTeks((t) => {
+      const baris = t.split("\n").filter((b) => b.trim() && !b.startsWith(`${nomor}. `));
+      return [...baris, `${nomor}. ${pilihan}`].sort((x, y) => parseInt(x) - parseInt(y)).join("\n");
+    });
+  }
+
+  function tandaiTersimpan(pesanId: string, indeks: number, logId: string) {
+    setPesan((p) =>
+      p.map((m) =>
+        m.id === pesanId && m.draf
+          ? { ...m, draf: { ...m.draf, tersimpan: { ...(m.draf.tersimpan ?? {}), [indeks]: logId } } }
+          : m,
+      ),
+    );
+  }
+
+  return (
+    <section className="flex min-h-[calc(100dvh-8rem)] flex-col">
+      <PageHeader
+        icon="✨"
+        title="Catat Kegiatan"
+        description={
+          <>
+            Ceritakan kegiatan harian Anda seperti mengetik pesan biasa. AI akan membantu menyusun entri log yang sesuai dengan RHK.
+            {props.kredit != null && (
+              <span className="mt-1 block text-xs font-medium text-slate-600">
+                Saldo {props.kredit.toLocaleString("id-ID")} kredit · satu catatan biasanya 1–3 kredit
+              </span>
+            )}
+          </>
+        }
+        actions={(() => {
+          const sapaan = "Halo CS Jejak Kinerja, saya butuh bantuan:";
+          const linkTg = tautanTelegram(props.telegramAdmin, sapaan);
+          const linkWa = tautanWa(props.waAdmin, sapaan);
+          if (!linkTg && !linkWa) return undefined;
+          return (
+            <div className="flex flex-wrap items-center gap-2">
+              {linkTg && (
+                <a
+                  href={linkTg}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-[13px] text-slate-700 hover:bg-slate-50 transition-colors"
+                >
+                  CS Telegram
+                </a>
+              )}
+              {linkWa && (
+                <a
+                  href={linkWa}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-[13px] text-slate-700 hover:bg-slate-50 transition-colors"
+                >
+                  CS WhatsApp
+                </a>
+              )}
+            </div>
+          );
+        })()}
+      />
+
+      {!props.rhkPerTahun[tahunDari(props.hariIni)]?.length && (
+        <Callout icon="🗂️" tone="blue">
+          <p className="text-[13px] text-slate-700">
+            Rencana SKP {tahunDari(props.hariIni)} belum dimasukkan. Kegiatan {tahunDari(props.hariIni)} tetap bisa dicatat
+            dan disimpan sebagai <strong>menunggu RHK</strong>; pilih RHK-nya setelah Rencana SKP{" "}
+            {tahunDari(props.hariIni)} dimasukkan.
+          </p>
+        </Callout>
+      )}
+
+      <div className="flex-1 space-y-4 py-4">
+        {pesan.length === 0 && (
+          <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/50 p-5">
+            <p className="text-[13px] text-slate-700">
+              Ceritakan kegiatan Anda seperti mengetik pesan biasa. Sebutkan buktinya bila ada
+              (presensi, notula, sertifikat). Contoh, klik untuk mencoba:
+            </p>
+            <div className="flex flex-col gap-2">
+              {CONTOH.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setTeks(c)}
+                  className="rounded-md border border-slate-200 bg-white px-3 py-2 text-left text-[13px] text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-colors"
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {pesan.map((m, i) =>
+          m.role === "user" ? (
+            <div key={m.id} className="flex justify-end">
+              <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-xs bg-blue-600 px-4 py-2.5 text-white text-[14px]">
+                {m.content}
+              </p>
+            </div>
+          ) : (
+            <BalasanAsisten
+              key={m.id}
+              pesan={m}
+              namaAsisten={props.namaAsisten ?? "Jejak"}
+              rhkPerTahun={props.rhkPerTahun}
+              onTersimpan={tandaiTersimpan}
+              onJawab={i === pesan.length - 1 && !sibuk ? jawab : undefined}
+            />
+          ),
+        )}
+
+        {sibuk && <p className="text-[13px] text-slate-500">{props.namaAsisten ?? "Jejak"} sedang menyusun draf log…</p>}
+        <div ref={akhir} />
+      </div>
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          kirim(teks);
+        }}
+        className="sticky bottom-0 space-y-2 border-t border-slate-200/80 bg-white/95 py-3 backdrop-blur"
+      >
+        {kreditHabis && <KreditHabis pesan={kreditHabis} waAdmin={props.waAdmin} telegramAdmin={props.telegramAdmin ?? null} />}
+        {galat && (
+          <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-[13px] text-red-900 border border-red-200">
+            {galat}
+          </p>
+        )}
+        <div className="flex items-end gap-2">
+          <textarea
+            value={teks}
+            onChange={(e) => setTeks(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                kirim(teks);
+              }
+            }}
+            rows={2}
+            placeholder="Ceritakan kegiatan Anda…"
+            aria-label="Cerita kegiatan"
+            className="flex-1 resize-none rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-[14px] outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+          />
+          <button
+            type="submit"
+            disabled={sibuk || !teks.trim()}
+            className="rounded-lg bg-blue-600 px-4 py-2.5 font-medium text-[14px] text-white hover:bg-blue-700 transition-colors disabled:opacity-50"
+          >
+            Kirim
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+function BalasanAsisten(props: {
+  pesan: PesanChat;
+  namaAsisten: string;
+  rhkPerTahun: RhkPerTahun;
+  onTersimpan: (pesanId: string, indeks: number, logId: string) => void;
+  onJawab?: (nomor: number, pilihan: string) => void;
+}) {
+  const { pesan } = props;
+  // Pesan lama bisa berisi seluruh draf di teks balasan; tampilkan versi rapi.
+  const d = pesan.draf ? rapikanDrafLog(pesan.draf) : null;
+  const balasan = d ? d.balasan : pesan.content;
+  return (
+    <div className="max-w-[95%] space-y-3">
+      <div className="rounded-lg border border-slate-200 bg-white p-4 text-[14px] text-slate-800 shadow-xs">
+        <p className="mb-1 text-[12px] font-semibold text-slate-500">{props.namaAsisten}</p>
+        <p className="whitespace-pre-wrap">{balasan}</p>
+      </div>
+      {d?.entri.map((e, i) => (
+        <KartuEntri
+          key={i}
+          entri={e}
+          rhkPerTahun={props.rhkPerTahun}
+          tersimpan={d.tersimpan?.[i] ?? null}
+          pesanId={pesan.id}
+          indeks={i}
+          onTersimpan={(logId) => props.onTersimpan(pesan.id, i, logId)}
+        />
+      ))}
+      {d && d.duplikat.length > 0 && (
+        <Callout icon="ℹ️" tone="gray">
+          <p className="font-medium">Sudah tercatat sebelumnya</p>
+          <ul className="mt-1 list-disc pl-5">
+            {d.duplikat.map((x) => (
+              <li key={x.logId}>{x.keterangan}</li>
+            ))}
+          </ul>
+        </Callout>
+      )}
+      {d && d.diLuarRhk.length > 0 && (
+        <Callout icon="⚠️" tone="yellow">
+          <p className="font-medium">Belum ada di Rencana SKP</p>
+          <ul className="mt-1 list-disc pl-5">
+            {d.diLuarRhk.map((x, i) => (
+              <li key={i}>
+                {x.kegiatan}
+                {x.pemberiTugas ? ` (penugasan dari ${x.pemberiTugas})` : ""}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-[12px]">
+            Kegiatan ini perlu diajukan ke atasan sebagai penugasan baru (pengembangan SKP) sebelum bisa dicatat.
+          </p>
+        </Callout>
+      )}
+      {d && d.pertanyaan.length > 0 && (
+        <Callout icon="❓" tone="blue">
+          <p className="font-medium">Mohon dijawab supaya draf lengkap</p>
+          <ol className="mt-1 list-decimal space-y-2.5 pl-5">
+            {d.pertanyaan.map((p, i) => (
+              <li key={i}>
+                {p.teks}
+                {p.pilihan.length > 0 && (
+                  <div className="mt-1 flex flex-wrap gap-1.5">
+                    {p.pilihan.map((x) =>
+                      props.onJawab ? (
+                        <button
+                          key={x}
+                          type="button"
+                          onClick={() => props.onJawab!(i + 1, x)}
+                          className="rounded-full border border-blue-200 bg-white px-2.5 py-0.5 text-[12px] text-blue-800 hover:border-blue-400 hover:bg-blue-50 transition-colors"
+                        >
+                          {x}
+                        </button>
+                      ) : (
+                        <span key={x} className="rounded-full border border-blue-100 px-2.5 py-0.5 text-[12px] text-blue-700/80">
+                          {x}
+                        </span>
+                      ),
+                    )}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ol>
+          <p className="mt-2 text-[12px]">
+            {props.onJawab
+              ? "Klik pilihan untuk mengisi kotak pesan, lengkapi bila perlu, lalu Kirim."
+              : "Pertanyaan ini dari pesan sebelumnya."}
+          </p>
+        </Callout>
+      )}
+      {d && props.onJawab && <UsulanIngatan usulan={d.usulanIngatan} />}
+      {pesan.revisi && (
+        <div className="space-y-2">
+          <p className="text-[12px] text-slate-500">
+            Usulan perbaikan log {HARI_REVISI_CATAT} hari terakhir. Tidak ada yang berubah sebelum Anda menekan Terapkan.
+          </p>
+          {pesan.revisi.usulan.length > 0 && <DaftarUsulan usulan={pesan.revisi.usulan} />}
+          {pesan.revisi.pertanyaan.length > 0 && (
+            <Callout icon="❓" tone="blue">
+              <ol className="list-decimal space-y-1 pl-5">
+                {pesan.revisi.pertanyaan.map((q, i) => (
+                  <li key={i}>{q}</li>
+                ))}
+              </ol>
+            </Callout>
+          )}
+          {pesan.revisi.ditolak.length > 0 && (
+            <p className="text-[12px] text-amber-800">Tidak bisa diusulkan: {pesan.revisi.ditolak.join(" ")}</p>
+          )}
+          {props.onJawab && <UsulanIngatan usulan={pesan.revisi.usulanIngatan} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function KartuEntri(props: {
+  entri: EntriLog;
+  rhkPerTahun: RhkPerTahun;
+  tersimpan: string | null;
+  pesanId: string;
+  indeks: number;
+  onTersimpan: (logId: string) => void;
+}) {
+  const e = props.entri;
+  // RHK dipilih dari Rencana SKP tahun tanggal entri; tahun tanpa Rencana SKP → menunggu RHK.
+  const [tanggal, setTanggal] = useState(e.tanggal);
+  const daftarRhk = props.rhkPerTahun[tahunDari(tanggal)] ?? [];
+  const menunggu = !e.isHoliday && daftarRhk.length === 0;
+  const [rhkId, setRhkId] = useState(daftarRhk.find((r) => r.code === e.rhkCode)?.id ?? "");
+  // Tanggal pindah tahun: RHK lama tidak berlaku lagi.
+  const rhkSah = daftarRhk.some((r) => r.id === rhkId) ? rhkId : "";
+  const [nama, setNama] = useState(e.namaAktivitas);
+  const [deskripsi, setDeskripsi] = useState(e.deskripsi);
+  const [kuantitas, setKuantitas] = useState(e.kuantitas?.toString() ?? "");
+  const [satuan, setSatuan] = useState(e.satuan ?? "");
+  const [bukti, setBukti] = useState(e.dokumenPendukung.join("; "));
+  const [dibuang, setDibuang] = useState(false);
+  const [sibuk, setSibuk] = useState(false);
+  const [galat, setGalat] = useState<string | null>(null);
+
+  if (dibuang) return null;
+
+  if (props.tersimpan) {
+    return (
+      <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 text-[13px] text-emerald-800 flex items-center gap-2">
+        <Check className="h-4 w-4 text-emerald-600" />
+        <span>Tersimpan: <strong>{nama}</strong></span>
+      </div>
+    );
+  }
+
+  async function setujui() {
+    setGalat(null);
+    setSibuk(true);
+    try {
+      const res = await fetch("/api/log", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tanggal,
+          rhkId: e.isHoliday || menunggu ? null : rhkSah || null,
+          namaAktivitas: nama,
+          deskripsi,
+          kuantitas: kuantitas === "" ? null : Number(kuantitas),
+          satuan: satuan || null,
+          dokumenPendukung: bukti
+            .split(";")
+            .map((s) => s.trim())
+            .filter(Boolean),
+          isHoliday: e.isHoliday,
+          pesanId: props.pesanId.startsWith("a-") ? undefined : props.pesanId,
+          indeks: props.indeks,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.galat ?? "Gagal menyimpan.");
+      props.onTersimpan(json.id);
+    } catch (err) {
+      setGalat(err instanceof Error ? err.message : "Gagal menyimpan.");
+    } finally {
+      setSibuk(false);
+    }
+  }
+
+  return (
+    <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 shadow-xs">
+      <div className="grid gap-3 sm:grid-cols-[10rem_1fr]">
+        <div>
+          <label className="text-[12px] font-medium text-slate-600">Tanggal ({e.hari})</label>
+          <input type="date" value={tanggal} onChange={(x) => setTanggal(x.target.value)} className={inputClass} />
+        </div>
+        {e.isHoliday ? (
+          <div className="flex items-end pb-2">
+            <Tag color="yellow">Hari Libur</Tag>
+          </div>
+        ) : menunggu ? (
+          <div className="flex flex-col justify-end gap-1 pb-1">
+            <span className="text-[12px] font-medium text-slate-600">RHK</span>
+            <span className="text-[13px] text-slate-600">
+              <Tag color="blue">Menunggu RHK {tahunDari(tanggal)}</Tag>{" "}
+              <span className="text-[12px] text-slate-500">Rencana SKP {tahunDari(tanggal)} belum ada; RHK dipilih nanti.</span>
+            </span>
+          </div>
+        ) : (
+          <div>
+            <label className="text-[12px] font-medium text-slate-600">RHK</label>
+            <select value={rhkSah} onChange={(x) => setRhkId(x.target.value)} className={selectClass}>
+              <option value="">— pilih RHK —</option>
+              {daftarRhk.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.code} · {r.shortTitle}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
+      <div>
+        <label className="text-[12px] font-medium text-slate-600">Aktivitas</label>
+        <input value={nama} onChange={(x) => setNama(x.target.value)} className={inputClass} />
+      </div>
+      <div>
+        <label className="text-[12px] font-medium text-slate-600">Deskripsi (hasil dan bukti)</label>
+        <textarea value={deskripsi} onChange={(x) => setDeskripsi(x.target.value)} rows={3} className={inputClass} />
+      </div>
+      {!e.isHoliday && (
+        <div className="grid gap-3 sm:grid-cols-[8rem_10rem_1fr]">
+          <div>
+            <label className="text-[12px] font-medium text-slate-600">Kuantitas</label>
+            <input
+              inputMode="decimal"
+              value={kuantitas}
+              onChange={(x) => setKuantitas(x.target.value.replace(/[^\d.,]/g, "").replace(",", "."))}
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label className="text-[12px] font-medium text-slate-600">Satuan</label>
+            <input value={satuan} onChange={(x) => setSatuan(x.target.value)} className={inputClass} />
+          </div>
+          <div>
+            <label className="text-[12px] font-medium text-slate-600">Bukti (pisahkan dengan ;)</label>
+            <input value={bukti} onChange={(x) => setBukti(x.target.value)} className={inputClass} />
+          </div>
+        </div>
+      )}
+      {(e.peringatan.length > 0 || e.pilihanRhkLain.length > 0) && (
+        <div className="rounded-md bg-amber-50 p-2.5 text-[12px] text-amber-900 border border-amber-200/60">
+          {e.pilihanRhkLain.length > 0 && <p>⚠ RHK lain yang juga cocok: {e.pilihanRhkLain.join(", ")}</p>}
+          {e.peringatan.map((p, i) => (
+            <p key={i}>⚠ {p}</p>
+          ))}
+        </div>
+      )}
+      {e.alasanRhk && <p className="text-[11px] text-slate-500 italic">{e.alasanRhk}</p>}
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        <button
+          type="button"
+          onClick={setujui}
+          disabled={sibuk || (!e.isHoliday && !menunggu && !rhkSah) || deskripsi.trim().length < 10}
+          className="rounded-md bg-slate-900 px-3.5 py-1.5 text-[13px] font-medium text-white hover:bg-slate-800 transition-colors disabled:opacity-50"
+        >
+          {sibuk ? "Menyimpan…" : "Setujui"}
+        </button>
+        <button
+          type="button"
+          onClick={() => setDibuang(true)}
+          className="rounded-md border border-slate-200 px-3 py-1.5 text-[13px] text-slate-600 hover:bg-slate-50 transition-colors"
+        >
+          Buang
+        </button>
+        {galat && <span className="text-[12px] text-red-700">{galat}</span>}
+      </div>
+    </div>
+  );
+}

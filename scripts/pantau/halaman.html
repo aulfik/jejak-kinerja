@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pemantau AI</title>
+<style>
+:root {
+  --bg: #ffffff; --bg2: #f7f7f5; --bg3: #efefec; --tx: #1f1f1d; --tx2: #6b6b66; --garis: #e3e3df;
+  --biru: #2563eb; --hijau: #15803d; --hijau-bg: #e8f5ec; --kuning: #a16207; --kuning-bg: #fdf6e3;
+  --merah: #b91c1c; --merah-bg: #fdecec; --ungu: #7c3aed; --ungu-bg: #f3effd;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #191919; --bg2: #202020; --bg3: #2a2a2a; --tx: #e8e8e6; --tx2: #9b9b96; --garis: #333;
+    --biru: #60a5fa; --hijau: #4ade80; --hijau-bg: #16301f; --kuning: #facc15; --kuning-bg: #33290c;
+    --merah: #f87171; --merah-bg: #3a1717; --ungu: #a78bfa; --ungu-bg: #261d3d;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--tx); font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+header { display: flex; gap: 12px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--garis); background: var(--bg2); flex-wrap: wrap; }
+header h1 { font-size: 15px; margin: 0 8px 0 0; }
+header select, header label { font-size: 13px; }
+select, textarea, input[type=text] { background: var(--bg); color: var(--tx); border: 1px solid var(--garis); border-radius: 6px; padding: 4px 6px; font: inherit; }
+.statistik { color: var(--tx2); font-size: 12px; margin-left: auto; }
+.tata { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; height: calc(100vh - 49px); }
+#daftar { overflow-y: auto; border-right: 1px solid var(--garis); }
+#detail { overflow-y: auto; padding: 16px 20px 60px; }
+.baris { padding: 8px 12px; border-bottom: 1px solid var(--garis); cursor: pointer; }
+.baris:hover { background: var(--bg2); }
+.baris.aktif { background: var(--bg3); }
+.baris.baru { animation: kilat 2s; }
+@keyframes kilat { from { background: var(--kuning-bg); } }
+.baris .atas { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--tx2); }
+.baris .label { margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.baris .bawah { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+.ulang-anak { padding-left: 28px; background: var(--bg2); }
+.lencana { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11px; line-height: 18px; background: var(--bg3); color: var(--tx2); white-space: nowrap; }
+.l-log { background: #e0ecff; color: #1d4ed8; } .l-revisi_rencana, .l-revisi_log, .l-revisi_realisasi, .l-petakan_log, .l-impor_log { background: var(--hijau-bg); color: var(--hijau); } .l-realisasi { background: var(--ungu-bg); color: var(--ungu); } .l-impor { background: var(--kuning-bg); color: var(--kuning); }
+@media (prefers-color-scheme: dark) { .l-log { background: #1e2a44; color: #93c5fd; } }
+.l-merah { background: var(--merah-bg); color: var(--merah); } .l-kuning { background: var(--kuning-bg); color: var(--kuning); } .l-hijau { background: var(--hijau-bg); color: var(--hijau); }
+.kosong { color: var(--tx2); padding: 40px; text-align: center; }
+h2 { font-size: 17px; margin: 0 0 4px; } h3 { font-size: 14px; margin: 22px 0 8px; text-transform: uppercase; letter-spacing: .04em; color: var(--tx2); }
+.meta { display: flex; gap: 14px; flex-wrap: wrap; color: var(--tx2); font-size: 12px; margin-bottom: 8px; }
+.kotak { border: 1px solid var(--garis); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; background: var(--bg); }
+.kotak.merah { border-color: var(--merah); background: var(--merah-bg); }
+.kotak.kuning { border-color: var(--kuning); background: var(--kuning-bg); }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--garis); }
+th { color: var(--tx2); font-weight: 600; font-size: 12px; }
+td.kecil { color: var(--tx2); font-size: 12px; }
+pre { background: var(--bg2); border: 1px solid var(--garis); border-radius: 6px; padding: 10px; white-space: pre-wrap; word-break: break-word; font: 12px/1.5 var(--mono); max-height: 520px; overflow: auto; margin: 0; }
+details { margin-bottom: 8px; } summary { cursor: pointer; color: var(--tx2); font-weight: 600; padding: 4px 0; }
+del { background: var(--merah-bg); color: var(--merah); text-decoration: line-through; } ins { background: var(--hijau-bg); color: var(--hijau); text-decoration: none; }
+.tombol-nilai { display: flex; gap: 6px; margin-bottom: 10px; }
+button { font: inherit; border: 1px solid var(--garis); background: var(--bg); color: var(--tx); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+button:hover { background: var(--bg2); }
+button.pilih-bagus { background: var(--hijau-bg); border-color: var(--hijau); color: var(--hijau); }
+button.pilih-kurang { background: var(--kuning-bg); border-color: var(--kuning); color: var(--kuning); }
+button.pilih-salah { background: var(--merah-bg); border-color: var(--merah); color: var(--merah); }
+button.utama { background: var(--biru); color: #fff; border-color: var(--biru); }
+.tag { display: inline-flex; gap: 4px; align-items: center; margin: 0 10px 6px 0; font-size: 13px; }
+textarea { width: 100%; min-height: 64px; margin: 4px 0 8px; }
+.ket { color: var(--tx2); font-size: 12px; }
+.narasi { white-space: pre-wrap; }
+.dua { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 760px) { .tata { grid-template-columns: 1fr; height: auto; } #daftar { max-height: 45vh; } .dua { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Pemantau AI</h1>
+  <select id="f-fitur"><option value="">Semua fitur</option><option value="log">Catat log</option><option value="realisasi">Realisasi</option><option value="impor">Impor</option><option value="revisi_rencana">Chat Rencana</option><option value="revisi_log">Chat Log</option><option value="revisi_realisasi">Chat Realisasi</option><option value="petakan_log">Petakan log</option><option value="impor_log">Impor log PDF</option></select>
+  <select id="f-status">
+    <option value="">Semua</option>
+    <option value="masalah">Ada masalah teknis</option>
+    <option value="diubah">Diubah pengguna</option>
+    <option value="belum">Belum dinilai</option>
+    <option value="buruk">Dinilai kurang/salah</option>
+  </select>
+  <label><input type="checkbox" id="f-ulang" checked> Tampilkan uji ulang</label>
+  <span class="statistik" id="statistik"></span>
+</header>
+<div class="tata">
+  <div id="daftar"><div class="kosong">Memuat…</div></div>
+  <div id="detail"><div class="kosong">Pilih panggilan di kiri.<br><br>Daftar ini diperbarui sendiri setiap 3 detik selama Anda menguji aplikasi.</div></div>
+</div>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+let dataDaftar = null, pilihan = null, idDikenal = new Set(), formKotor = false;
+
+function waktu(iso) { const d = new Date(iso); return d.toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" }); }
+function detik(ms) { return ms >= 1000 ? (ms / 1000).toFixed(1) + " dtk" : ms + " md"; }
+function ribu(n) { return (n ?? 0).toLocaleString("id-ID"); }
+
+// Diff kata (LCS) untuk menyorot perubahan pengguna.
+function diffKata(a, b) {
+  const x = String(a ?? "").split(/(\s+)/), y = String(b ?? "").split(/(\s+)/);
+  if (x.length * y.length > 4e6) return `<del>${esc(a)}</del> <ins>${esc(b)}</ins>`;
+  const dp = Array.from({ length: x.length + 1 }, () => new Uint16Array(y.length + 1));
+  for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--)
+    dp[i][j] = x[i] === y[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  let i = 0, j = 0, out = "";
+  while (i < x.length && j < y.length) {
+    if (x[i] === y[j]) { out += esc(x[i]); i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) { out += `<del>${esc(x[i])}</del>`; i++; }
+    else { out += `<ins>${esc(y[j])}</ins>`; j++; }
+  }
+  while (i < x.length) out += `<del>${esc(x[i++])}</del>`;
+  while (j < y.length) out += `<ins>${esc(y[j++])}</ins>`;
+  return out;
+}
+
+function lencanaFitur(f) { return `<span class="lencana l-${esc(f)}">${esc(f)}</span>`; }
+function lencanaBaris(r) {
+  let h = "";
+  for (const m of r.masalah) h += `<span class="lencana l-merah">${esc(m)}</span>`;
+  if (r.banding) h += `<span class="lencana ${/diubah|tidak disimpan/.test(r.banding) ? "l-kuning" : "l-hijau"}">${esc(r.banding)}</span>`;
+  if (r.catatan?.nilai) h += `<span class="lencana ${r.catatan.nilai === "bagus" ? "l-hijau" : r.catatan.nilai === "kurang" ? "l-kuning" : "l-merah"}">dinilai ${esc(r.catatan.nilai)}</span>`;
+  if (r.catatan?.tag?.length) h += r.catatan.tag.map((t) => `<span class="lencana">${esc(t)}</span>`).join("");
+  if (r.jumlahUlang) h += `<span class="lencana">${r.jumlahUlang}× uji ulang</span>`;
+  if (dataDaftar.promptTerbaru[r.fitur] && r.promptHash !== dataDaftar.promptTerbaru[r.fitur]) h += `<span class="lencana">prompt lama</span>`;
+  return h;
+}
+
+function lolosFilter(r) {
+  const f = $("#f-fitur").value, s = $("#f-status").value;
+  if (f && r.fitur !== f) return false;
+  if (!$("#f-ulang").checked && r.sumber === "ulang") return false;
+  if (s === "masalah" && !r.masalah.length) return false;
+  if (s === "diubah" && !/diubah|tidak disimpan/.test(r.banding || "")) return false;
+  if (s === "belum" && r.catatan?.nilai) return false;
+  if (s === "buruk" && !["kurang", "salah"].includes(r.catatan?.nilai)) return false;
+  return true;
+}
+
+function gambarDaftar() {
+  const semua = dataDaftar.rekaman;
+  const tampil = semua.filter(lolosFilter);
+  // Uji ulang ditaruh tepat di bawah rekaman asalnya.
+  const anak = {};
+  const induk = [];
+  for (const r of tampil) {
+    if (r.ulangDari && tampil.some((x) => x.id === r.ulangDari)) (anak[r.ulangDari] ??= []).push(r);
+    else induk.push(r);
+  }
+  const baris = (r, kelas = "") => `<div class="baris ${kelas} ${r.id === pilihan ? "aktif" : ""} ${idDikenal.size && !idDikenal.has(r.id) ? "baru" : ""}" data-id="${esc(r.id)}">
+      <div class="atas">${lencanaFitur(r.fitur)}${r.sumber === "ulang" ? '<span class="lencana">uji ulang</span>' : ""}<span>${esc(waktu(r.waktu))}</span><span>${esc(detik(r.durasiMs))}</span><span>${ribu(r.token?.output)} tok</span></div>
+      <div class="label">${esc(r.label) || "<span class='ket'>(tanpa label)</span>"}</div>
+      <div class="bawah">${lencanaBaris(r)}</div></div>`;
+  const html = induk.map((r) => baris(r) + (anak[r.id] || []).map((a) => baris(a, "ulang-anak")).join("")).join("");
+  $("#daftar").innerHTML = (dataDaftar.galatDb ? `<div class="kotak kuning" style="margin:8px">${esc(dataDaftar.galatDb)}</div>` : "")
+    + (html || `<div class="kosong">${semua.length ? "Tidak ada yang cocok dengan filter." : "Belum ada rekaman.<br><br>Pastikan <code>AI_JEJAK=1</code> ada di .env.local, jalankan ulang <code>npm run dev</code>, lalu gunakan fitur AI di aplikasi."}</div>`);
+  idDikenal = new Set(semua.map((r) => r.id));
+
+  const n = semua.filter((r) => r.sumber === "aplikasi");
+  const dinilai = n.filter((r) => r.catatan?.nilai).length;
+  const masalah = n.filter((r) => r.masalah.length).length;
+  $("#statistik").textContent = `${n.length} panggilan · ${masalah} bermasalah · ${dinilai} dinilai`;
+}
+
+async function muatDaftar() {
+  try {
+    dataDaftar = await (await fetch("/api/daftar")).json();
+    gambarDaftar();
+  } catch { $("#statistik").textContent = "Server pemantau tidak terhubung"; }
+}
+
+// ---------- Tampilan hasil per fitur ----------
+
+function tampilLog(h, b) {
+  if (!h) return "";
+  const entriBanding = b?.entri || [];
+  let s = `<div class="kotak"><b>Balasan:</b> ${esc(h.balasan)}</div>`;
+  if (h.entri?.length) {
+    s += `<table><tr><th>#</th><th>Tanggal</th><th>RHK</th><th>Kegiatan</th><th>Jml</th><th>Bukti</th><th>Status</th></tr>`;
+    h.entri.forEach((e, i) => {
+      const eb = entriBanding.find((x) => x.indeks === i);
+      const ubah = Object.fromEntries((eb?.perubahan || []).map((p) => [p.field, p]));
+      const sel = (field, isi) => ubah[field] ? diffKata(ubah[field].draf, ubah[field].simpan) : esc(isi);
+      s += `<tr><td>${i + 1}</td>
+        <td>${sel("tanggal", e.tanggal)}<div class="kecil ket">${esc(e.hari)}</div></td>
+        <td>${sel("rhk", e.isHoliday ? "LIBUR" : e.rhkCode ?? "–")}${e.pilihanRhkLain?.length ? `<div class="ket">alt: ${esc(e.pilihanRhkLain.join(", "))}</div>` : ""}</td>
+        <td><b>${sel("namaAktivitas", e.namaAktivitas)}</b><div>${sel("deskripsi", e.deskripsi)}</div>
+          <div class="ket">Alasan RHK: ${esc(e.alasanRhk)}</div>
+          ${e.peringatan?.length ? `<div class="ket">⚠ ${esc(e.peringatan.join(" · "))}</div>` : ""}</td>
+        <td>${sel("kuantitas", e.kuantitas ?? "–")} ${sel("satuan", e.satuan ?? "")}</td>
+        <td>${sel("dokumenPendukung", (e.dokumenPendukung || []).join(" | ") || "–")}</td>
+        <td>${eb ? `<span class="lencana ${eb.status === "sama" ? "l-hijau" : "l-kuning"}">${esc(eb.status)}</span>` : ""}</td></tr>`;
+    });
+    s += `</table>`;
+  }
+  if (h.pertanyaan?.length) s += `<h3>Pertanyaan ke pengguna</h3><ol>${h.pertanyaan.map((p) => `<li>${esc(p.teks)} <span class="ket">[${esc(p.pilihan.join(" / "))}]</span></li>`).join("")}</ol>`;
+  if (h.diLuarRhk?.length) s += `<h3>Di luar RHK</h3><ul>${h.diLuarRhk.map((d) => `<li>${esc(d.kegiatan)} <span class="ket">${esc(d.pemberiTugas ?? "")}</span></li>`).join("")}</ul>`;
+  if (h.duplikat?.length) s += `<h3>Duplikat</h3><ul>${h.duplikat.map((d) => `<li>${esc(d.keterangan)} <span class="ket">${esc(d.logId)}</span></li>`).join("")}</ul>`;
+  if (h.jejak?.length) s += `<details><summary>Jejak frasa → hasil (${h.jejak.length})</summary><table>${h.jejak.map((j) => `<tr><td>${esc(j.frasa)}</td><td>${esc(j.hasil)}</td></tr>`).join("")}</table></details>`;
+  return s;
+}
+
+function tampilRealisasi(h, b) {
+  if (!h) return "";
+  let s = `<div class="meta"><span>RHK <b>${esc(h.rhkCode)}</b></span><span>kondisi: <b>${esc(h.kondisi)}</b></span><span>${(h.narasi || "").length} karakter</span></div>`;
+  if (b?.status === "diubah") {
+    s += `<div class="kotak"><div class="ket">Narasi draf → yang disimpan pengguna (kemiripan ${b.kemiripan}%)</div><div class="narasi">${diffKata(b.draf, b.simpan)}</div></div>`;
+  } else {
+    s += `<div class="kotak narasi">${esc(h.narasi) || "<span class='ket'>(kosong)</span>"}</div>`;
+    if (b) s += `<div class="ket">Status simpan: ${esc(b.status)}</div>`;
+  }
+  if (h.peringatan?.length) s += `<h3>Peringatan</h3><ul>${h.peringatan.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>`;
+  if (h.kekurangan?.length) s += `<h3>Kekurangan</h3><ul>${h.kekurangan.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>`;
+  s += `<div class="ket">Jejak: ${esc(h.jejak)}</div>`;
+  return s;
+}
+
+function tampilImpor(h, b) {
+  if (!h) return "";
+  const rb = Object.fromEntries((b?.rhk || []).map((r) => [r.code, r]));
+  let s = `<div class="meta"><span>dikenali: <b>${h.dokumenDikenali ? "ya" : "tidak"}</b></span><span>tahun ${esc(h.tahun)}</span><span>${esc(h.periodeEvaluasi)}</span>
+    <span>RHK: ${h.rhk?.length} (dokumen: ${h.hitungan?.rhkUtamaDiDokumen} utama + ${h.hitungan?.rhkTambahanDiDokumen} tambahan)</span>
+    <span>pegawai: ${esc(h.pegawai?.nama)} · ${esc(h.pegawai?.nip)}</span></div>`;
+  if (b) s += `<div class="ket">Status simpan: ${esc(b.status)}</div>`;
+  s += `<table><tr><th>Kode</th><th>Judul pendek</th><th>Indikator</th><th>Satuan</th><th>Status</th></tr>`;
+  for (const r of h.rhk || []) {
+    const x = rb[r.code];
+    const ubah = Object.fromEntries((x?.perubahan || []).map((p) => [p.field, p]));
+    s += `<tr><td>${esc(r.code)}</td><td>${ubah.shortTitle ? diffKata(ubah.shortTitle.draf, ubah.shortTitle.simpan) : esc(r.shortTitle)}<div class="ket">${esc(r.title)}</div></td>
+      <td>${(r.indikator || []).map((i) => `<div>• ${esc(i.teks)} ${i.target ? `<span class="ket">[${esc(i.target.operator)} ${esc(i.target.nilai)} ${esc(i.target.satuan)}]</span>` : ""}</div>`).join("")}</td>
+      <td>${ubah.defaultSatuan ? diffKata(ubah.defaultSatuan.draf, ubah.defaultSatuan.simpan) : esc(r.defaultSatuan)}</td>
+      <td>${x ? `<span class="lencana ${x.status === "sama" ? "l-hijau" : "l-kuning"}">${esc(x.status)}</span>${x.perubahan.length ? `<div class="ket">${esc(x.perubahan.map((p) => p.field).join(", "))}</div>` : ""}` : ""}</td></tr>`;
+  }
+  for (const r of (b?.rhk || []).filter((r) => r.status === "ditambah pengguna")) s += `<tr><td>${esc(r.code)}</td><td colspan="3" class="ket">tidak diekstrak AI, ditambah pengguna</td><td><span class="lencana l-merah">terlewat</span></td></tr>`;
+  s += `</table>`;
+  if (h.peringatan?.length) s += `<h3>Peringatan</h3><ul>${h.peringatan.map((p) => `<li>${p.rhkCode ? `<b>${esc(p.rhkCode)}</b> ` : ""}${esc(p.pesan)}</li>`).join("")}</ul>`;
+  if (h.dokumenLain?.length) s += `<div class="ket">Dokumen lain: ${esc(h.dokumenLain.join("; "))}</div>`;
+  return s;
+}
+
+function tampilRevisi(r) {
+  const h = r.hasil;
+  let s = `<div class="kotak"><b>Balasan:</b> ${esc(h.balasan)}</div>`;
+  if (r.fitur === "revisi_realisasi") return s + tampilRealisasi(h, null);
+  if (r.fitur === "revisi_rencana") {
+    if (h.rhkBaru?.length) s += `<table><tr><th>Kode</th><th>RHK ditambah/diganti</th><th>Indikator</th></tr>${h.rhkBaru.map((x) => `<tr><td>${esc(x.code)}</td><td>${esc(x.shortTitle)}<div class="ket">${esc(x.title)}</div></td><td>${(x.indikator || []).map((i) => `<div>• ${esc(i.teks)}</div>`).join("")}</td></tr>`).join("")}</table>`;
+    if (h.hapusRhk?.length) s += `<div class="ket">Dihapus: ${esc(h.hapusRhk.join(", "))}</div>`;
+    const id = h.identitas || {};
+    const ubahId = Object.entries(id).filter(([k, v]) => v !== null && typeof v !== "object").map(([k, v]) => `${k}: ${v}`);
+    if (ubahId.length) s += `<div class="ket">Identitas: ${esc(ubahId.join("; "))}</div>`;
+    if (h.peringatan?.length) s += `<h3>Peringatan</h3><ul>${h.peringatan.map((p) => `<li>${p.rhkCode ? `<b>${esc(p.rhkCode)}</b> ` : ""}${esc(p.pesan)}</li>`).join("")}</ul>`;
+    return s;
+  }
+  if (r.fitur === "revisi_log") {
+    if (h.usulan?.length) s += `<table><tr><th>Log</th><th>Aksi</th><th>Perubahan</th></tr>${h.usulan.map((u) => `<tr><td class="kecil">${esc(u.logId)}</td><td>${esc(u.aksi)}<div class="ket">${esc(u.alasan)}</div></td><td>${Object.entries(u).filter(([k, v]) => !["logId", "aksi", "alasan"].includes(k) && v !== null).map(([k, v]) => `<div><b>${esc(k)}</b>: ${esc(Array.isArray(v) ? v.join("; ") : v)}</div>`).join("")}</td></tr>`).join("")}</table>`;
+    if (h.pertanyaan?.length) s += `<h3>Pertanyaan</h3><ol>${h.pertanyaan.map((p) => `<li>${esc(p)}</li>`).join("")}</ol>`;
+    return s;
+  }
+  return s + `<pre>${esc(JSON.stringify(h, null, 2))}</pre>`;
+}
+
+function tampilHasil(r, b) {
+  if (!r.hasil) return "";
+  if (r.fitur.startsWith("revisi_")) return tampilRevisi(r);
+  return r.fitur === "log" ? tampilLog(r.hasil, b) : r.fitur === "realisasi" ? tampilRealisasi(r.hasil, b) : r.fitur === "impor" ? tampilImpor(r.hasil, b) : `<pre>${esc(JSON.stringify(r.hasil, null, 2))}</pre>`;
+}
+
+function kotakMasalah(r) {
+  let s = "";
+  if (r.galat) s += `<div class="kotak merah"><b>Galat:</b> ${esc(r.galat)}</div>`;
+  if (r.galatSkema) s += `<div class="kotak merah"><b>Keluar dari skema:</b><pre>${esc(JSON.stringify(r.galatSkema, null, 2))}</pre></div>`;
+  if (r.alasanUlang) s += `<div class="kotak kuning"><b>Percobaan ke-${r.percobaan}</b>, diulang karena: ${esc(r.alasanUlang)}</div>`;
+  if (r.masalahPeriksa) s += `<div class="kotak kuning"><b>Pemeriksaan kelengkapan gagal:</b> ${esc(r.masalahPeriksa)}</div>`;
+  return s;
+}
+
+function metaRekaman(r) {
+  return `<div class="meta"><span>${esc(waktu(r.waktu))}</span><span>${esc(r.model)}</span><span>effort: ${esc(r.effort ?? "bawaan")}</span>
+    <span>${esc(detik(r.durasiMs))}</span><span>token masuk ${ribu(r.token?.input)} · keluar ${ribu(r.token?.output)} · cache ${ribu(r.token?.cache)}</span>
+    <span>selesai: ${esc(r.finishReason)}</span><span>prompt <code>${esc(r.promptHash)}</code></span>${r.skill ? `<span>skill <code>${esc(r.skill)}</code></span>` : ""}</div>`;
+}
+
+function bagianMentah(r) {
+  return `<details><summary>Masukan ke model (${ribu((r.masukan || "").length)} karakter)</summary><pre>${esc(r.masukan)}</pre></details>
+    <details><summary>Penalaran model ${r.penalaran ? `(${ribu(r.penalaran.length)} karakter)` : "(tidak ada)"}</summary><pre>${esc(r.penalaran || "—")}</pre></details>
+    <details><summary>Keluaran mentah</summary><pre>${esc(r.keluaranMentah)}</pre></details>
+    <details data-prompt="${esc(r.promptHash)}"><summary>System prompt <code>${esc(r.promptHash)}</code></summary><pre>Memuat…</pre></details>`;
+}
+
+function formCatatan(d) {
+  const c = d.catatan || {};
+  return `<h3>Penilaian Anda</h3>
+    <div class="tombol-nilai">${["bagus", "kurang", "salah"].map((n) => `<button type="button" data-nilai="${n}" class="${c.nilai === n ? "pilih-" + n : ""}">${n[0].toUpperCase() + n.slice(1)}</button>`).join("")}</div>
+    <div>${d.tag.map((t) => `<label class="tag"><input type="checkbox" value="${esc(t)}" ${c.tag?.includes(t) ? "checked" : ""}> ${esc(t)}</label>`).join("")}</div>
+    <label class="ket">Apa yang salah atau janggal?</label>
+    <textarea id="c-komentar" placeholder="Mis. kegiatan rapat prodi dipetakan ke T-3, seharusnya U-5 karena…">${esc(c.komentar)}</textarea>
+    <label class="ket">Seharusnya seperti apa? (opsional, contoh jawaban yang benar)</label>
+    <textarea id="c-harapan" placeholder="Tulis narasi, nama kegiatan, atau RHK yang benar">${esc(c.harapan)}</textarea>
+    <button class="utama" id="c-simpan">Simpan penilaian</button> <span class="ket" id="c-status">${c.waktu ? "Tersimpan " + esc(waktu(c.waktu)) : ""}</span>`;
+}
+
+async function muatDetail(id, paksa = false) {
+  if (formKotor && !paksa && !confirm("Penilaian belum disimpan. Pindah tanpa menyimpan?")) return;
+  formKotor = false;
+  pilihan = id;
+  document.querySelectorAll(".baris").forEach((el) => el.classList.toggle("aktif", el.dataset.id === id));
+  const d = await (await fetch("/api/rekaman/" + encodeURIComponent(id))).json();
+  if (d.galat) { $("#detail").innerHTML = `<div class="kosong">${esc(d.galat)}</div>`; return; }
+  const r = d.rekaman;
+  let s = `<h2>${lencanaFitur(r.fitur)} ${esc(r.label)}</h2>${metaRekaman(r)}`;
+  if (r.sumber === "ulang" && d.asal) s += `<div class="kotak">Uji ulang dari rekaman <a href="#" data-buka="${esc(d.asal.id)}">${esc(waktu(d.asal.waktu))}</a> (prompt asal <code>${esc(d.asal.promptHash)}</code>).</div>`;
+  if (d.galatDb) s += `<div class="kotak kuning">${esc(d.galatDb)}</div>`;
+  s += kotakMasalah(r);
+  if (r.sumber === "ulang" && d.asal) {
+    s += `<h3>Sebelum vs sesudah</h3><div class="dua"><div><div class="ket">Asal · prompt ${esc(d.asal.promptHash)}</div>${kotakMasalah(d.asal)}${tampilHasil(d.asal, null)}</div><div><div class="ket">Uji ulang · prompt ${esc(r.promptHash)}</div>${tampilHasil(r, null)}</div></div>`;
+  } else {
+    s += `<h3>Hasil${d.banding ? " dan perubahan pengguna" : ""}</h3>${tampilHasil(r, d.banding)}`;
+  }
+  if (d.ulangan?.length) {
+    s += `<h3>Uji ulang (${d.ulangan.length})</h3>`;
+    for (const u of d.ulangan) s += `<details><summary>${esc(waktu(u.waktu))} · prompt ${esc(u.promptHash)} · ${esc(detik(u.durasiMs))} ${u.masalah.map((m) => `<span class="lencana l-merah">${esc(m)}</span>`).join("")}</summary>${kotakMasalah(u)}${tampilHasil(u, null)}</details>`;
+  }
+  s += formCatatan(d);
+  s += `<h3>Data mentah</h3>${bagianMentah(r)}`;
+  $("#detail").innerHTML = s;
+  pasangForm(r.id, d.catatan);
+}
+
+function pasangForm(id, awal) {
+  let nilai = awal?.nilai || null;
+  const kotor = () => { formKotor = true; $("#c-status").textContent = "Belum disimpan"; };
+  document.querySelectorAll("[data-nilai]").forEach((b) => b.onclick = () => {
+    nilai = nilai === b.dataset.nilai ? null : b.dataset.nilai;
+    document.querySelectorAll("[data-nilai]").forEach((x) => x.className = x.dataset.nilai === nilai ? "pilih-" + nilai : "");
+    kotor();
+  });
+  document.querySelectorAll(".tag input, #c-komentar, #c-harapan").forEach((el) => el.oninput = kotor);
+  $("#c-simpan").onclick = async () => {
+    const tag = [...document.querySelectorAll(".tag input:checked")].map((x) => x.value);
+    const res = await fetch("/api/catatan", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id, nilai, tag, komentar: $("#c-komentar").value, harapan: $("#c-harapan").value }) });
+    formKotor = false;
+    $("#c-status").textContent = res.ok ? "Tersimpan" : "Gagal menyimpan";
+    muatDaftar();
+  };
+  document.querySelectorAll("details[data-prompt]").forEach((el) => el.ontoggle = async () => {
+    if (!el.open || el.dataset.dimuat) return;
+    el.dataset.dimuat = 1;
+    const p = await (await fetch("/api/prompt/" + el.dataset.prompt)).json();
+    el.querySelector("pre").textContent = p.teks ?? p.galat;
+  });
+  document.querySelectorAll("[data-buka]").forEach((a) => a.onclick = (e) => { e.preventDefault(); muatDetail(a.dataset.buka); });
+}
+
+$("#daftar").addEventListener("click", (e) => { const b = e.target.closest(".baris"); if (b) muatDetail(b.dataset.id); });
+["#f-fitur", "#f-status", "#f-ulang"].forEach((s) => $(s).addEventListener("change", gambarDaftar));
+window.addEventListener("beforeunload", (e) => { if (formKotor) e.preventDefault(); });
+muatDaftar();
+setInterval(muatDaftar, 3000);
+</script>
+</body>
+</html>

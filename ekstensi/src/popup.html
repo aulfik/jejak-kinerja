@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <title>Jejak Kinerja</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="icons/icon48.png" alt="" width="24" height="24">
+    <div>
+      <h1>Jejak Kinerja</h1>
+      <p class="kecil">Pengisi formulir portal SKP</p>
+    </div>
+  </header>
+
+  <main>
+    <section id="layar-masuk" hidden>
+      <form id="form-email">
+        <label for="email">Email akun Jejak Kinerja</label>
+        <input id="email" type="email" autocomplete="email" required>
+        <button type="submit" id="tombol-kirim">Kirim kode</button>
+      </form>
+      <form id="form-kode" hidden>
+        <p class="kecil" id="info-kode"></p>
+        <label for="kode">Kode dari email</label>
+        <input id="kode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required>
+        <button type="submit" id="tombol-masuk">Masuk</button>
+        <button type="button" class="tautan" id="tombol-ganti-email">Ganti email</button>
+      </form>
+    </section>
+
+    <section id="layar-utama" hidden>
+      <p>Masuk sebagai <strong id="email-aktif"></strong></p>
+      <div id="ringkasan" class="kotak" role="status"></div>
+      <div class="baris">
+        <button type="button" id="tombol-sinkron">Sinkronkan</button>
+        <button type="button" class="kedua" id="tombol-app">Buka Jejak Kinerja</button>
+      </div>
+      <button type="button" class="tautan" id="tombol-keluar">Keluar</button>
+    </section>
+
+    <p id="pesan" role="alert"></p>
+  </main>
+
+  <footer class="kecil">
+    Tidak resmi dan tidak berafiliasi dengan instansi pemerintah mana pun. Ekstensi hanya mengisi
+    formulir; Anda sendiri yang memeriksa dan menekan Simpan di portal.
+  </footer>
+  <script src="config.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

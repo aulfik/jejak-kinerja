@@ -1,0 +1,101 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { createClient } from "@/lib/supabase/server";
+import { GalatAI, panggilTerstruktur } from "@/lib/ai/klien";
+import { SkemaRevisiRealisasi, SYSTEM_REVISI_REALISASI } from "@/lib/ai/revisi";
+import { konteksPengguna } from "@/lib/konteks-pengguna";
+import { tahanKreditAtauTolak } from "@/lib/kredit-server";
+import { konteksTahun } from "@/lib/tahun-server";
+import { ambilRencanaAktif } from "@/lib/data";
+import { hariIniJakarta, PERIODE, periodeBerjalan, rentangPeriode } from "@/lib/periode";
+import { periksaNarasiRealisasi, rapikanItem } from "@/lib/narasi";
+import { siapkanKonteksRealisasi } from "@/lib/realisasi-konteks";
+import { riwayatKeTeks, SkemaRiwayat } from "@/lib/chat-revisi";
+import { amanXml } from "@/lib/privasi";
+
+export const maxDuration = 300;
+
+const Masukan = z.object({
+  periode: z.enum(PERIODE),
+  /** Tahun SKP yang dibuka di halaman; tanpa ini dipakai tahun terpilih (cookie). */
+  tahun: z.number().int().min(2000).max(2100).optional(),
+  rhkCode: z.string(),
+  narasi: z.string().max(5000),
+  pesan: z.string().trim().min(1).max(4000),
+  riwayat: SkemaRiwayat,
+});
+
+// Perbaiki narasi realisasi satu RHK lewat chat. Kredit dipotong sesuai token; tidak menyimpan apa pun.
+export async function POST(request: Request) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ galat: "Silakan masuk dulu." }, { status: 401 });
+
+  const masukan = Masukan.safeParse(await request.json().catch(() => null));
+  if (!masukan.success) {
+    return NextResponse.json({ galat: "Pesan kosong atau data tidak valid." }, { status: 400 });
+  }
+  const { periode, rhkCode, narasi, pesan, riwayat } = masukan.data;
+
+  const rencana = await ambilRencanaAktif(supabase, masukan.data.tahun ?? (await konteksTahun()).tahun);
+  if (!rencana) return NextResponse.json({ galat: "Belum ada Rencana SKP." }, { status: 400 });
+  const targetRhk = rencana.rhk.find((r) => r.code === rhkCode);
+  if (!targetRhk) return NextResponse.json({ galat: `RHK ${rhkCode} tidak ditemukan.` }, { status: 400 });
+
+  const hariIni = hariIniJakarta();
+  const { mulai, akhir } = rentangPeriode(periode, rencana.tahun);
+  if (hariIni < mulai) return NextResponse.json({ galat: "Periode ini belum dimulai." }, { status: 400 });
+  const berjalan = periodeBerjalan(periode, rencana.tahun, hariIni);
+
+  const bahan = await siapkanKonteksRealisasi({
+    supabase,
+    rencana,
+    targetRhk,
+    periode,
+    mulai,
+    batasAkhir: berjalan ? hariIni : akhir,
+    berjalan,
+    hariIni,
+  });
+  if (bahan.jenis === "langsung") {
+    return NextResponse.json(
+      { galat: "Belum ada log untuk RHK ini pada periode ini. Catat kegiatannya dulu di halaman Catat." },
+      { status: 400 },
+    );
+  }
+
+  const teks = [
+    (await konteksPengguna(supabase, user.id, "revisi-realisasi")).teks,
+    bahan.konteks,
+    `<narasi_sekarang>\n${amanXml(narasi)}\n</narasi_sekarang>`,
+    `<percakapan_sebelumnya>\n${riwayatKeTeks(riwayat)}\n</percakapan_sebelumnya>`,
+    `<permintaan>\n${amanXml(pesan)}\n</permintaan>`,
+  ].join("\n");
+
+  const permintaanId = crypto.randomUUID();
+  const tolak = await tahanKreditAtauTolak(supabase, "revisi_realisasi", permintaanId);
+  if (tolak) return tolak;
+
+  try {
+    const { balasan, ...item } = await panggilTerstruktur({
+      permintaanId,
+      fitur: "realisasi",
+      fiturCatat: "revisi_realisasi",
+      system: SYSTEM_REVISI_REALISASI,
+      konten: [{ type: "text", text: teks }],
+      skema: SkemaRevisiRealisasi,
+      supabase,
+      userId: user.id,
+      periode,
+      periksaLunak: true,
+      periksa: (d) => periksaNarasiRealisasi(d, { rhkCode: targetRhk.code, jumlahLog: bahan.jumlahLog }),
+    });
+    return NextResponse.json({ item: rapikanItem(item, targetRhk.code), balasan });
+  } catch (e) {
+    const galat = e instanceof GalatAI ? e.message : "Terjadi kesalahan saat memperbaiki narasi.";
+    if (!(e instanceof GalatAI)) console.error("revisi realisasi gagal", e);
+    return NextResponse.json({ galat }, { status: 502 });
+  }
+}

@@ -1,0 +1,2 @@
+-- Seed data untuk pengembangan lokal (opsional).
+-- Tabel dan data awal telah dikelola oleh skrip pengujian (uji-alur, uji-keamanan, e2e).

@@ -1,0 +1,518 @@
+"use client";
+
+import React, { useState, useMemo } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  Search,
+  Copy,
+  Edit,
+  Layers,
+  ArrowRight,
+  Sparkles,
+  Clock,
+  Check,
+  Puzzle,
+  Upload,
+} from "lucide-react";
+import {
+  Button,
+  PageHeader,
+  Tag,
+  ViewTabs,
+  ViewTab,
+  Pill,
+  selectClass,
+  inputClass,
+} from "@/components/notion/ui";
+import { isTerjadwal, namaHari, type Periode } from "@/lib/periode";
+import { TombolSalin } from "@/components/tombol-salin";
+import { TombolHapusLog } from "./tombol-hapus";
+import { DialogEditLog, type LogItem, type RhkOption } from "./dialog-edit-log";
+import { DialogSalinBerurutan } from "./dialog-salin-berurutan";
+import { teksBukti, tautanBukti } from "@/lib/bukti";
+import { URL_EKSTENSI } from "@/lib/portal";
+import { TombolUnduh } from "@/components/progres";
+import {
+  adaSaringan,
+  bacaSaringan,
+  saringLog,
+  SARINGAN_AWAL,
+  tulisSaringan,
+  URUTAN_LOG,
+  type JenisLog,
+  type Saringan,
+  type UrutanLog,
+} from "@/lib/saring-log";
+
+const NAMA_BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+
+export interface TabelLogProps {
+  logs: LogItem[];
+  rhkList: RhkOption[];
+  currentTw: Exclude<Periode, "Tahunan"> | "ALL";
+  tahun: number;
+  hariIni: string;
+  folderUtama?: string | null;
+  pernahBeli?: boolean;
+  tabTampilan?: React.ReactNode;
+  panelChat?: React.ReactNode;
+}
+
+const PILIHAN_TW: { id: Exclude<Periode, "Tahunan">; label: string }[] = [
+  { id: "TW1", label: "Triwulan I (Jan–Mar)" },
+  { id: "TW2", label: "Triwulan II (Apr–Jun)" },
+  { id: "TW3", label: "Triwulan III (Jul–Sep)" },
+  { id: "TW4", label: "Triwulan IV (Okt–Des)" },
+];
+
+export function TabelLog({
+  logs,
+  rhkList,
+  currentTw,
+  tahun,
+  hariIni,
+  folderUtama = null,
+  pernahBeli = false,
+  tabTampilan,
+  panelChat,
+}: TabelLogProps) {
+  const router = useRouter();
+
+  const params = useSearchParams();
+  // Pilihan saring dibaca dari URL sekali, lalu URL diperbarui tanpa memuat ulang data dari server.
+  const [saringan, setSaringan] = useState<Saringan>(() => bacaSaringan(params));
+  const ubahSaringan = (ubah: Partial<Saringan>) => {
+    setSaringan((lama) => {
+      const baru = { ...lama, ...ubah };
+      window.history.replaceState(null, "", `${window.location.pathname}${tulisSaringan(baru, new URLSearchParams(window.location.search))}`);
+      return baru;
+    });
+  };
+  const { cari: searchTerm, rhk: selectedRhkId, jenis: selectedCategory } = saringan;
+  const setSearchTerm = (cari: string) => ubahSaringan({ cari });
+  const setSelectedRhkId = (rhk: string) => ubahSaringan({ rhk });
+  const setSelectedCategory = (jenis: JenisLog) => ubahSaringan({ jenis });
+
+  // Bulan dalam triwulan yang sedang dibuka, untuk filter bulan.
+  const bulanTw =
+    currentTw === "ALL"
+      ? Array.from({ length: 12 }, (_, i) => i + 1)
+      : [0, 1, 2].map((i) => (Number(currentTw.slice(2)) - 1) * 3 + 1 + i);
+  const jumlahMenunggu = logs.filter((l) => l.menunggu_rhk).length;
+
+  // Modal states
+  const [editingLog, setEditingLog] = useState<LogItem | null>(null);
+  const [isEditOpen, setIsEditOpen] = useState(false);
+
+  const [isSequentialCopyOpen, setIsSequentialCopyOpen] = useState(false);
+  const [sequentialStartIndex, setSequentialStartIndex] = useState(0);
+
+  const rhkMap = useMemo(() => new Map(rhkList.map((r) => [r.id, r])), [rhkList]);
+
+  const filteredLogs = useMemo(
+    () => saringLog(logs, saringan, rhkMap, hariIni),
+    [logs, saringan, rhkMap, hariIni],
+  );
+
+  const scheduledCount = useMemo(
+    () => logs.filter((l) => isTerjadwal(l, hariIni) && !l.is_holiday).length,
+    [logs, hariIni],
+  );
+
+  const openEdit = (log: LogItem) => {
+    setEditingLog(log);
+    setIsEditOpen(true);
+  };
+
+  const openSequentialCopy = (startIndex = 0) => {
+    setSequentialStartIndex(startIndex);
+    setIsSequentialCopyOpen(true);
+  };
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        icon="📝"
+        title={`Log Harian ${tahun}`}
+        description="Daftar log kegiatan harian yang siap disalin per kolom atau secara berurutan ke formulir portal SKP."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/log/impor"
+              className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-slate-200 bg-white text-[13px] font-medium text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs"
+              title="Impor log dari CSV/Excel atau PDF e-Kinerja"
+            >
+              <Upload className="size-3.5 text-slate-500" aria-hidden />
+              <span>Impor</span>
+            </Link>
+            <TombolUnduh
+              href={`/api/log/ekspor?tw=${currentTw !== "ALL" ? currentTw : ""}&tahun=${tahun}`}
+              label="Ekspor CSV"
+              namaCadangan={`log-${tahun}.csv`}
+              title="Ekspor CSV untuk Excel / BKD"
+              className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-slate-200 bg-white text-[13px] font-medium text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs disabled:opacity-70"
+            />
+            {pernahBeli &&
+              (URL_EKSTENSI ? (
+                <a
+                  href={URL_EKSTENSI}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-slate-200 bg-white text-[13px] font-medium text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs"
+                  title="Pasang ekstensi Chrome pengisi portal e-Kinerja"
+                >
+                  <Puzzle className="size-3.5 text-slate-500" aria-hidden />
+                  <span>Ekstensi</span>
+                </a>
+              ) : (
+                <Link
+                  href="/integrasi#ekstensi"
+                  className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-slate-200 bg-white text-[13px] font-medium text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs"
+                  title="Panduan & status ekstensi Chrome pengisi portal e-Kinerja"
+                >
+                  <Puzzle className="size-3.5 text-slate-500" aria-hidden />
+                  <span>Ekstensi</span>
+                </Link>
+              ))}
+            {filteredLogs.length > 0 && (
+              <Button
+                variant="hint"
+                size="sm"
+                onClick={() => openSequentialCopy(0)}
+                className="h-8 gap-1.5 text-[13px] border border-slate-200"
+              >
+                <Layers className="size-3.5 text-slate-500" />
+                <span>Salin Berurutan ({filteredLogs.length})</span>
+              </Button>
+            )}
+            <Link href="/catat">
+              <Button variant="blue" size="sm" className="h-8 gap-1.5 text-[13px]">
+                <Sparkles className="size-3.5" />
+                <span>Catat Baru</span>
+              </Button>
+            </Link>
+          </div>
+        }
+      />
+
+      {tabTampilan}
+
+      {panelChat}
+
+      {/* Triwulan tabs */}
+      <div className="border-b border-slate-200">
+        <ViewTabs>
+          {PILIHAN_TW.map((p) => {
+            const active = currentTw === p.id;
+            return (
+              <ViewTab
+                key={p.id}
+                active={active}
+                onClick={() => router.push(`/log${tulisSaringan({ ...saringan, bln: 0 }, new URLSearchParams({ tw: p.id }))}`)}
+              >
+                {p.id}
+              </ViewTab>
+            );
+          })}
+        </ViewTabs>
+      </div>
+
+      {/* Filter and search bar */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        <div className="relative flex-1 max-w-sm">
+          <Search className="size-4 text-slate-400 absolute left-2.5 top-2 select-none" />
+          <input
+            id="cari-log"
+            name="cari-log"
+            type="search"
+            placeholder="Cari aktivitas atau deskripsi..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className={`${inputClass} pl-8 h-8 text-[13px]`}
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {rhkList.length > 0 && (
+            <select
+              id="filter-rhk"
+              name="filter-rhk"
+              value={selectedRhkId}
+              onChange={(e) => setSelectedRhkId(e.target.value)}
+              className={`${selectClass} text-[13px] h-8 max-w-[220px]`}
+              aria-label="Filter RHK"
+            >
+              <option value="ALL">Semua RHK</option>
+              {rhkList.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.code} — {r.short_title || r.title}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {bulanTw.length > 0 && (
+            <select
+              id="filter-bulan"
+              name="filter-bulan"
+              value={saringan.bln}
+              onChange={(e) => ubahSaringan({ bln: Number(e.target.value) })}
+              className={`${selectClass} text-[13px] h-8 w-auto`}
+              aria-label="Filter bulan"
+            >
+              <option value={0}>Semua bulan</option>
+              {bulanTw.map((b) => (
+                <option key={b} value={b}>
+                  {NAMA_BULAN[b - 1]}
+                </option>
+              ))}
+            </select>
+          )}
+
+          <select
+            id="urutkan-log"
+            name="urutkan-log"
+            value={saringan.urut}
+            onChange={(e) => ubahSaringan({ urut: e.target.value as UrutanLog })}
+            className={`${selectClass} text-[13px] h-8 w-auto`}
+            aria-label="Urutkan log"
+          >
+            {Object.entries(URUTAN_LOG).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
+          </select>
+
+          <div className="flex items-center gap-1 overflow-x-auto">
+            <Pill
+              active={selectedCategory === "ALL"}
+              onClick={() => setSelectedCategory("ALL")}
+            >
+              Semua
+            </Pill>
+            <Pill
+              active={selectedCategory === "Utama"}
+              onClick={() => setSelectedCategory("Utama")}
+            >
+              Utama
+            </Pill>
+            <Pill
+              active={selectedCategory === "Tambahan"}
+              onClick={() => setSelectedCategory("Tambahan")}
+            >
+              Tambahan
+            </Pill>
+            {scheduledCount > 0 && (
+              <Pill
+                active={selectedCategory === "Terjadwal"}
+                onClick={() => setSelectedCategory("Terjadwal")}
+              >
+                Terjadwal ({scheduledCount})
+              </Pill>
+            )}
+            <Pill
+              active={selectedCategory === "Libur"}
+              onClick={() => setSelectedCategory("Libur")}
+            >
+              Libur
+            </Pill>
+            {(jumlahMenunggu > 0 || selectedCategory === "Menunggu") && (
+              <Pill
+                active={selectedCategory === "Menunggu"}
+                onClick={() => setSelectedCategory("Menunggu")}
+              >
+                Menunggu RHK ({jumlahMenunggu})
+              </Pill>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Status counter bar */}
+      <div className="flex items-center justify-between text-[13px] text-slate-500 px-1">
+        <span>
+          Menampilkan <strong className="text-slate-800">{filteredLogs.length}</strong> log kegiatan
+          {scheduledCount > 0 ? ` (${scheduledCount} terjadwal)` : ""}
+        </span>
+        {adaSaringan(saringan) && (
+          <button
+            type="button"
+            onClick={() => ubahSaringan({ ...SARINGAN_AWAL, urut: saringan.urut })}
+            className="text-[12px] text-blue-600 hover:underline"
+          >
+            Hapus semua filter
+          </button>
+        )}
+      </div>
+
+      {/* Table / List */}
+      {filteredLogs.length === 0 ? (
+        <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-slate-500">
+          <p className="text-[14px]">
+            {logs.length === 0
+              ? `Belum ada log kegiatan pada ${currentTw === "ALL" ? `tahun ${tahun}` : currentTw}.`
+              : "Tidak ada log yang sesuai dengan filter pencarian."}
+          </p>
+          <div className="mt-3">
+            <Link
+              href="/catat"
+              className="inline-flex items-center gap-1 text-[13px] font-medium text-blue-600 hover:underline"
+            >
+              <span>Ceritakan kegiatan Anda</span>
+              <ArrowRight className="size-3.5" />
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {filteredLogs.map((log, idx) => {
+            const rhk = log.rhk_id ? rhkMap.get(log.rhk_id) : null;
+            const scheduled = isTerjadwal(log, hariIni);
+
+            const fields: [string, string][] = log.is_holiday
+              ? [
+                  ["Tanggal", log.tanggal],
+                  ["Keterangan", log.nama_aktivitas],
+                ]
+              : [
+                  ["Tanggal", log.tanggal],
+                  ["Aktivitas", log.nama_aktivitas],
+                  ["Deskripsi", log.deskripsi],
+                  ["Kuantitas", log.kuantitas ? `${log.kuantitas}` : "1"],
+                  ["Satuan", log.satuan || "Kegiatan"],
+                ];
+
+            return (
+              <div
+                key={log.id}
+                className={`rounded-lg border bg-white p-4 transition-all hover:border-slate-300 ${
+                  scheduled ? "border-blue-200/80 bg-blue-50/20" : "border-slate-200"
+                }`}
+              >
+                {/* Header row */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5 text-[13px]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-slate-800">
+                      {namaHari(log.tanggal)}, {log.tanggal}
+                    </span>
+
+                    {scheduled && (
+                      <Tag color="blue">
+                        <Clock className="size-3" />
+                        <span>Terjadwal</span>
+                      </Tag>
+                    )}
+
+                    {log.is_holiday ? (
+                      <Tag color="gray">Libur / Cuti</Tag>
+                    ) : rhk ? (
+                      <Tag color={rhk.code.startsWith("U") ? "green" : "orange"}>
+                        {rhk.code} · {rhk.short_title || rhk.title}
+                      </Tag>
+                    ) : log.menunggu_rhk ? (
+                      <Tag color="blue">Menunggu RHK</Tag>
+                    ) : (
+                      <Tag color="default">RHK Umum</Tag>
+                    )}
+
+                    {log.diinput_portal_at && (
+                      <Tag color="blue">
+                        <Check className="size-3" />
+                        <span>Sudah di portal</span>
+                      </Tag>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openSequentialCopy(idx)}
+                      className="inline-flex items-center gap-1 text-[12px] text-slate-500 hover:text-slate-800"
+                      title="Salin Berurutan mulai dari entri ini"
+                    >
+                      <Copy className="size-3.5" />
+                      <span>Salin Berurutan</span>
+                    </button>
+                    <span className="text-slate-300">|</span>
+                    <button
+                      type="button"
+                      onClick={() => openEdit(log)}
+                      className="inline-flex items-center gap-1 text-[12px] text-slate-500 hover:text-blue-600"
+                      title="Ubah entri ini"
+                    >
+                      <Edit className="size-3.5" />
+                      <span>Ubah</span>
+                    </button>
+                    <span className="text-slate-300">|</span>
+                    <TombolHapusLog id={log.id} />
+                  </div>
+                </div>
+
+                {/* Field rows */}
+                <dl className="mt-3 space-y-2">
+                  {fields.map(([label, nilai]) => (
+                    <div key={label} className="flex items-start gap-3 text-[13px]">
+                      <dt className="w-24 shrink-0 pt-0.5 text-[12px] text-slate-500 font-medium">
+                        {label}
+                      </dt>
+                      <dd className="flex flex-1 items-start justify-between gap-2 whitespace-pre-wrap text-slate-700 leading-relaxed select-all">
+                        <span>{nilai || "—"}</span>
+                        {nilai && <TombolSalin nilai={nilai} label={label.toLowerCase()} />}
+                      </dd>
+                    </div>
+                  ))}
+
+                  {/* Bukti dukung row */}
+                  {(() => {
+                    const bukti = teksBukti(log, rhk?.link_bukti, folderUtama);
+                    if (!bukti) return null;
+                    const sumber = tautanBukti(log, rhk?.link_bukti, folderUtama)?.sumber;
+                    return (
+                      <div className="flex items-start gap-3 text-[13px] pt-1 border-t border-slate-100/60">
+                        <dt className="w-24 shrink-0 pt-0.5 text-[12px] text-slate-500 font-medium">
+                          Bukti Dukung
+                        </dt>
+                        <dd className="flex flex-1 items-start justify-between gap-2 text-slate-600 text-[12px] select-all">
+                          <span className="min-w-0 break-all">
+                            {bukti}
+                            {sumber && sumber !== "log" && (
+                              <span className="ml-1 text-slate-500">
+                                ({sumber === "rhk" ? "folder RHK" : "folder utama"})
+                              </span>
+                            )}
+                          </span>
+                          <TombolSalin nilai={bukti} label="bukti dukung" />
+                        </dd>
+                      </div>
+                    );
+                  })()}
+                </dl>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Edit Dialog */}
+      <DialogEditLog
+        log={editingLog}
+        rhkList={rhkList}
+        open={isEditOpen}
+        onOpenChange={setIsEditOpen}
+        onSaved={() => router.refresh()}
+      />
+
+      {/* Sequential Copy Dialog */}
+      <DialogSalinBerurutan
+        logs={filteredLogs}
+        rhkMap={rhkMap}
+        folderUtama={folderUtama}
+        initialIndex={sequentialStartIndex}
+        open={isSequentialCopyOpen}
+        onOpenChange={setIsSequentialCopyOpen}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,150 @@
+import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { GalatAI, panggilTerstruktur } from "@/lib/ai/klien";
+import { SkemaDrafRencana, SYSTEM_IMPOR } from "@/lib/ai/impor";
+import { tahanKreditAtauTolak } from "@/lib/kredit-server";
+import { normalisasiKode } from "@/lib/rencana";
+import { PdfTidakTerbaca, teksPdf } from "@/lib/ai/konversi";
+import { mintaRevisiRencana, permintaanLengkapi } from "@/lib/ai/revisi-rencana";
+import { periksaRhkBersumber } from "@/lib/periksa-impor";
+import { amanXml, bersihkanNipDraf, redaksiNip } from "@/lib/privasi";
+
+export const maxDuration = 300;
+
+// Vercel membatasi isi permintaan ±4,5 MB; PDF Rencana SKP biasanya < 1 MB.
+const BATAS_PDF = 4 * 1024 * 1024;
+const BATAS_TEKS_IMPOR = 100_000;
+
+// Teks pendek tetap diterima: isi yang belum lengkap dilengkapi pengguna lewat chat di layar periksa.
+const MIN_TEKS_IMPOR = 40;
+// Pelengkapan RHK yang kurang berhenti setelah batas ini supaya permintaan tetap di bawah 300 detik.
+const BATAS_LENGKAPI_MS = 170_000;
+
+// Ubah PDF atau teks Rencana SKP menjadi draf terstruktur. Belum menyimpan apa pun.
+// Draf yang belum lengkap tetap dikembalikan; RHK yang kurang dilengkapi bertahap atau lewat chat.
+export async function POST(request: Request) {
+  const mulai = Date.now();
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ galat: "Silakan masuk dulu." }, { status: 401 });
+
+  const form = await request.formData().catch(() => null);
+  if (!form) {
+    return NextResponse.json({ galat: "Format data unggahan tidak valid." }, { status: 400 });
+  }
+  const file = form.get("file");
+  const teks = String(form.get("teks") ?? "").trim();
+
+  let konten;
+  // Teks sumber dikirim ke klien supaya chat perbaikan bisa merujuk dokumen yang sama.
+  let sumber: string | null = null;
+  if (file instanceof File && file.size > 0) {
+    if (file.type !== "application/pdf") {
+      return NextResponse.json({ galat: "File harus berformat PDF." }, { status: 400 });
+    }
+    if (file.size > BATAS_PDF) {
+      return NextResponse.json({ galat: "Ukuran PDF maksimal 4 MB." }, { status: 400 });
+    }
+    const data = Buffer.from(await file.arrayBuffer()).toString("base64");
+    let teksAsli: string;
+    try {
+      teksAsli = await teksPdf(data);
+    } catch (e) {
+      const galat = e instanceof PdfTidakTerbaca ? e.message : "PDF tidak bisa dibaca.";
+      return NextResponse.json({ galat }, { status: 400 });
+    }
+    // Redaksi NIP sebelum teks keluar ke penyedia AI (AMAN-09).
+    sumber = redaksiNip(teksAsli);
+    if (sumber.length > BATAS_TEKS_IMPOR) {
+      return NextResponse.json(
+        { galat: "Teks di dalam PDF terlalu panjang (maksimal 100.000 karakter)." },
+        { status: 400 },
+      );
+    }
+    konten = [
+      {
+        type: "text" as const,
+        text: `Ini berkas Rencana SKP saya. Susun drafnya.\n\n<dokumen_pdf>\n${amanXml(sumber)}\n</dokumen_pdf>`,
+      },
+    ];
+  } else if (teks.length > BATAS_TEKS_IMPOR) {
+    return NextResponse.json(
+      { galat: "Teks Rencana SKP terlalu panjang (maksimal 100.000 karakter)." },
+      { status: 400 },
+    );
+  } else if (teks.length >= MIN_TEKS_IMPOR) {
+    const bersih = redaksiNip(teks);
+    sumber = bersih;
+    konten = [
+      {
+        type: "text" as const,
+        text: `Ini teks Rencana SKP yang saya salin dari e-SKP. Susun drafnya.\n\n<dokumen>\n${amanXml(bersih)}\n</dokumen>`,
+      },
+    ];
+  } else {
+    return NextResponse.json(
+      { galat: "Unggah PDF Rencana SKP, atau tempel teksnya (minimal satu RHK)." },
+      { status: 400 },
+    );
+  }
+
+  const permintaanId = crypto.randomUUID();
+  const tolak = await tahanKreditAtauTolak(supabase, "impor", permintaanId);
+  if (tolak) return tolak;
+
+  try {
+    const draf = await panggilTerstruktur({
+      permintaanId,
+      fitur: "impor",
+      system: SYSTEM_IMPOR,
+      konten,
+      skema: SkemaDrafRencana,
+      supabase,
+      userId: user.id,
+      maxTokens: 32000,
+      periksa: (d) => periksaRhkBersumber(d.rhk, sumber),
+    });
+    let hasil = normalisasiKode(draf);
+
+    // Model kadang hanya menulis sebagian RHK walaupun sudah menghitung semuanya. Minta sisanya
+    // beberapa RHK sekali jalan; berhenti bila tidak ada kemajuan atau waktu hampir habis.
+    for (let i = 0; i < 4 && hasil.dokumenDikenali; i++) {
+      const permintaan = permintaanLengkapi(hasil);
+      if (!permintaan || Date.now() - mulai > BATAS_LENGKAPI_MS) break;
+      const iterId = crypto.randomUUID();
+      const tolakIter = await tahanKreditAtauTolak(supabase, "revisi_rencana", iterId);
+      if (tolakIter) break;
+      const sebelum = hasil.rhk.length;
+      try {
+        const r = await mintaRevisiRencana({
+          permintaanId: iterId,
+          supabase,
+          userId: user.id,
+          draf: hasil,
+          sumber,
+          permintaan,
+          effort: "low",
+        });
+        hasil = r.draf;
+      } catch (e) {
+        console.warn("melengkapi RHK gagal:", e instanceof Error ? e.message : e);
+        break;
+      }
+      if (hasil.rhk.length <= sebelum) break;
+    }
+
+    hasil = {
+      ...hasil,
+      pegawai: { ...hasil.pegawai, nip: bersihkanNipDraf(hasil.pegawai.nip) },
+      pejabatPenilai: { ...hasil.pejabatPenilai, nip: bersihkanNipDraf(hasil.pejabatPenilai.nip) },
+    };
+
+    return NextResponse.json({ draf: hasil, sumber });
+  } catch (e) {
+    const pesan = e instanceof GalatAI ? e.message : "Terjadi kesalahan saat membaca dokumen.";
+    if (!(e instanceof GalatAI)) console.error("impor gagal", e);
+    return NextResponse.json({ galat: pesan }, { status: 502 });
+  }
+}

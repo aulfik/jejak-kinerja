@@ -1,0 +1,59 @@
+import "server-only";
+import { NextResponse } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { pesanKreditKurang, type FiturKredit, type RingkasKredit } from "@/lib/kredit";
+import { ambilKunciAiAktif } from "@/lib/kunci-ai-server";
+
+export async function ambilKredit(supabase: SupabaseClient): Promise<RingkasKredit | null> {
+  const { data, error } = await supabase.rpc("saldo_kredit");
+  if (error || !data) {
+    if (error) console.error("Gagal membaca saldo kredit:", error.message);
+    return null;
+  }
+  return { saldo: Number(data.saldo) || 0, ditahan: Number(data.ditahan) || 0, pernahBeli: !!data.pernahBeli };
+}
+
+/**
+ * Tahan perkiraan kredit sebelum memanggil AI. Mengembalikan respons 402 bila kredit tidak cukup, atau null bila
+ * boleh lanjut. Pemakaian sebenarnya dipotong database saat baris ai_usage permintaan ini tercatat.
+ */
+export async function tahanKreditAtauTolak(
+  supabase: SupabaseClient,
+  fitur: FiturKredit,
+  permintaanId: string,
+): Promise<NextResponse | null> {
+  // Pastikan JWT belum mendekati kedaluwarsa sebelum panggilan AI (hingga 300 detik) supaya pencatatan
+  // ai_usage setelah AI selesai tidak ditolak 401 (KRITIS-01).
+  if (supabase.auth?.getSession) {
+    const batasSegar = Math.floor(Date.now() / 1000) + 600;
+    const { data: sesiAwal } = await supabase.auth.getSession();
+    let exp = sesiAwal.session?.expires_at ?? 0;
+    if (!sesiAwal.session || exp < batasSegar) {
+      const { data: segar, error: eSegar } = await supabase.auth.refreshSession();
+      exp = segar.session?.expires_at ?? 0;
+      if (eSegar || !segar.session || exp < batasSegar) {
+        return NextResponse.json(
+          { galat: "Sesi Anda hampir berakhir. Silakan muat ulang halaman atau masuk kembali." },
+          { status: 401 },
+        );
+      }
+    }
+  }
+
+  // Pengguna yang mengaktifkan kunci API pribadi (BYOK) tidak ditahan atau dipotong kredit platform.
+  const kunciPribadi = await ambilKunciAiAktif(supabase);
+  if (kunciPribadi) return null;
+
+  const { data, error } = await supabase.rpc("tahan_kredit", { p_fitur: fitur, p_permintaan_id: permintaanId });
+  if (error) {
+    console.error("Gagal menahan kredit:", error.message);
+    return NextResponse.json({ galat: "Saldo kredit tidak bisa diperiksa. Coba lagi sebentar." }, { status: 503 });
+  }
+  if (data?.ok) return null;
+  const tersedia = Number(data?.tersedia) || 0;
+  const perkiraan = Number(data?.perkiraan) || 0;
+  return NextResponse.json(
+    { galat: pesanKreditKurang(tersedia, perkiraan), kreditHabis: true, saldo: Number(data?.saldo) || 0, perkiraan },
+    { status: 402 },
+  );
+}

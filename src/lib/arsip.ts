@@ -1,0 +1,160 @@
+// Utilitas murni untuk merangkum dan menyiapkan arsip & laporan tahunan SKP (PDF/JSON).
+import { triwulanDari, type Periode } from "@/lib/periode";
+
+export type ArsipProfil = {
+  nama: string | null;
+  nip: string | null;
+  jabatan: string | null;
+  unit_kerja: string | null;
+  instansi: string | null;
+  folder_drive_utama?: string | null;
+};
+
+export type ArsipRencana = {
+  tahun: number;
+  versi: number;
+  periode_evaluasi: string | null;
+  periode?: string | null;
+  pejabat_penilai?: string | null;
+};
+
+export type ArsipRhk = {
+  id: string;
+  code: string;
+  jenis: "Utama" | "Tambahan";
+  short_title: string;
+  title: string;
+  target_deskripsi?: string | null;
+  default_satuan?: string | null;
+  link_bukti?: string | null;
+};
+
+export type ArsipLog = {
+  id: string;
+  tanggal: string;
+  rhk_id: string | null;
+  nama_aktivitas: string;
+  deskripsi: string | null;
+  kuantitas: number | null;
+  satuan: string | null;
+  link_bukti?: string | null;
+  dokumen_pendukung?: string[] | null;
+  is_holiday?: boolean;
+  menunggu_rhk?: boolean;
+};
+
+export type ArsipRealisasi = {
+  rhk_id: string;
+  periode: Periode;
+  teks: string;
+  updated_at?: string | null;
+};
+
+export type DataArsipTahunan = {
+  tahun: number;
+  tanggalCetak: string;
+  profil: ArsipProfil | null;
+  rencana: ArsipRencana | null;
+  rhk: ArsipRhk[];
+  logs: ArsipLog[];
+  realisasi: ArsipRealisasi[];
+};
+
+export type TwBreakdownRhk = Record<Exclude<Periode, "Tahunan">, { jumlahLog: number; kuantitas: number }>;
+
+export type RingkasanRhkArsip = {
+  rhk: ArsipRhk;
+  jumlahLog: number;
+  totalKuantitas: number;
+  perTw: TwBreakdownRhk;
+  realisasiTerakhir: { periode: Periode; teks: string } | null;
+};
+
+export type RingkasanArsipTahunan = {
+  totalRhk: number;
+  totalUtama: number;
+  totalTambahan: number;
+  totalLogKerja: number;
+  totalHariLibur: number;
+  totalMenungguRhk: number;
+  totalRealisasi: number;
+  perRhk: RingkasanRhkArsip[];
+};
+
+const URUTAN_PERIODE_TERAKHIR: Periode[] = ["Tahunan", "TW4", "TW3", "TW2", "TW1"];
+
+/** Ubah karakter Unicode umum menjadi padanan ASCII agar aman untuk font standar PDF (WinAnsi). */
+export function bersihkanTeksPdf(teks: string): string {
+  const diganti = teks
+    .replace(/[\u2013\u2014\u2212]/g, "-")
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/[\u00b7\u2022]/g, "*")
+    .replace(/\u2026/g, "...")
+    .replace(/\u00a0/g, " ")
+    .replace(/\u2192/g, "->")
+    .replace(/\u2265/g, ">=")
+    .replace(/\u2264/g, "<=")
+    .replace(/\u00d7/g, "x")
+    .replace(/[\r\t]+/g, " ");
+  return diganti.replace(/[^\x20-\x7e\xa0-\xff]/g, "?");
+}
+
+function twKosong(): TwBreakdownRhk {
+  return {
+    TW1: { jumlahLog: 0, kuantitas: 0 },
+    TW2: { jumlahLog: 0, kuantitas: 0 },
+    TW3: { jumlahLog: 0, kuantitas: 0 },
+    TW4: { jumlahLog: 0, kuantitas: 0 },
+  };
+}
+
+export function susunRingkasanArsip(data: DataArsipTahunan): RingkasanArsipTahunan {
+  const realisasiIsi = data.realisasi.filter((r) => r.teks.trim().length > 0);
+  const perRhk: RingkasanRhkArsip[] = data.rhk.map((r) => {
+    const perTw = twKosong();
+    let jumlahLog = 0;
+    let totalKuantitas = 0;
+
+    for (const l of data.logs) {
+      if (l.is_holiday || l.rhk_id !== r.id) continue;
+      jumlahLog += 1;
+      const q = l.kuantitas ?? 0;
+      totalKuantitas += q;
+      try {
+        const tw = triwulanDari(l.tanggal);
+        perTw[tw].jumlahLog += 1;
+        perTw[tw].kuantitas += q;
+      } catch {
+        // Abaikan bila format tanggal tidak valid.
+      }
+    }
+
+    const rReal = realisasiIsi.filter((x) => x.rhk_id === r.id);
+    let realisasiTerakhir: { periode: Periode; teks: string } | null = null;
+    for (const p of URUTAN_PERIODE_TERAKHIR) {
+      const cocok = rReal.find((x) => x.periode === p);
+      if (cocok) {
+        realisasiTerakhir = { periode: cocok.periode, teks: cocok.teks.trim() };
+        break;
+      }
+    }
+
+    return { rhk: r, jumlahLog, totalKuantitas, perTw, realisasiTerakhir };
+  });
+
+  const totalLogKerja = data.logs.filter((l) => !l.is_holiday).length;
+  const totalHariLibur = data.logs.filter((l) => l.is_holiday).length;
+  const totalMenungguRhk = data.logs.filter((l) => !l.is_holiday && l.menunggu_rhk).length;
+
+  return {
+    totalRhk: data.rhk.length,
+    totalUtama: data.rhk.filter((r) => r.jenis === "Utama").length,
+    totalTambahan: data.rhk.filter((r) => r.jenis === "Tambahan").length,
+    totalLogKerja,
+    totalHariLibur,
+    totalMenungguRhk,
+    totalRealisasi: realisasiIsi.length,
+    perRhk,
+  };
+}

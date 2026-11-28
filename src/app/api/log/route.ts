@@ -1,0 +1,81 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { createClient } from "@/lib/supabase/server";
+import type { DrafLog } from "@/lib/ai/log";
+import { tentukanRhkLog } from "@/lib/rhk-log";
+
+const Masukan = z
+  .object({
+    tanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    rhkId: z.string().uuid().nullable(),
+    namaAktivitas: z.string().trim().min(1).max(300),
+    deskripsi: z.string().trim().min(10).max(4000),
+    kuantitas: z.number().nullable(),
+    satuan: z.string().trim().max(100).nullable(),
+    dokumenPendukung: z.array(z.string().trim().min(1).max(300)).max(30),
+    isHoliday: z.boolean(),
+    // Jejak ke draf asal (opsional): pesan asisten dan indeks entrinya.
+    pesanId: z.string().uuid().optional(),
+    indeks: z.number().int().min(0).optional(),
+  });
+
+// Simpan satu log yang sudah disetujui pengguna.
+export async function POST(request: Request) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ galat: "Silakan masuk dulu." }, { status: 401 });
+
+  const body = await request.json().catch(() => null);
+  const hasil = Masukan.safeParse(body);
+  if (!hasil.success) {
+    return NextResponse.json(
+      { galat: hasil.error.issues[0]?.message ?? "Data log belum lengkap." },
+      { status: 400 },
+    );
+  }
+  const m = hasil.data;
+
+  // RHK harus dari Rencana SKP aktif tahun tanggal log; tanpa Rencana tahun itu → menunggu RHK.
+  const rhk = await tentukanRhkLog(supabase, m);
+  if (!rhk.ok) return NextResponse.json({ galat: rhk.galat }, { status: 400 });
+
+  const { data: log, error } = await supabase
+    .from("logs")
+    .insert({
+      user_id: user.id,
+      rhk_id: rhk.rhkId,
+      menunggu_rhk: rhk.menunggu,
+      tanggal: m.tanggal,
+      nama_aktivitas: m.namaAktivitas,
+      deskripsi: m.deskripsi,
+      kuantitas: m.isHoliday ? null : m.kuantitas,
+      satuan: m.isHoliday ? null : m.satuan,
+      dokumen_pendukung: m.dokumenPendukung,
+      is_holiday: m.isHoliday,
+      sumber_chat_id: m.pesanId ?? null,
+    })
+    .select("id")
+    .single();
+
+  if (error || !log) {
+    return NextResponse.json({ galat: "Gagal menyimpan log." }, { status: 500 });
+  }
+
+  // Tandai entri di draf sebagai tersimpan supaya tidak disetujui dua kali.
+  if (m.pesanId !== undefined && m.indeks !== undefined) {
+    const { data: pesan } = await supabase
+      .from("chat_messages")
+      .select("draf")
+      .eq("id", m.pesanId)
+      .maybeSingle();
+    const draf = pesan?.draf as (DrafLog & { tersimpan?: Record<number, string> }) | null;
+    if (draf) {
+      draf.tersimpan = { ...(draf.tersimpan ?? {}), [m.indeks]: log.id };
+      await supabase.from("chat_messages").update({ draf }).eq("id", m.pesanId);
+    }
+  }
+
+  return NextResponse.json({ id: log.id });
+}

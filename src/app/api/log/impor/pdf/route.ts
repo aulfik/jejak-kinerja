@@ -1,0 +1,101 @@
+import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { GalatAI, panggilTerstruktur } from "@/lib/ai/klien";
+import { SkemaImporLog, SYSTEM_IMPOR_LOG } from "@/lib/ai/revisi";
+import { PdfTidakTerbaca, teksPdf } from "@/lib/ai/konversi";
+import { tahanKreditAtauTolak } from "@/lib/kredit-server";
+import { porsiAsing } from "@/lib/periksa-impor";
+import { BATAS_BARIS_IMPOR } from "@/lib/impor-log";
+import { amanXml, redaksiNip } from "@/lib/privasi";
+
+export const maxDuration = 300;
+
+const BATAS_PDF = 4 * 1024 * 1024;
+// Satu panggilan AI menulis paling banyak ±150 entri dengan aman; dokumen lebih panjang dipecah per bulan.
+const BATAS_TEKS = 60_000;
+
+const kata = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .split(" ")
+    .filter((k) => k.length >= 4);
+
+// PDF log harian (cetakan e-Kinerja/rekap) → entri mentah untuk pratinjau impor. Belum menyimpan apa pun.
+export async function POST(request: Request) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ galat: "Silakan masuk dulu." }, { status: 401 });
+
+  const form = await request.formData().catch(() => null);
+  const file = form?.get("file");
+  if (!(file instanceof File) || file.size === 0) return NextResponse.json({ galat: "Pilih berkas PDF." }, { status: 400 });
+  if (file.type !== "application/pdf") return NextResponse.json({ galat: "Berkas harus berformat PDF." }, { status: 400 });
+  if (file.size > BATAS_PDF) return NextResponse.json({ galat: "Ukuran PDF maksimal 4 MB." }, { status: 400 });
+
+  let sumber: string;
+  try {
+    sumber = redaksiNip(await teksPdf(Buffer.from(await file.arrayBuffer()).toString("base64")));
+  } catch (e) {
+    const galat =
+      e instanceof PdfTidakTerbaca
+        ? "PDF ini hasil pindaian (gambar), jadi teksnya tidak terbaca. Ekspor log dari e-Kinerja sebagai Excel/CSV lalu pakai pilihan CSV."
+        : "PDF tidak bisa dibaca.";
+    return NextResponse.json({ galat }, { status: 400 });
+  }
+  if (sumber.length > BATAS_TEKS) {
+    return NextResponse.json(
+      { galat: "PDF terlalu panjang untuk sekali impor. Cetak atau unggah per bulan atau per triwulan." },
+      { status: 400 },
+    );
+  }
+
+  const permintaanId = crypto.randomUUID();
+  const tolak = await tahanKreditAtauTolak(supabase, "impor_log", permintaanId);
+  if (tolak) return tolak;
+
+  const adaKata = new Set(kata(sumber));
+  try {
+    const hasil = await panggilTerstruktur({
+      permintaanId,
+      fitur: "log",
+      fiturCatat: "impor_log",
+      system: SYSTEM_IMPOR_LOG,
+      konten: [{ type: "text", text: `<dokumen>\n${amanXml(sumber)}\n</dokumen>` }],
+      skema: SkemaImporLog,
+      supabase,
+      userId: user.id,
+      maxTokens: 32000,
+      periksaLunak: true,
+      // Pengaman: aktivitas harus berasal dari dokumen (pola yang sama dengan impor Rencana SKP).
+      periksa: (h) => {
+        const asing = h.entri.filter((e) => porsiAsing(e.namaAktivitas, adaKata) > 0.4);
+        return asing.length
+          ? `kegiatan berikut tidak tertulis di dokumen: ${asing.slice(0, 5).map((e) => `"${e.namaAktivitas}"`).join("; ")}. Salin kegiatan persis dari dokumen.`
+          : null;
+      },
+    });
+    // Tetap buang entri karangan bila ulangan masih menulisnya.
+    const entri = hasil.entri.filter((e) => porsiAsing(e.namaAktivitas, adaKata) <= 0.4).slice(0, BATAS_BARIS_IMPOR);
+    const dibuang = hasil.entri.length - entri.length;
+    return NextResponse.json({
+      entri: entri.map((e) => ({
+        tanggal: e.tanggal,
+        rhk: e.rhkCode ?? "",
+        aktivitas: e.namaAktivitas,
+        deskripsi: e.deskripsi,
+        kuantitas: e.kuantitas == null ? "" : String(e.kuantitas),
+        satuan: e.satuan ?? "",
+        bukti: e.dokumenPendukung.join("; "),
+      })),
+      catatan: dibuang ? `${hasil.catatan} ${dibuang} entri dibuang karena tidak tertulis di dokumen.` : hasil.catatan,
+    });
+  } catch (e) {
+    const galat = e instanceof GalatAI ? e.message : "Terjadi kesalahan saat membaca PDF.";
+    if (!(e instanceof GalatAI)) console.error("impor log pdf gagal", e);
+    return NextResponse.json({ galat }, { status: 502 });
+  }
+}

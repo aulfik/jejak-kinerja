@@ -1,0 +1,142 @@
+import { ambilRencanaAktifCached } from "@/lib/data";
+import { ambilProfilCached, serverSupabase } from "@/lib/sesi-server";
+import { PERIODE, rentangPeriode, triwulanDari, type Periode } from "@/lib/periode";
+import { konteksTahun } from "@/lib/tahun-server";
+import { tahunDari } from "@/lib/tahun";
+import Link from "next/link";
+import { Callout } from "@/components/notion/ui";
+import { bacaBulan, mulaiPeriodeRencana, rentangBulan, type HariLibur } from "@/lib/kalender";
+import { TabelLog } from "./tabel-log";
+import { KalenderLog } from "./kalender-log";
+import { TabTampilan } from "./tab-tampilan";
+import { ChatLog } from "./chat-log";
+import { KiatHalaman, Istilah } from "@/components/onboarding";
+import { ARTI_ISTILAH } from "@/lib/onboarding";
+
+const KIAT_LOG = (
+  <KiatHalaman kunci="kiat:log" judul="Menyalin ke portal">
+    <p>
+      Tekan <strong>Salin Berurutan</strong> untuk menyalin log kolom demi kolom ke formulir e-Kinerja. Saring per{" "}
+      <Istilah arti={ARTI_ISTILAH.TW}>TW</Istilah> atau bulan, dan impor log lama lewat tombol <strong>Impor</strong>.
+    </p>
+  </KiatHalaman>
+);
+
+const PILIHAN = PERIODE.filter((p) => p !== "Tahunan") as Exclude<Periode, "Tahunan">[];
+
+export default async function HalamanLog({
+  searchParams,
+}: {
+  searchParams: Promise<{ tw?: string; tampilan?: string; bulan?: string }>;
+}) {
+  const [supabase, { tahun, hariIni }, { tw: twParam, tampilan, bulan: bulanParam }] = await Promise.all([
+    serverSupabase(),
+    konteksTahun(),
+    searchParams,
+  ]);
+  const rencana = await ambilRencanaAktifCached(tahun);
+  const tahunIni = tahunDari(hariIni);
+  // Membuka tahun lalu → bawaan akhir tahun (TW4/Desember); tahun depan → awal tahun.
+  const tanggalAcuan = tahun === tahunIni ? hariIni : tahun < tahunIni ? `${tahun}-12-31` : `${tahun}-01-01`;
+
+  if (tampilan === "kalender") {
+    const b = bacaBulan(bulanParam) ?? { tahun, bulan: Number(tanggalAcuan.slice(5, 7)) };
+    const { mulai, akhir } = rentangBulan(b.tahun, b.bulan);
+    const [{ data: logs }, { data: libur }] = await Promise.all([
+      supabase
+        .from("logs")
+        .select("id, tanggal, rhk_id, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung, link_bukti, is_holiday, diinput_portal_at")
+        .gte("tanggal", mulai)
+        .lte("tanggal", akhir)
+        .order("created_at"),
+      supabase.from("hari_libur").select("tanggal, nama, jenis").gte("tanggal", mulai).lte("tanggal", akhir),
+    ]);
+    return (
+      <>
+        {KIAT_LOG}
+        <KalenderLog
+          tahun={b.tahun}
+          bulan={b.bulan}
+          logs={logs ?? []}
+          libur={(libur ?? []) as HariLibur[]}
+          rhkList={rencana?.rhk ?? []}
+          hariIni={hariIni}
+          mulaiPeriode={mulaiPeriodeRencana(rencana?.periode, tahun)}
+          panelChat={
+            <ChatLog key={mulai} mulai={mulai} akhir={akhir} labelRentang={`bulan ${new Date(b.tahun, b.bulan - 1, 15).toLocaleString("id-ID", { month: "long" })} ${b.tahun}`} />
+          }
+        />
+      </>
+    );
+  }
+  // tw=semua: setahun penuh (dipakai tautan "log menunggu RHK").
+  const tw: Exclude<Periode, "Tahunan"> | "ALL" =
+    twParam === "semua" ? "ALL" : PILIHAN.includes(twParam as never) ? (twParam as Exclude<Periode, "Tahunan">) : triwulanDari(tanggalAcuan);
+  const { mulai, akhir } = rentangPeriode(tw === "ALL" ? "Tahunan" : tw, tahun);
+
+  const [profil, { data: logs }, menungguRes, { count: jumlahBayar }] = await Promise.all([
+    ambilProfilCached(),
+    supabase
+      .from("logs")
+      .select("id, tanggal, rhk_id, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung, link_bukti, is_holiday, menunggu_rhk, diinput_portal_at")
+      .gte("tanggal", mulai)
+      .lte("tanggal", akhir)
+      .order("tanggal", { ascending: false })
+      .order("created_at", { ascending: false }),
+    tw !== "ALL"
+      ? supabase
+          .from("logs")
+          .select("id", { count: "exact", head: true })
+          .eq("menunggu_rhk", true)
+          .gte("tanggal", `${tahun}-01-01`)
+          .lte("tanggal", `${tahun}-12-31`)
+      : Promise.resolve({ count: null }),
+    supabase.from("pembayaran").select("id", { count: "exact", head: true }),
+  ]);
+
+  // Log tahun ini yang belum punya RHK (dicatat sebelum Rencana SKP-nya ada).
+  const menunggu = tw === "ALL" ? (logs ?? []).filter((l) => l.menunggu_rhk).length : (menungguRes.count ?? 0);
+  const infoTahun = !rencana ? (
+    <Callout icon="🗂️" tone="blue">
+      <p className="text-[13px] text-slate-700">
+        Rencana SKP {tahun} belum dimasukkan. Log {tahun} disimpan sebagai <strong>menunggu RHK</strong>
+        {menunggu ? ` (${menunggu} log)` : ""}.{" "}
+        <Link href="/rencana/impor" className="font-medium text-blue-700 hover:underline">
+          Masukkan Rencana SKP {tahun} →
+        </Link>
+      </p>
+    </Callout>
+  ) : menunggu ? (
+    <Callout icon="🗂️" tone="blue">
+      <p className="text-[13px] text-slate-700">
+        <strong>{menunggu} log</strong> {tahun} masih menunggu RHK. Pilih RHK-nya sekaligus (AI bisa mengusulkan), atau
+        satu per satu lewat <em>Ubah</em>.{" "}
+        <Link href={`/log/petakan?tahun=${tahun}`} className="font-medium text-blue-700 hover:underline">
+          Pilih RHK →
+        </Link>
+      </p>
+    </Callout>
+  ) : null;
+
+  return (
+    <>
+      {KIAT_LOG}
+      <TabelLog
+        logs={logs ?? []}
+        rhkList={rencana?.rhk ?? []}
+        currentTw={tw}
+        tahun={tahun}
+        hariIni={hariIni}
+        folderUtama={profil?.folder_drive_utama ?? null}
+        pernahBeli={(jumlahBayar ?? 0) > 0}
+        tabTampilan={
+          <>
+            <TabTampilan aktif="daftar" />
+            {infoTahun}
+          </>
+        }
+        panelChat={<ChatLog key={tw} mulai={mulai} akhir={akhir} labelRentang={tw === "ALL" ? `tahun ${tahun}` : `${tw} ${tahun}`} />}
+      />
+    </>
+  );
+}

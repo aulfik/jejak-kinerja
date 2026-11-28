@@ -1,0 +1,85 @@
+import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { buatKontenIcal } from "@/lib/ical";
+import { PERIODE, rentangPeriode, hariIniJakarta, type Periode } from "@/lib/periode";
+import { tahunDari } from "@/lib/tahun";
+import type { HariLibur } from "@/lib/kalender";
+
+const PERIODE_TW = PERIODE.filter((p) => p !== "Tahunan") as Exclude<Periode, "Tahunan">[];
+
+export async function GET(request: Request) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ galat: "Silakan masuk dulu." }, { status: 401 });
+
+  const q = new URL(request.url).searchParams;
+  const tahunRaw = q.get("tahun");
+  const tahunNum = tahunRaw ? Number(tahunRaw) : tahunDari(hariIniJakarta());
+  if (!Number.isInteger(tahunNum) || tahunNum < 2020 || tahunNum > 2100) {
+    return NextResponse.json({ galat: "Tahun tidak valid." }, { status: 400 });
+  }
+
+  const periodeParam = q.get("periode") ?? "semua";
+  const tw = PERIODE_TW.find((p) => p === periodeParam) ?? null;
+  if (periodeParam !== "semua" && !tw) {
+    return NextResponse.json({ galat: "Periode tidak valid." }, { status: 400 });
+  }
+
+  const sertakanLibur = q.get("libur") !== "0";
+  const rentang = tw
+    ? rentangPeriode(tw, tahunNum)
+    : { mulai: `${tahunNum}-01-01`, akhir: `${tahunNum}-12-31` };
+
+  const [{ data: logs }, { data: rhkList }, { data: liburList }] = await Promise.all([
+    supabase
+      .from("logs")
+      .select("id, tanggal, nama_aktivitas, kuantitas, satuan, rhk_id, is_holiday")
+      .gte("tanggal", rentang.mulai)
+      .lte("tanggal", rentang.akhir)
+      .order("tanggal", { ascending: true }),
+    supabase.from("rhk").select("id, code, short_title, title"),
+    sertakanLibur
+      ? supabase
+          .from("hari_libur")
+          .select("tanggal, nama, jenis")
+          .gte("tanggal", rentang.mulai)
+          .lte("tanggal", rentang.akhir)
+          .order("tanggal", { ascending: true })
+      : Promise.resolve({ data: [] as HariLibur[] }),
+  ]);
+
+  const rhkMap = new Map(
+    (rhkList ?? []).map((r) => [r.id as string, { code: r.code as string, title: (r.short_title || r.title) as string }]),
+  );
+
+  const isi = buatKontenIcal({
+    tahun: tahunNum,
+    namaKalender: tw ? `Jejak Kinerja ${tw} ${tahunNum}` : `Jejak Kinerja SKP ${tahunNum}`,
+    logs: (logs ?? []).map((l) => {
+      const r = l.rhk_id ? rhkMap.get(l.rhk_id as string) : undefined;
+      return {
+        id: l.id as string,
+        tanggal: l.tanggal as string,
+        nama_aktivitas: l.nama_aktivitas as string,
+        volume: (l.kuantitas as number | null) ?? null,
+        satuan: (l.satuan as string | null) ?? null,
+        rhk_code: r?.code ?? null,
+        rhk_title: r?.title ?? null,
+        is_holiday: Boolean(l.is_holiday),
+      };
+    }),
+    libur: (liburList ?? []) as HariLibur[],
+  });
+
+  const suffix = tw ? `-${tw}` : "";
+  return new NextResponse(isi, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/calendar; charset=utf-8",
+      "Content-Disposition": `attachment; filename="jejak-kinerja-${tahunNum}${suffix}.ics"`,
+      "Cache-Control": "private, no-store",
+    },
+  });
+}

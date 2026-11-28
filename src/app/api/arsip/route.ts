@@ -1,0 +1,111 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { konteksTahun } from "@/lib/tahun-server";
+import {
+  susunRingkasanArsip,
+  type ArsipLog,
+  type ArsipProfil,
+  type ArsipRealisasi,
+  type ArsipRencana,
+  type ArsipRhk,
+  type DataArsipTahunan,
+} from "@/lib/arsip";
+import { buatArsipTahunanPdf } from "@/lib/arsip-pdf";
+import type { Periode } from "@/lib/periode";
+
+export async function GET(request: NextRequest) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ galat: "Harus masuk lebih dulu." }, { status: 401 });
+
+  const { searchParams } = new URL(request.url);
+  const tahunParam = searchParams.get("tahun");
+  const format = (searchParams.get("format") ?? "pdf").trim().toLowerCase();
+  if (format !== "pdf" && format !== "json") {
+    return NextResponse.json({ galat: "Format harus pdf atau json." }, { status: 400 });
+  }
+
+  const { tahun: tahunDefault, hariIni } = await konteksTahun();
+  const tahun = tahunParam !== null ? Number(tahunParam) : tahunDefault;
+  if (!Number.isInteger(tahun) || tahun < 2000 || tahun > 2100) {
+    return NextResponse.json({ galat: "Tahun tidak valid." }, { status: 400 });
+  }
+
+  const [{ data: profil }, { data: rencanaRow }, { data: logs }, { data: realisasi }] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("nama, nip, jabatan, unit_kerja, instansi, folder_drive_utama")
+      .eq("id", user.id)
+      .maybeSingle(),
+    supabase
+      .from("rencana_skp")
+      .select(
+        "tahun, versi, periode_evaluasi, dokumen, rhk(id, code, jenis, short_title, title, target_deskripsi, default_satuan, link_bukti, urutan)",
+      )
+      .eq("tahun", tahun)
+      .eq("status", "aktif")
+      .order("urutan", { referencedTable: "rhk", ascending: true })
+      .maybeSingle(),
+    supabase
+      .from("logs")
+      .select("id, tanggal, rhk_id, nama_aktivitas, deskripsi, kuantitas, satuan, link_bukti, dokumen_pendukung, is_holiday, menunggu_rhk")
+      .gte("tanggal", `${tahun}-01-01`)
+      .lte("tanggal", `${tahun}-12-31`)
+      .order("tanggal", { ascending: true }),
+    supabase.from("realisasi").select("rhk_id, periode, teks, updated_at").eq("tahun", tahun),
+  ]);
+
+  const dok = (rencanaRow?.dokumen ?? {}) as { periode?: string | null; pejabatPenilai?: { nama?: string | null } | string | null };
+  const pejabatNama =
+    typeof dok.pejabatPenilai === "string"
+      ? dok.pejabatPenilai
+      : dok.pejabatPenilai?.nama ?? null;
+
+  const rencana: ArsipRencana | null = rencanaRow
+    ? {
+        tahun: rencanaRow.tahun,
+        versi: rencanaRow.versi,
+        periode_evaluasi: rencanaRow.periode_evaluasi,
+        periode: dok.periode ?? null,
+        pejabat_penilai: pejabatNama,
+      }
+    : null;
+
+  const rhk = ((rencanaRow?.rhk ?? []) as (ArsipRhk & { urutan?: number })[]).map((r) => {
+    const { urutan: _u, ...bersih } = r;
+    void _u;
+    return bersih;
+  });
+
+  const data: DataArsipTahunan = {
+    tahun,
+    tanggalCetak: hariIni,
+    profil: (profil ?? null) as ArsipProfil | null,
+    rencana,
+    rhk,
+    logs: (logs ?? []) as ArsipLog[],
+    realisasi: (realisasi ?? []) as { rhk_id: string; periode: Periode; teks: string; updated_at?: string | null }[] as ArsipRealisasi[],
+  };
+
+  if (format === "json") {
+    const ringkasan = susunRingkasanArsip(data);
+    return new NextResponse(JSON.stringify({ ...data, ringkasan }, null, 2), {
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Disposition": `attachment; filename="arsip-skp-${tahun}.json"`,
+        "Cache-Control": "private, no-store",
+      },
+    });
+  }
+
+  const pdf = await buatArsipTahunanPdf(data);
+  return new NextResponse(Buffer.from(pdf), {
+    headers: {
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `attachment; filename="arsip-skp-${tahun}.pdf"`,
+      "Cache-Control": "private, no-store",
+    },
+  });
+}

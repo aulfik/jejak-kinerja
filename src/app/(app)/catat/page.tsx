@@ -1,0 +1,86 @@
+import { ambilSemuaRencanaAktifCached } from "@/lib/data";
+import { ambilKreditCached, ambilUserCached, serverSupabase } from "@/lib/sesi-server";
+import type { DrafLog } from "@/lib/ai/log";
+import { Chat, type PesanChat } from "./chat";
+import { tanggalPanjang } from "@/lib/kalender";
+import { hariIniJakarta } from "@/lib/periode";
+import { ambilPersona } from "@/lib/persona-server";
+import { tahunDari } from "@/lib/tahun";
+import { bacaKontakAdmin } from "@/lib/kontak";
+import { RencanaBelumAda } from "@/components/rencana-belum-ada";
+import { KiatHalaman } from "@/components/onboarding";
+
+export default async function HalamanCatat({
+  searchParams,
+}: {
+  searchParams: Promise<{ tanggal?: string }>;
+}) {
+  const { tanggal } = await searchParams;
+  // Dari Kalender: isi awal cerita dengan tanggal yang dipilih (bisa diubah pengguna).
+  const hariIni = hariIniJakarta();
+  const isianAwal =
+    tanggal && /^\d{4}-\d{2}-\d{2}$/.test(tanggal) && tanggal <= hariIni
+      ? `Pada ${tanggalPanjang(tanggal)}: `
+      : undefined;
+  const tahunIni = tahunDari(hariIni);
+
+  const [supabase, user, semuaRencana] = await Promise.all([
+    serverSupabase(),
+    ambilUserCached(),
+    ambilSemuaRencanaAktifCached(),
+  ]);
+
+  const terbaru = semuaRencana[0] ?? null;
+  // Pengguna baru tanpa Rencana SKP sama sekali: impor dulu.
+  if (!terbaru) {
+    return <RencanaBelumAda icon="✨" judul="Catat Kegiatan" tahun={tahunIni} tahunLain={[]} />;
+  }
+
+  const rencanaIni = semuaRencana.find((r) => r.tahun === tahunIni) ?? null;
+  const rencanaLalu = semuaRencana.find((r) => r.tahun === tahunIni - 1) ?? null;
+
+  const keRhkPilihan = (r: (typeof terbaru)["rhk"][number]) => ({
+    id: r.id,
+    code: r.code,
+    shortTitle: r.short_title,
+    defaultSatuan: r.default_satuan,
+  });
+  const rhkPerTahun: Record<number, ReturnType<typeof keRhkPilihan>[]> = {};
+  for (const r of [rencanaLalu, rencanaIni]) if (r) rhkPerTahun[r.tahun] = r.rhk.map(keRhkPilihan);
+
+  const [{ data }, kredit, persona] = await Promise.all([
+    supabase
+      .from("chat_messages")
+      .select("id, role, content, draf, created_at")
+      .order("created_at", { ascending: false })
+      .limit(20),
+    ambilKreditCached(),
+    user ? ambilPersona(supabase, user.id).catch(() => null) : null,
+  ]);
+
+  const awal: PesanChat[] = (data ?? []).reverse().map((m) => ({
+    id: m.id,
+    role: m.role as "user" | "assistant",
+    content: m.content,
+    draf: m.draf as (DrafLog & { tersimpan?: Record<number, string> }) | null,
+  }));
+
+  return (
+    <>
+      <KiatHalaman kunci="kiat:catat" judul="Cara mencatat">
+        <p>Ceritakan kegiatan seperti mengirim pesan, boleh beberapa sekaligus dan boleh menyebut tanggal. Periksa kartu draf, ubah bila perlu, lalu tekan <strong>Setujui</strong>.</p>
+        <p>Ketik <code>ingat: …</code> untuk menyimpan fakta yang sering dipakai, misalnya mata kuliah yang Anda ampu.</p>
+      </KiatHalaman>
+      <Chat
+        awal={awal}
+        isianAwal={isianAwal}
+        namaAsisten={persona?.namaAsisten ?? "Jejak"}
+        rhkPerTahun={rhkPerTahun}
+        hariIni={hariIni}
+        waAdmin={bacaKontakAdmin().wa}
+        telegramAdmin={bacaKontakAdmin().telegram}
+        kredit={kredit?.saldo ?? null}
+      />
+    </>
+  );
+}
