@@ -21,7 +21,7 @@ Buka tombol **Pasang ekstensi** di halaman [Integrasi](/integrasi#ekstensi) atau
 
 ## Cara Menggunakan
 
-1. Klik ikon **Jejak Kinerja** di toolbar Chrome dan masuk menggunakan **kode OTP email** akun Jejak Kinerja Anda (tidak pernah meminta kata sandi portal e-Kinerja).
+1. Klik ikon **Jejak Kinerja** di toolbar Chrome dan masuk menggunakan **Google** atau **kode OTP email** akun Jejak Kinerja Anda (tidak pernah meminta kata sandi portal e-Kinerja).
 2. Buka portal e-Kinerja (`osdm.kemdiktisaintek.go.id/skp`) pada halaman **Log Harian** atau **Evaluasi Periodik (Realisasi)**.
 3. Klik tombol panel **Jejak Kinerja** di pojok layar portal, lalu klik **Isi formulir** (atau tekan pintasan keyboard **`Alt+F`** saat kursor di halaman portal).
 4. Periksa semua kolom yang terisi (termasuk indikator RHK dan tautan Google Drive), lalu tekan **Simpan** di portal sendiri.

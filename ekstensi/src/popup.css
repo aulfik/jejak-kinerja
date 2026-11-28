@@ -11,6 +11,10 @@ button { height: 32px; padding: 0 12px; border: 0; border-radius: 6px; backgroun
 button:disabled { opacity: .6; cursor: default; }
 button.kedua { background: #fff; color: var(--teks); border: 1px solid #cbd5e1; }
 button.tautan { background: none; color: var(--biru); padding: 0; height: auto; font-weight: 500; text-decoration: underline; }
+.tombol-google { width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: #fff; color: var(--teks); border: 1px solid #cbd5e1; margin-top: 0; }
+.tombol-google:hover:not(:disabled) { background: #f8fafc; }
+.pemisah { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; color: var(--redup); font-size: 11px; }
+.pemisah::before, .pemisah::after { content: ""; flex: 1; height: 1px; background: var(--garis); }
 .baris { display: flex; gap: 8px; flex-wrap: wrap; }
 .kotak { border: 1px solid var(--garis); border-radius: 8px; padding: 8px 10px; margin: 8px 0; background: #f8fafc; }
 #pesan { color: #b91c1c; min-height: 1em; margin: 8px 0 0; }

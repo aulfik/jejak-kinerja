@@ -4,7 +4,22 @@
 importScripts("config.js");
 const K = globalThis.JK_KONFIG;
 const MASA_CACHE_MS = 5 * 60 * 1000;
-const AKSI_POPUP = new Set(["kirimKode", "verifikasi", "keluar"]);
+const AKSI_POPUP = new Set(["kirimKode", "verifikasi", "masukGoogle", "keluar"]);
+
+function base64Url(bytes) {
+  let biner = "";
+  for (let i = 0; i < bytes.length; i++) biner += String.fromCharCode(bytes[i]);
+  return btoa(biner).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function buatPkce() {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  const verifier = base64Url(bytes);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+  const challenge = base64Url(new Uint8Array(digest));
+  return { verifier, challenge };
+}
 
 let sedangSegar = null;
 
@@ -110,6 +125,44 @@ const aksi = {
   async verifikasi({ email, kode }) {
     const r = await auth("verify", { type: "email", email: String(email || "").trim(), token: String(kode || "").trim() }).catch(() => null);
     if (!r || !r.ok || !r.data?.access_token) return { ok: false, galat: "Kode salah atau kedaluwarsa." };
+    await chrome.storage.local.clear();
+    await simpanSesi(r.data);
+    beriTahuTabSesi();
+    return { ok: true, email: r.data.user?.email ?? null };
+  },
+
+  async masukGoogle() {
+    if (!chrome.identity?.launchWebAuthFlow) {
+      return { ok: false, galat: "Masuk dengan Google tidak didukung di lingkungan browser ini." };
+    }
+    const { verifier, challenge } = await buatPkce();
+    const redirectUri = chrome.identity.getRedirectURL("callback");
+    const authUrl = `${K.supabaseUrl}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectUri)}&code_challenge=${encodeURIComponent(challenge)}&code_challenge_method=s256`;
+
+    let callbackUrl;
+    try {
+      callbackUrl = await chrome.identity.launchWebAuthFlow({ url: authUrl, interactive: true });
+    } catch {
+      return { ok: false, galat: "Masuk dengan Google dibatalkan atau gagal." };
+    }
+    if (!callbackUrl) return { ok: false, galat: "Masuk dengan Google dibatalkan." };
+
+    let parsed;
+    try {
+      parsed = new URL(callbackUrl);
+    } catch {
+      return { ok: false, galat: "Respons Google tidak valid." };
+    }
+    const errDesc = parsed.searchParams.get("error_description") || parsed.searchParams.get("error");
+    if (errDesc) return { ok: false, galat: errDesc };
+
+    const code = parsed.searchParams.get("code");
+    if (!code) return { ok: false, galat: "Kode otorisasi Google tidak ditemukan." };
+
+    const r = await auth("token?grant_type=pkce", { auth_code: code, code_verifier: verifier }).catch(() => null);
+    if (!r || !r.ok || !r.data?.access_token) {
+      return { ok: false, galat: r?.data?.error_description || r?.data?.msg || "Gagal menukar sesi Google." };
+    }
     await chrome.storage.local.clear();
     await simpanSesi(r.data);
     beriTahuTabSesi();

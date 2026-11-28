@@ -5,7 +5,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import OpenAI from "openai";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { kontenKeTeks, PdfTidakTerbaca, uraiJson, type BlokKonten } from "./konversi";
+import { kontenKeOpenAiParts, PdfTidakTerbaca, uraiJson, type BagianKontenOpenAi, type BlokKonten } from "./konversi";
 import { buatKeluaranPalsu } from "./palsu";
 import { rekamanBaru, simpanRekaman, type RekamanAI } from "./jejak";
 import { BATAS_SPASI_MACET, spasiUjung } from "./macet";
@@ -259,11 +259,20 @@ async function sekaliInti<S extends z.ZodType>(
   return { keluaran, pemakaian };
 }
 
-/** Teks masukan untuk jejak; isi PDF base64 tidak direkam. */
+/** Teks masukan untuk jejak; isi biner PDF/gambar tidak direkam. */
 function ringkasKonten(konten: BlokKonten[]): string {
   return konten
-    .map((b) => (b.type === "text" ? b.text : `[PDF ${Math.round((b.source.data.length * 3) / 4 / 1024)} KB]`))
+    .map((b) => {
+      if (b.type === "text") return b.text;
+      const kb = Math.round((b.source.data.length * 3) / 4 / 1024);
+      return b.type === "image" ? `[Gambar ${b.source.media_type} ${kb} KB]` : `[PDF ${kb} KB]`;
+    })
     .join("\n\n");
+}
+
+function redaksiParts(parts: string | BagianKontenOpenAi[]): string | BagianKontenOpenAi[] {
+  if (typeof parts === "string") return redaksiNip(parts);
+  return parts.map((p) => (p.type === "text" ? { ...p, text: redaksiNip(p.text) } : p));
 }
 
 async function lewatPalsu<S extends z.ZodType>(
@@ -372,15 +381,15 @@ async function lewatRiver<S extends z.ZodType>(opsi: Opsi<S>, rekaman: Rekaman) 
   const model = modelRiver(opsi.fitur);
   rekaman.model = model;
 
-  // River tidak menerima PDF langsung: teks PDF diekstrak di server.
-  let teksPengguna: string;
+  // River tidak menerima PDF langsung: teks PDF diekstrak di server; gambar dikirim sebagai image_url.
+  let kontenPengguna: string | BagianKontenOpenAi[];
   try {
-    teksPengguna = redaksiNip(await kontenKeTeks(opsi.konten));
+    kontenPengguna = redaksiParts(await kontenKeOpenAiParts(opsi.konten));
   } catch (e) {
     if (e instanceof PdfTidakTerbaca) throw new GalatAI(e.message);
     throw e;
   }
-  rekaman.masukan = teksPengguna;
+  rekaman.masukan = typeof kontenPengguna === "string" ? kontenPengguna : ringkasKonten(opsi.konten);
 
   // Impor dan realisasi butuh penalaran (DeepSeek bawaannya mati); draf log memakai bawaan model.
   // Impor memakai "high". Realisasi per RHK memakai "low": "high" bisa >2 menit dan menghabiskan >32.000 token
@@ -408,7 +417,7 @@ async function lewatRiver<S extends z.ZodType>(opsi: Opsi<S>, rekaman: Rekaman) 
     ...(effort ? { reasoning_effort: effort } : {}),
     messages: [
       { role: "system", content: opsi.system },
-      { role: "user", content: teksPengguna },
+      { role: "user", content: kontenPengguna },
     ],
     response_format: {
       type: "json_schema",
@@ -543,14 +552,14 @@ async function lewatOpenAi<S extends z.ZodType>(
   const model = kunciAktif.model || MODEL_BAWAAN_OPENAI[opsi.fitur];
   rekaman.model = model;
 
-  let teksPengguna: string;
+  let kontenPengguna: string | BagianKontenOpenAi[];
   try {
-    teksPengguna = redaksiNip(await kontenKeTeks(opsi.konten));
+    kontenPengguna = redaksiParts(await kontenKeOpenAiParts(opsi.konten));
   } catch (e) {
     if (e instanceof PdfTidakTerbaca) throw new GalatAI(e.message);
     throw e;
   }
-  rekaman.masukan = teksPengguna;
+  rekaman.masukan = typeof kontenPengguna === "string" ? kontenPengguna : ringkasKonten(opsi.konten);
 
   const maxTokens = opsi.maxTokens ?? 16000;
   rekaman.maxTokens = maxTokens;
@@ -573,7 +582,7 @@ async function lewatOpenAi<S extends z.ZodType>(
       stream_options: { include_usage: true },
       messages: [
         { role: "system", content: opsi.system },
-        { role: "user", content: teksPengguna },
+        { role: "user", content: kontenPengguna },
       ],
       response_format: {
         type: "json_schema",

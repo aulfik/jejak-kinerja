@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { kontenKeTeks, PdfTidakTerbaca, uraiJson } from "../konversi";
+import { kontenKeOpenAiParts, kontenKeTeks, PdfTidakTerbaca, uraiJson } from "../konversi";
 
 // PDF minimal satu halaman berisi teks pendek (dibuat tangan; offset xref tidak dipakai pdf.js untuk file kecil).
 function pdfDenganTeks(teks: string): string {
@@ -61,5 +61,20 @@ describe("kontenKeTeks", () => {
     ]);
     expect(teks).toContain("--- Halaman 1 ---");
     expect(teks).toMatch(/SASARAN KINERJA PEGAWAI/);
+  });
+
+  it("mengubah konten bergambar menjadi parts image_url untuk OpenAI/River", async () => {
+    const parts = await kontenKeOpenAiParts([
+      { type: "text", text: "Foto rapat" },
+      { type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } },
+    ]);
+    expect(Array.isArray(parts)).toBe(true);
+    expect(parts).toEqual([
+      { type: "text", text: "Foto rapat" },
+      { type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } },
+    ]);
+
+    const teksSaja = await kontenKeOpenAiParts([{ type: "text", text: "Hanya teks" }]);
+    expect(teksSaja).toBe("Hanya teks");
   });
 });

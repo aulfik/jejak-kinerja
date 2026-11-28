@@ -71,6 +71,14 @@ $("tombol-ganti-email").addEventListener("click", () => {
   $("form-email").hidden = false;
   $("form-kode").hidden = true;
 });
+$("tombol-google").addEventListener("click", async () => {
+  pesan("");
+  $("tombol-google").disabled = true;
+  const r = await kirim({ aksi: "masukGoogle" });
+  $("tombol-google").disabled = false;
+  if (!r.ok) return pesan(r.galat);
+  await mulai();
+});
 $("tombol-sinkron").addEventListener("click", () => muatRingkasan(true));
 $("tombol-app").addEventListener("click", () => kirim({ aksi: "bukaApp", jalur: "/log" }));
 $("tombol-keluar").addEventListener("click", async () => {

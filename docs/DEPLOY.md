@@ -60,6 +60,7 @@ Dokumentasi resmi: [https://supabase.com/docs/guides/auth/redirect-urls](https:/
 2. **Site URL:** Masukkan domain produksi utama Anda (misal: `https://jejakkinerja.id` atau domain Vercel `https://jejak-kinerja.vercel.app`).
 3. **Redirect URLs:** Tambahkan URL callback:
    - `https://<domain-anda>/auth/callback`
+   - `https://*.chromiumapp.org/**` *(untuk login Google pada Ekstensi Chrome)*
    - `http://localhost:3000/auth/callback` (untuk pengujian lokal pengembang)
 4. Klik **Save**.
 

@@ -161,3 +161,36 @@ export function kekuranganRhk(draf: {
   const kurangT = draf.hitungan.rhkTambahanDiDokumen - tambahan;
   return kurangU > 0 || kurangT > 0 ? { utama: Math.max(0, kurangU), tambahan: Math.max(0, kurangT) } : null;
 }
+
+export type FilterJenisRhk = "semua" | "Utama" | "Tambahan";
+
+/** Saring RHK secara instan di klien menurut kata kunci dan jenis (Semua / Utama / Tambahan). */
+export function saringRhk<
+  R extends {
+    code: string;
+    jenis?: string | null;
+    title?: string | null;
+    short_title?: string | null;
+    target_deskripsi?: string | null;
+    default_satuan?: string | null;
+    penugasan_dari?: string[] | null;
+  },
+>(daftar: R[], cari: string, jenis: FilterJenisRhk): R[] {
+  const q = cari.trim().toLowerCase();
+  return daftar.filter((r) => {
+    if (jenis !== "semua" && (r.jenis ?? "").toLowerCase() !== jenis.toLowerCase()) return false;
+    if (!q) return true;
+    const gabung = [
+      r.code,
+      r.title,
+      r.short_title,
+      r.target_deskripsi,
+      r.default_satuan,
+      ...(r.penugasan_dari ?? []),
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    return gabung.includes(q);
+  });
+}

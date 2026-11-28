@@ -6,11 +6,16 @@ import { KreditHabis } from "@/components/kredit-habis";
 import { tautanTelegram, tautanWa } from "@/lib/kontak";
 import type { DrafLog, EntriLog } from "@/lib/ai/log";
 import { PageHeader, Callout, Tag, inputClass, selectClass } from "@/components/notion/ui";
-import { Check } from "lucide-react";
+import { Check, FileText, Paperclip, X } from "lucide-react";
 import { rapikanDrafLog } from "@/lib/draf-log";
 import { UsulanIngatan } from "@/components/usulan-ingatan";
 import { DaftarUsulan } from "../log/chat-log";
 import { HARI_REVISI_CATAT, niatUbahLog } from "@/lib/niat-chat";
+import {
+  formatRingkasLampiran,
+  MAKS_BERKAS_CATAT,
+  MAKS_UKURAN_BERKAS_CATAT,
+} from "@/lib/lampiran-catat";
 import { mundurHari } from "@/lib/periode";
 import { tahunDari } from "@/lib/tahun";
 import type { UsulanLog } from "@/lib/usulan-log";
@@ -51,42 +56,113 @@ export function Chat(props: {
 }) {
   const [pesan, setPesan] = useState<PesanChat[]>(props.awal);
   const [teks, setTeks] = useState(props.isianAwal ?? "");
+  const [lampiran, setLampiran] = useState<{ file: File; pratinjauUrl: string | null }[]>([]);
+  const [seretAktif, setSeretAktif] = useState(false);
   const [sibuk, setSibuk] = useState(false);
   const [galat, setGalat] = useState<string | null>(null);
   const [kreditHabis, setKreditHabis] = useState<string | null>(null);
   const router = useRouter();
   const akhir = useRef<HTMLDivElement>(null);
+  const inputFileRef = useRef<HTMLInputElement>(null);
+  const lampiranRef = useRef(lampiran);
+  lampiranRef.current = lampiran;
 
   useEffect(() => {
     akhir.current?.scrollIntoView({ behavior: "smooth" });
   }, [pesan.length, sibuk]);
 
+  useEffect(() => {
+    return () => {
+      lampiranRef.current.forEach((l) => {
+        if (l.pratinjauUrl) URL.revokeObjectURL(l.pratinjauUrl);
+      });
+    };
+  }, []);
+
+  function tambahLampiran(files: FileList | File[]) {
+    const masuk = Array.from(files);
+    if (!masuk.length) return;
+    setGalat(null);
+    const diterima: { file: File; pratinjauUrl: string | null }[] = [];
+    for (const f of masuk) {
+      const jenisSah = ["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(f.type);
+      const namaSah = /\.(pdf|jpe?g|png|webp)$/i.test(f.name);
+      if (!jenisSah && !namaSah) {
+        setGalat(`Format ${f.name} tidak didukung. Gunakan PDF, JPG, PNG, atau WebP.`);
+        continue;
+      }
+      if (f.size > MAKS_UKURAN_BERKAS_CATAT) {
+        setGalat(`Ukuran ${f.name} melebihi batas 4 MB.`);
+        continue;
+      }
+      const pratinjauUrl = f.type.startsWith("image/") ? URL.createObjectURL(f) : null;
+      diterima.push({ file: f, pratinjauUrl });
+    }
+    if (!diterima.length) return;
+    setLampiran((lama) => {
+      const sisa = MAKS_BERKAS_CATAT - lama.length;
+      if (sisa <= 0) {
+        diterima.forEach((d) => d.pratinjauUrl && URL.revokeObjectURL(d.pratinjauUrl));
+        setGalat(`Maksimal ${MAKS_BERKAS_CATAT} lampiran per pesan.`);
+        return lama;
+      }
+      const tambah = diterima.slice(0, sisa);
+      diterima.slice(sisa).forEach((d) => d.pratinjauUrl && URL.revokeObjectURL(d.pratinjauUrl));
+      if (diterima.length > sisa) setGalat(`Maksimal ${MAKS_BERKAS_CATAT} lampiran per pesan.`);
+      return [...lama, ...tambah];
+    });
+  }
+
+  function hapusLampiran(indeks: number) {
+    setLampiran((lama) => {
+      const target = lama[indeks];
+      if (target?.pratinjauUrl) URL.revokeObjectURL(target.pratinjauUrl);
+      return lama.filter((_, i) => i !== indeks);
+    });
+  }
+
   async function kirim(isi: string) {
     const bersih = isi.trim();
-    if (!bersih || sibuk) return;
+    const lampiranSaatIni = lampiran;
+    if ((!bersih && lampiranSaatIni.length === 0) || sibuk) return;
     setGalat(null);
     setKreditHabis(null);
     setSibuk(true);
     setTeks("");
-    const sementara: PesanChat = { id: `u-${Date.now()}`, role: "user", content: bersih, draf: null };
+    setLampiran([]);
+    const ringkas = formatRingkasLampiran(lampiranSaatIni.map((l) => l.file.name));
+    const kontenTampil = [bersih, ringkas].filter(Boolean).join("\n");
+    const sementara: PesanChat = { id: `u-${Date.now()}`, role: "user", content: kontenTampil, draf: null };
     setPesan((p) => [...p, sementara]);
     try {
-      if (niatUbahLog(bersih)) {
+      if (lampiranSaatIni.length === 0 && niatUbahLog(bersih)) {
         await kirimRevisi(bersih);
         return;
       }
-      const res = await fetch("/api/catat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pesan: bersih }),
-      });
+      let res: Response;
+      if (lampiranSaatIni.length > 0) {
+        const form = new FormData();
+        form.set("pesan", bersih);
+        for (const item of lampiranSaatIni) form.append("files", item.file);
+        res = await fetch("/api/catat", { method: "POST", body: form });
+      } else {
+        res = await fetch("/api/catat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pesan: bersih }),
+        });
+      }
       const json = await res.json();
       if (res.status === 402 && json.kreditHabis) {
         setKreditHabis(json.galat);
         setTeks(bersih);
+        setLampiran(lampiranSaatIni);
         return;
       }
       if (!res.ok) throw new Error(json.galat ?? "Gagal menyusun draf.");
+      lampiranSaatIni.forEach((l) => {
+        if (l.pratinjauUrl) URL.revokeObjectURL(l.pratinjauUrl);
+      });
       setPesan((p) => [
         ...p,
         { id: json.pesanId ?? `a-${Date.now()}`, role: "assistant", content: json.draf.balasan, draf: json.draf },
@@ -94,6 +170,7 @@ export function Chat(props: {
     } catch (err) {
       setGalat(err instanceof Error ? err.message : "Gagal menyusun draf.");
       setTeks(bersih);
+      setLampiran(lampiranSaatIni);
     } finally {
       setSibuk(false);
       router.refresh();
@@ -252,7 +329,21 @@ export function Chat(props: {
           e.preventDefault();
           kirim(teks);
         }}
-        className="sticky bottom-0 space-y-2 border-t border-slate-200/80 bg-white/95 py-3 backdrop-blur"
+        onDragOver={(e) => {
+          if (e.dataTransfer?.types.includes("Files")) {
+            e.preventDefault();
+            setSeretAktif(true);
+          }
+        }}
+        onDragLeave={() => setSeretAktif(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setSeretAktif(false);
+          if (e.dataTransfer?.files?.length) tambahLampiran(e.dataTransfer.files);
+        }}
+        className={`sticky bottom-0 space-y-2 border-t border-slate-200/80 bg-white/95 py-3 backdrop-blur ${
+          seretAktif ? "ring-2 ring-blue-500/40 rounded-lg px-2" : ""
+        }`}
       >
         {kreditHabis && <KreditHabis pesan={kreditHabis} waAdmin={props.waAdmin} telegramAdmin={props.telegramAdmin ?? null} />}
         {galat && (
@@ -260,10 +351,68 @@ export function Chat(props: {
             {galat}
           </p>
         )}
+        {lampiran.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {lampiran.map((item, idx) => (
+              <div
+                key={`${item.file.name}-${idx}`}
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[12px] text-slate-700"
+              >
+                {item.pratinjauUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={item.pratinjauUrl} alt="" className="size-8 rounded object-cover" />
+                ) : (
+                  <FileText className="size-4 text-blue-600 shrink-0" aria-hidden="true" />
+                )}
+                <div className="min-w-0 max-w-[180px]">
+                  <p className="truncate font-medium text-slate-800">{item.file.name}</p>
+                  <p className="text-[11px] text-slate-500">{Math.max(1, Math.round(item.file.size / 1024))} KB</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => hapusLampiran(idx)}
+                  aria-label={`Hapus lampiran ${item.file.name}`}
+                  className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        <input
+          ref={inputFileRef}
+          type="file"
+          multiple
+          accept="application/pdf,image/jpeg,image/png,image/webp"
+          aria-label="Unggah dokumen PDF atau gambar"
+          className="hidden"
+          onChange={(e) => {
+            if (e.target.files?.length) tambahLampiran(e.target.files);
+            e.target.value = "";
+          }}
+        />
         <div className="flex items-end gap-2">
+          <button
+            type="button"
+            disabled={sibuk}
+            onClick={() => inputFileRef.current?.click()}
+            aria-label="Lampirkan dokumen PDF atau gambar"
+            title="Lampirkan PDF atau foto bukti/surat tugas (maks. 3 berkas, 4 MB/berkas)"
+            className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors disabled:opacity-50"
+          >
+            <Paperclip className="size-4" />
+          </button>
           <textarea
             value={teks}
             onChange={(e) => setTeks(e.target.value)}
+            onPaste={(e) => {
+              const files = Array.from(e.clipboardData?.files ?? []);
+              if (files.length > 0) {
+                e.preventDefault();
+                tambahLampiran(files);
+              }
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
@@ -271,13 +420,13 @@ export function Chat(props: {
               }
             }}
             rows={2}
-            placeholder="Ceritakan kegiatan Anda…"
+            placeholder="Ceritakan kegiatan Anda atau lampirkan surat tugas/foto…"
             aria-label="Cerita kegiatan"
             className="flex-1 resize-none rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-[14px] outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
           />
           <button
             type="submit"
-            disabled={sibuk || !teks.trim()}
+            disabled={sibuk || (!teks.trim() && lampiran.length === 0)}
             className="rounded-lg bg-blue-600 px-4 py-2.5 font-medium text-[14px] text-white hover:bg-blue-700 transition-colors disabled:opacity-50"
           >
             Kirim

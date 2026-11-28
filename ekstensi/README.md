@@ -7,7 +7,8 @@ kementerian dari catatan Jejak Kinerja.
 
 - Hanya **mengisi** formulir yang sedang dibuka. Tidak pernah menekan Simpan, mengirim formulir, atau
   menjalankan perintah dari luar (tidak ada kanal perintah seperti `/api/browser/command` di SKP2026).
-- Tidak meminta atau menyimpan kata sandi portal. Login hanya ke akun Jejak Kinerja (kode email).
+- Tidak meminta atau menyimpan kata sandi portal. Login mendukung **Masuk dengan Google (PKCE)** dan **OTP kode email** ke akun Jejak Kinerja.
+- Chrome Web Store: tambahkan pola `https://*.chromiumapp.org/**` pada Redirect URLs di Supabase Authentication sebelum menerbitkan ekstensi.
 - Khusus paket berbayar: server memeriksa langganan di setiap permintaan `/api/ekstensi/*`.
 - Nama, deskripsi, dan ikon tidak memakai nama instansi (P19). Domain portal hanya muncul di izin host.
 - Diedarkan lewat tautan (unlisted) sampai ada jawaban tertulis ULT 126.

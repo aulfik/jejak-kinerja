@@ -39,6 +39,7 @@ export const MENU_ITEMS = [
   { href: "/log", label: "Log Harian", icon: "📝", hint: "Daftar log kegiatan SKP", tur: "log" },
   { href: "/realisasi", label: "Realisasi", icon: "📊", hint: "Realisasi periodik & narasi", tur: "realisasi" },
   { href: "/rencana", label: "Rencana SKP", icon: "🎯", hint: "RHK & indikator aktif", tur: "rencana" },
+  { href: "/pohon", label: "Pohon Kinerja", icon: "🌳", hint: "Alur RHK, log, dan realisasi", tur: "pohon" },
 ];
 
 function getInitials(name?: string | null): string {
