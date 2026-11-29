@@ -10,7 +10,7 @@ export default function HalamanPrivasi() {
   return (
     <HalamanPublik>
       <h1 className="text-3xl font-bold tracking-tight text-slate-900 mb-2">Kebijakan Privasi</h1>
-      <p className="text-sm text-slate-600 mb-8">Terakhir diperbarui: 27 November 2026</p>
+      <p className="text-sm text-slate-600 mb-8">Terakhir diperbarui: 30 November 2026</p>
 
       <div className="space-y-6 text-[14px] leading-relaxed text-slate-700">
         <section className="space-y-2">
@@ -94,7 +94,26 @@ export default function HalamanPrivasi() {
         </section>
 
         <section className="space-y-2">
-          <h2 className="text-lg font-semibold text-slate-900">5. Masa Retensi Data</h2>
+          <h2 className="text-lg font-semibold text-slate-900">5. Integrasi Google Drive &amp; Kepatuhan Google API</h2>
+          <p>
+            Fitur tautan akun Google Drive bersifat opsional dan memakai cakupan minimal{" "}
+            <code>https://www.googleapis.com/auth/drive.file</code> serta <code>userinfo.email</code>. Jejak Kinerja{" "}
+            <strong>tidak membaca</strong> isi Google Drive Anda secara keseluruhan; sistem hanya mengakses folder atau
+            berkas yang Anda pilih secara eksplisit melalui Google Picker maupun berkas bukti yang Anda pilih untuk
+            diunggah dari menu <em>Catat Kegiatan</em>.
+          </p>
+          <p>
+            Token akses Google Drive dienkripsi dengan AES-256-GCM sebelum disimpan dan dapat dicabut kapan saja melalui
+            tombol <em>Putuskan akun</em> di menu <em>Integrasi</em> atau pengaturan keamanan akun Google Anda.
+            Penggunaan dan transfer informasi yang diterima dari Google API mematuhi{" "}
+            <strong>Google API Services User Data Policy</strong>, termasuk ketentuan{" "}
+            <strong>Limited Use</strong> (data tidak dijual, tidak digunakan untuk iklan, dan tidak digunakan untuk
+            melatih model AI).
+          </p>
+        </section>
+
+        <section className="space-y-2">
+          <h2 className="text-lg font-semibold text-slate-900">6. Masa Retensi Data</h2>
           <p>
             Riwayat percakapan Catat (<code>chat_messages</code>), draf log, Rencana SKP, dan narasi realisasi disimpan{" "}
             <strong>selama akun aktif</strong> agar konteks pencatatan harian dan arsip kinerja lintas tahun tetap
@@ -103,7 +122,7 @@ export default function HalamanPrivasi() {
         </section>
 
         <section className="space-y-2">
-          <h2 className="text-lg font-semibold text-slate-900">6. Hak Anda Berdasarkan UU PDP</h2>
+          <h2 className="text-lg font-semibold text-slate-900">7. Hak Anda Berdasarkan UU PDP</h2>
           <p>Sesuai prinsip UU Nomor 27 Tahun 2022, Anda memiliki hak-hak berikut:</p>
           <ul className="list-disc pl-5 space-y-1">
             <li>
@@ -123,7 +142,7 @@ export default function HalamanPrivasi() {
         </section>
 
         <section className="space-y-2">
-          <h2 className="text-lg font-semibold text-slate-900">7. Kontak</h2>
+          <h2 className="text-lg font-semibold text-slate-900">8. Kontak</h2>
           <p>
             Pertanyaan mengenai privasi, pelaporan bug, atau permintaan bantuan dapat disampaikan melalui{" "}
             <Link href="/kontak" className="font-medium text-blue-700 underline hover:text-blue-900">
