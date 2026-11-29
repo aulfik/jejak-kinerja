@@ -14,6 +14,7 @@ import {
   Check,
   Puzzle,
   Upload,
+  Link2,
 } from "lucide-react";
 import {
   Button,
@@ -29,6 +30,7 @@ import { isTerjadwal, namaHari, type Periode } from "@/lib/periode";
 import { TombolSalin } from "@/components/tombol-salin";
 import { TombolHapusLog } from "./tombol-hapus";
 import { DialogEditLog, type LogItem, type RhkOption } from "./dialog-edit-log";
+import { DialogHubungkanRhk } from "./dialog-hubungkan-rhk";
 import { DialogSalinBerurutan } from "./dialog-salin-berurutan";
 import { teksBukti, tautanBukti } from "@/lib/bukti";
 import { URL_EKSTENSI } from "@/lib/portal";
@@ -107,6 +109,24 @@ export function TabelLog({
 
   const [isSequentialCopyOpen, setIsSequentialCopyOpen] = useState(false);
   const [sequentialStartIndex, setSequentialStartIndex] = useState(0);
+  const [targetHubungkan, setTargetHubungkan] = useState<{
+    judul: string;
+    keterangan?: string;
+    logs: LogItem[];
+  } | null>(null);
+
+  const bulanAktif = useMemo(() => {
+    if (saringan.bln > 0) return saringan.bln;
+    const bulanSekarang = Number(hariIni.slice(5, 7));
+    if (Number(hariIni.slice(0, 4)) === tahun && bulanTw.includes(bulanSekarang)) return bulanSekarang;
+    return bulanTw[0] ?? 1;
+  }, [saringan.bln, hariIni, tahun, bulanTw]);
+  const awalanBulanAktif = `${tahun}-${String(bulanAktif).padStart(2, "0")}`;
+  const logBulanAktif = useMemo(
+    () => logs.filter((l) => !l.is_holiday && l.tanggal.startsWith(awalanBulanAktif)),
+    [logs, awalanBulanAktif],
+  );
+  const logBulanMenunggu = useMemo(() => logBulanAktif.filter((l) => l.menunggu_rhk || !l.rhk_id), [logBulanAktif]);
 
   const rhkMap = useMemo(() => new Map(rhkList.map((r) => [r.id, r])), [rhkList]);
 
@@ -336,15 +356,40 @@ export function TabelLog({
           Menampilkan <strong className="text-slate-800">{filteredLogs.length}</strong> log kegiatan
           {scheduledCount > 0 ? ` (${scheduledCount} terjadwal)` : ""}
         </span>
-        {adaSaringan(saringan) && (
-          <button
-            type="button"
-            onClick={() => ubahSaringan({ ...SARINGAN_AWAL, urut: saringan.urut })}
-            className="text-[12px] text-blue-600 hover:underline"
-          >
-            Hapus semua filter
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {rhkList.length > 0 && logBulanAktif.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                const sumber = logBulanMenunggu.length > 0 ? logBulanMenunggu : logBulanAktif;
+                setTargetHubungkan({
+                  judul: `Hubungkan RHK Bulan ${NAMA_BULAN[bulanAktif - 1]} ${tahun}`,
+                  keterangan:
+                    logBulanMenunggu.length > 0
+                      ? `${logBulanMenunggu.length} log menunggu RHK di bulan ${NAMA_BULAN[bulanAktif - 1]}. Gunakan "Usulkan dengan AI" atau pilih manual.`
+                      : `Tinjau atau ubah hubungan RHK untuk ${logBulanAktif.length} log kerja pada bulan ${NAMA_BULAN[bulanAktif - 1]}.`,
+                  logs: sumber,
+                });
+              }}
+              className="inline-flex items-center gap-1 text-[12px] font-medium text-blue-700 hover:underline"
+            >
+              <Sparkles className="size-3.5" aria-hidden />
+              <span>
+                Hubungkan RHK {NAMA_BULAN[bulanAktif - 1]} (AI)
+                {logBulanMenunggu.length > 0 ? ` · ${logBulanMenunggu.length}` : ""}
+              </span>
+            </button>
+          )}
+          {adaSaringan(saringan) && (
+            <button
+              type="button"
+              onClick={() => ubahSaringan({ ...SARINGAN_AWAL, urut: saringan.urut })}
+              className="text-[12px] text-blue-600 hover:underline"
+            >
+              Hapus semua filter
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Table / List */}
@@ -388,7 +433,11 @@ export function TabelLog({
               <div
                 key={log.id}
                 className={`rounded-lg border bg-white p-4 transition-all hover:border-slate-300 ${
-                  scheduled ? "border-blue-200/80 bg-blue-50/20" : "border-slate-200"
+                  log.menunggu_rhk
+                    ? "border-amber-200 bg-amber-50/20"
+                    : scheduled
+                      ? "border-blue-200/80 bg-blue-50/20"
+                      : "border-slate-200"
                 }`}
               >
                 {/* Header row */}
@@ -425,7 +474,31 @@ export function TabelLog({
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {!log.is_holiday && rhkList.length > 0 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setTargetHubungkan({
+                              judul: `Hubungkan dengan RHK · ${log.tanggal}`,
+                              keterangan: `Pilih RHK atau gunakan AI untuk aktivitas "${log.nama_aktivitas}".`,
+                              logs: [log],
+                            })
+                          }
+                          className={`inline-flex items-center gap-1 text-[12px] ${
+                            log.menunggu_rhk || !log.rhk_id
+                              ? "font-medium text-blue-700 hover:text-blue-900"
+                              : "text-slate-500 hover:text-blue-700"
+                          }`}
+                          title="Hubungkan log harian ini ke RHK dengan AI atau pilih manual"
+                        >
+                          <Link2 className="size-3.5" />
+                          <span>{log.menunggu_rhk || !log.rhk_id ? "Hubungkan dengan RHK" : "Ganti RHK"}</span>
+                        </button>
+                        <span className="text-slate-300">|</span>
+                      </>
+                    )}
                     <button
                       type="button"
                       onClick={() => openSequentialCopy(idx)}
@@ -512,6 +585,18 @@ export function TabelLog({
         initialIndex={sequentialStartIndex}
         open={isSequentialCopyOpen}
         onOpenChange={setIsSequentialCopyOpen}
+      />
+
+      {/* Link to RHK Dialog (per log or active month) */}
+      <DialogHubungkanRhk
+        open={targetHubungkan !== null}
+        onOpenChange={(o) => !o && setTargetHubungkan(null)}
+        judul={targetHubungkan?.judul ?? "Hubungkan dengan RHK"}
+        keterangan={targetHubungkan?.keterangan}
+        tahun={tahun}
+        logs={targetHubungkan?.logs ?? []}
+        rhkList={rhkList}
+        onSaved={() => router.refresh()}
       />
     </div>
   );

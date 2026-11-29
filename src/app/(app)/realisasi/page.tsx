@@ -1,11 +1,11 @@
 import { ambilRencanaAktifCached } from "@/lib/data";
-import { PERIODE, triwulanDari, type Periode } from "@/lib/periode";
+import { PERIODE, periodeBerjalan, rentangPeriode, triwulanDari, type Periode } from "@/lib/periode";
 import { konteksTahun } from "@/lib/tahun-server";
 import { tahunDari } from "@/lib/tahun";
 import { bacaKontakAdmin } from "@/lib/kontak";
 import { RencanaBelumAda } from "@/components/rencana-belum-ada";
 import { ambilKreditCached, serverSupabase } from "@/lib/sesi-server";
-import { Realisasi } from "./realisasi";
+import { Realisasi, type LogRingkasRealisasi } from "./realisasi";
 import { KiatHalaman, Istilah } from "@/components/onboarding";
 import { ARTI_ISTILAH } from "@/lib/onboarding";
 
@@ -35,19 +35,52 @@ export default async function HalamanRealisasi({
     : // Tahun lalu (mis. Januari 2027 membuka 2026) → TW4, tenggat yang sedang berjalan.
       triwulanDari(tahun < tahunDari(hariIni) ? `${tahun}-12-31` : hariIni);
 
-  const [{ data: tersimpan }, kredit] = await Promise.all([
+  const { mulai, akhir } = rentangPeriode(periode, rencana.tahun);
+  const batasAkhir = periodeBerjalan(periode, rencana.tahun, hariIni) ? hariIni : akhir;
+
+  const [{ data: tersimpan }, { data: logs }, { count: menungguCount }, kredit] = await Promise.all([
     supabase
       .from("realisasi")
       .select("rhk_id, teks, updated_at")
       .eq("periode", periode)
       .eq("tahun", rencana.tahun),
+    supabase
+      .from("logs")
+      .select("id, tanggal, rhk_id, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung")
+      .eq("is_holiday", false)
+      .not("rhk_id", "is", null)
+      .gte("tanggal", mulai)
+      .lte("tanggal", batasAkhir)
+      .order("tanggal"),
+    supabase
+      .from("logs")
+      .select("id", { count: "exact", head: true })
+      .eq("menunggu_rhk", true)
+      .eq("is_holiday", false)
+      .gte("tanggal", mulai)
+      .lte("tanggal", batasAkhir),
     ambilKreditCached(),
   ]);
+
+  const logsByRhk: Record<string, LogRingkasRealisasi[]> = {};
+  for (const l of logs ?? []) {
+    const rhkId = l.rhk_id as string | null;
+    if (!rhkId) continue;
+    (logsByRhk[rhkId] ??= []).push({
+      id: l.id as string,
+      tanggal: l.tanggal as string,
+      nama_aktivitas: l.nama_aktivitas as string,
+      deskripsi: l.deskripsi as string,
+      kuantitas: l.kuantitas as number | null,
+      satuan: l.satuan as string | null,
+      dokumen_pendukung: (l.dokumen_pendukung as string[] | null) ?? [],
+    });
+  }
 
   return (
     <>
       <KiatHalaman kunci="kiat:realisasi" judul="Cara menyusun realisasi">
-        <p>Pilih periode (<Istilah arti={ARTI_ISTILAH.TW}>TW</Istilah> atau Tahunan), tekan <strong>Susun dengan AI</strong>, lalu periksa narasi setiap <Istilah arti={ARTI_ISTILAH.RHK}>RHK</Istilah>. Simpan, lalu salin ke portal.</p>
+        <p>Pilih periode (<Istilah arti={ARTI_ISTILAH.TW}>TW</Istilah> atau Tahunan), tinjau log harian terhubung pada setiap <Istilah arti={ARTI_ISTILAH.RHK}>RHK</Istilah>, lalu edit manual atau tekan <strong>Susun dengan AI</strong> per RHK maupun sekaligus.</p>
       </KiatHalaman>
       <Realisasi
         key={periode}
@@ -61,6 +94,8 @@ export default async function HalamanRealisasi({
           jenis: r.jenis,
         }))}
         tersimpan={Object.fromEntries((tersimpan ?? []).map((t) => [t.rhk_id, t.teks]))}
+        logsByRhk={logsByRhk}
+        jumlahMenungguRhk={menungguCount ?? 0}
         waAdmin={bacaKontakAdmin().wa}
         telegramAdmin={bacaKontakAdmin().telegram}
         kredit={kredit?.saldo ?? null}

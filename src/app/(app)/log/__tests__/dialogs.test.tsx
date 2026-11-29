@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import React from "react";
 import { DialogEditLog, type LogItem, type RhkOption } from "../dialog-edit-log";
+import { DialogHubungkanRhk } from "../dialog-hubungkan-rhk";
 import { DialogSalinBerurutan } from "../dialog-salin-berurutan";
 
 const mockLog: LogItem = {
@@ -119,5 +120,72 @@ describe("DialogSalinBerurutan", () => {
 
     expect(screen.getByText("2 / 2")).toBeDefined();
     expect(screen.getByText("Praktikum Laboratorium")).toBeDefined();
+  });
+});
+
+describe("DialogHubungkanRhk", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("meminta usulan AI untuk log terpilih dan menyimpan hubungan ke RHK", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          usulan: {
+            "log-m1": { rhkId: "rhk-1", alasan: "Sesuai pengajaran sarjana" },
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ diterapkan: 1, sisa: 0 }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const onSaved = vi.fn();
+    const onOpenChange = vi.fn();
+    const logMenunggu: LogItem = {
+      id: "log-m1",
+      tanggal: "2026-10-12",
+      rhk_id: null,
+      nama_aktivitas: "Rapat Prodi",
+      deskripsi: "Koordinasi jadwal kuliah",
+      kuantitas: 1,
+      satuan: "Kegiatan",
+      dokumen_pendukung: [],
+      is_holiday: false,
+      menunggu_rhk: true,
+    };
+
+    render(
+      <DialogHubungkanRhk
+        open={true}
+        onOpenChange={onOpenChange}
+        judul="Hubungkan dengan RHK · 2026-10-12"
+        tahun={2026}
+        logs={[logMenunggu]}
+        rhkList={mockRhkList}
+        onSaved={onSaved}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Usulkan dengan AI" }));
+    expect(await screen.findByText(/Alasan AI: Sesuai pengajaran sarjana/)).toBeDefined();
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      tahun: 2026,
+      logIds: ["log-m1"],
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Simpan Hubungan RHK/i }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(fetchMock.mock.calls[1][1].method).toBe("PUT");
+    expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 });

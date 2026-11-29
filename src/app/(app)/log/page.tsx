@@ -45,7 +45,7 @@ export default async function HalamanLog({
     const [{ data: logs }, { data: libur }] = await Promise.all([
       supabase
         .from("logs")
-        .select("id, tanggal, rhk_id, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung, link_bukti, is_holiday, diinput_portal_at")
+        .select("id, tanggal, rhk_id, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung, link_bukti, is_holiday, menunggu_rhk, diinput_portal_at")
         .gte("tanggal", mulai)
         .lte("tanggal", akhir)
         .order("created_at"),

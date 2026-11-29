@@ -10,12 +10,20 @@ import { saringPemetaan, type LogMenunggu } from "@/lib/petakan-log";
 import { buangIdInternal } from "@/lib/usulan-log";
 import { amanXml } from "@/lib/privasi";
 
+import { rentangBulan } from "@/lib/kalender";
+
 export const maxDuration = 120;
 
 /** Log per panggilan AI; sisanya dipetakan setelah yang pertama diterapkan. */
 const BATAS_LOG_PETAKAN = 150;
 
 const Tahun = z.number().int().min(2000).max(2100);
+const CariUsulan = z.object({
+  tahun: Tahun,
+  logIds: z.array(z.string().uuid()).min(1).max(BATAS_LOG_PETAKAN).optional(),
+  bulan: z.number().int().min(1).max(12).optional(),
+  hanyaMenunggu: z.boolean().optional().default(true),
+});
 
 async function pengguna() {
   const supabase = await createClient();
@@ -25,28 +33,34 @@ async function pengguna() {
   return { supabase, user };
 }
 
-// Usulan RHK untuk log yang menunggu. Kredit dipotong sesuai token; pengguna yang menerapkan.
+// Usulan RHK untuk log menunggu atau log/bulan tertentu. Kredit dipotong sesuai token; pengguna yang menerapkan.
 export async function POST(request: Request) {
   const { supabase, user } = await pengguna();
   if (!user) return NextResponse.json({ galat: "Silakan masuk dulu." }, { status: 401 });
 
-  const masukan = z.object({ tahun: Tahun }).safeParse(await request.json().catch(() => null));
-  if (!masukan.success) return NextResponse.json({ galat: "Tahun tidak valid." }, { status: 400 });
-  const { tahun } = masukan.data;
+  const masukan = CariUsulan.safeParse(await request.json().catch(() => null));
+  if (!masukan.success) return NextResponse.json({ galat: "Parameter pemetaan tidak valid." }, { status: 400 });
+  const { tahun, logIds, bulan, hanyaMenunggu } = masukan.data;
 
   const rencana = await ambilRencanaAktif(supabase, tahun);
   if (!rencana?.rhk.length) {
     return NextResponse.json({ galat: `Rencana SKP ${tahun} belum ada.` }, { status: 409 });
   }
 
-  const { data } = await supabase
+  const rentang = bulan ? rentangBulan(tahun, bulan) : { mulai: `${tahun}-01-01`, akhir: `${tahun}-12-31` };
+  let kueri = supabase
     .from("logs")
     .select("id, tanggal, nama_aktivitas, deskripsi, kuantitas, satuan")
-    .eq("menunggu_rhk", true)
-    .gte("tanggal", `${tahun}-01-01`)
-    .lte("tanggal", `${tahun}-12-31`)
+    .eq("is_holiday", false)
+    .gte("tanggal", rentang.mulai)
+    .lte("tanggal", rentang.akhir)
     .order("tanggal")
     .limit(BATAS_LOG_PETAKAN);
+
+  if (logIds?.length) kueri = kueri.in("id", logIds);
+  else if (hanyaMenunggu) kueri = kueri.eq("menunggu_rhk", true);
+
+  const { data } = await kueri;
   const logs = (data ?? []) as LogMenunggu[];
   if (!logs.length) return NextResponse.json({ usulan: {} });
 
@@ -91,7 +105,7 @@ const Terapkan = z.object({
   pasangan: z.array(z.object({ id: z.string().uuid(), rhkId: z.string().uuid() })).min(1).max(500),
 });
 
-// Terapkan pilihan pengguna. Hanya log yang masih menunggu di tahun itu dan RHK dari Rencana SKP aktif tahun itu.
+// Terapkan pilihan pengguna untuk log kerja di tahun itu ke RHK dari Rencana SKP aktif tahun itu.
 export async function PUT(request: Request) {
   const { supabase, user } = await pengguna();
   if (!user) return NextResponse.json({ galat: "Silakan masuk dulu." }, { status: 401 });
@@ -113,9 +127,9 @@ export async function PUT(request: Request) {
   for (const [rhkId, ids] of perRhk) {
     const { data, error } = await supabase
       .from("logs")
-      .update({ rhk_id: rhkId })
+      .update({ rhk_id: rhkId, menunggu_rhk: false })
       .in("id", ids)
-      .eq("menunggu_rhk", true)
+      .eq("is_holiday", false)
       .gte("tanggal", `${tahun}-01-01`)
       .lte("tanggal", `${tahun}-12-31`)
       .select("id");

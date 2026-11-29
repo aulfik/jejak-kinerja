@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Link2, Sparkles } from "lucide-react";
 import { Button, PageHeader, Tag, inputClass } from "@/components/notion/ui";
 import {
   daftarBulanTahun,
@@ -18,6 +18,7 @@ import {
 } from "@/lib/kalender";
 import { TombolHapusLog } from "./tombol-hapus";
 import { DialogEditLog, type LogItem, type RhkOption } from "./dialog-edit-log";
+import { DialogHubungkanRhk } from "./dialog-hubungkan-rhk";
 import { TabTampilan } from "./tab-tampilan";
 
 const GAYA: Record<StatusHari, { sel: string; titik: string; label: string }> = {
@@ -74,6 +75,11 @@ export function KalenderLog({
   const awalBulan = `${tahun}-${String(bulan).padStart(2, "0")}`;
   const [dipilih, setDipilih] = useState<string>(hariIni.startsWith(awalBulan) ? hariIni : `${awalBulan}-01`);
   const [editLog, setEditLog] = useState<LogItem | null>(null);
+  const [targetHubungkan, setTargetHubungkan] = useState<{
+    judul: string;
+    keterangan?: string;
+    logs: LogItem[];
+  } | null>(null);
   const [bukaDropdown, setBukaDropdown] = useState(false);
   const [tahunDropdown, setTahunDropdown] = useState(tahun);
   const wadahDropdownRef = useRef<HTMLDivElement>(null);
@@ -108,6 +114,15 @@ export function KalenderLog({
   }, [bukaDropdown]);
 
   const logDipilih = logPerTanggal.get(dipilih) ?? [];
+  const logDipilihKerja = logDipilih.filter((l) => !l.is_holiday);
+  const logKerjaBulan = useMemo(
+    () => logs.filter((l) => !l.is_holiday && l.tanggal.startsWith(awalBulan)),
+    [logs, awalBulan],
+  );
+  const logKerjaBulanMenunggu = useMemo(
+    () => logKerjaBulan.filter((l) => l.menunggu_rhk || !l.rhk_id),
+    [logKerjaBulan],
+  );
   const statusDipilih = status.get(dipilih);
   const liburDipilih = liburMap.get(dipilih);
 
@@ -238,6 +253,32 @@ export function KalenderLog({
             Bulan ini
           </Link>
         )}
+
+        {rhkList.length > 0 && logKerjaBulan.length > 0 && (
+          <Button
+            type="button"
+            variant="white"
+            size="sm"
+            onClick={() => {
+              const sumber = logKerjaBulanMenunggu.length > 0 ? logKerjaBulanMenunggu : logKerjaBulan;
+              setTargetHubungkan({
+                judul: `Hubungkan RHK ${namaBulan(tahun, bulan)}`,
+                keterangan:
+                  logKerjaBulanMenunggu.length > 0
+                    ? `${logKerjaBulanMenunggu.length} log menunggu RHK pada ${namaBulan(tahun, bulan)}. Klik "Usulkan dengan AI" atau pilih RHK manual.`
+                    : `Tinjau atau perbarui RHK untuk ${logKerjaBulan.length} log kerja pada ${namaBulan(tahun, bulan)}.`,
+                logs: sumber,
+              });
+            }}
+            className="h-8 gap-1.5 text-[12px]"
+          >
+            <Sparkles className="size-3.5 text-blue-700" aria-hidden />
+            <span>
+              Hubungkan RHK {namaBulan(tahun, bulan)} (AI)
+              {logKerjaBulanMenunggu.length > 0 ? ` · ${logKerjaBulanMenunggu.length}` : ""}
+            </span>
+          </Button>
+        )}
       </div>
 
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-slate-600" aria-label="Ringkasan bulan">
@@ -260,7 +301,9 @@ export function KalenderLog({
             {sel.map((t, i) => {
               if (!t) return <div key={`k${i}`} className="min-h-14 border-b border-r border-slate-200 bg-slate-50/40 sm:min-h-20" aria-hidden />;
               const s = status.get(t)!;
-              const jumlah = (logPerTanggal.get(t) ?? []).filter((l) => !l.is_holiday).length;
+              const logsHari = logPerTanggal.get(t) ?? [];
+              const jumlah = logsHari.filter((l) => !l.is_holiday).length;
+              const menungguHari = logsHari.filter((l) => !l.is_holiday && (l.menunggu_rhk || !l.rhk_id)).length;
               const lib = liburMap.get(t);
               const aktif = t === dipilih;
               return (
@@ -273,7 +316,7 @@ export function KalenderLog({
                     aktif ? "outline outline-2 -outline-offset-2 outline-blue-700" : "hover:brightness-95"
                   }`}
                 >
-                  <span className="sr-only">{`${tanggalPanjang(t)}: ${GAYA[s].label}${lib ? ` (${lib.nama})` : ""}, ${jumlah} log`}</span>
+                  <span className="sr-only">{`${tanggalPanjang(t)}: ${GAYA[s].label}${lib ? ` (${lib.nama})` : ""}, ${jumlah} log${menungguHari ? `, ${menungguHari} menunggu RHK` : ""}`}</span>
                   <span className="flex w-full items-center justify-between" aria-hidden>
                     <span className={`text-[13px] tabular-nums ${t === hariIni ? "rounded bg-blue-700 px-1 font-semibold text-white" : "text-slate-800"}`}>
                       {Number(t.slice(8))}
@@ -282,6 +325,7 @@ export function KalenderLog({
                   </span>
                   {lib && <span aria-hidden className="hidden line-clamp-2 text-[11px] leading-tight text-orange-900 sm:block">{lib.nama}</span>}
                   {jumlah > 0 && <span aria-hidden className="text-[11px] text-slate-700">{jumlah} log</span>}
+                  {menungguHari > 0 && <span aria-hidden className="text-[10px] font-medium text-amber-700">{menungguHari} tunggu RHK</span>}
                 </button>
               );
             })}
@@ -307,12 +351,38 @@ export function KalenderLog({
                 return (
                   <li key={l.id} className="rounded-md border border-slate-200 p-2.5 text-[13px]">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {l.is_holiday ? <Tag color="orange">Cuti</Tag> : rhk && <Tag>{rhk.code}</Tag>}
+                      {l.is_holiday ? (
+                        <Tag color="orange">Cuti</Tag>
+                      ) : rhk ? (
+                        <Tag color={rhk.code.startsWith("U") ? "green" : "orange"}>
+                          {rhk.code} · {rhk.short_title || rhk.title}
+                        </Tag>
+                      ) : (
+                        <Tag color="blue">Menunggu RHK</Tag>
+                      )}
                       <span className="font-medium text-slate-800">{l.nama_aktivitas}</span>
                       {l.diinput_portal_at && <Tag color="blue">Sudah di portal</Tag>}
                     </div>
                     {!l.is_holiday && <p className="mt-1 line-clamp-3 text-[12px] text-slate-600">{l.deskripsi}</p>}
-                    <div className="mt-1.5 flex gap-3">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-3">
+                      {!l.is_holiday && rhkList.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setTargetHubungkan({
+                              judul: `Hubungkan dengan RHK · ${l.tanggal}`,
+                              keterangan: `Pilih RHK atau pakai AI untuk "${l.nama_aktivitas}".`,
+                              logs: [l],
+                            })
+                          }
+                          className={`inline-flex items-center gap-1 text-xs ${
+                            l.menunggu_rhk || !l.rhk_id ? "font-medium text-blue-700 hover:underline" : "text-slate-600 hover:text-slate-900"
+                          }`}
+                        >
+                          <Link2 className="size-3" aria-hidden />
+                          <span>{l.menunggu_rhk || !l.rhk_id ? "Hubungkan dengan RHK" : "Ganti RHK"}</span>
+                        </button>
+                      )}
                       <button type="button" onClick={() => setEditLog(l)} className="text-xs text-slate-600 hover:text-slate-900">
                         Ubah
                       </button>
@@ -324,6 +394,27 @@ export function KalenderLog({
             </ul>
           ) : (
             <p className="text-[13px] text-slate-600">Belum ada log pada tanggal ini.</p>
+          )}
+
+          {rhkList.length > 0 && logDipilihKerja.length > 0 && (
+            <div className="pt-1">
+              <Button
+                type="button"
+                variant="white"
+                size="sm"
+                onClick={() =>
+                  setTargetHubungkan({
+                    judul: `Hubungkan log ${tanggalPanjang(dipilih)} ke RHK`,
+                    keterangan: `${logDipilihKerja.length} log kerja pada tanggal ini.`,
+                    logs: logDipilihKerja,
+                  })
+                }
+                className="h-8 w-full gap-1.5 text-[12px]"
+              >
+                <Link2 className="size-3.5 text-blue-700" aria-hidden />
+                <span>Hubungkan log hari ini dengan RHK ({logDipilihKerja.length})</span>
+              </Button>
+            </div>
           )}
 
           <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3">
@@ -352,6 +443,17 @@ export function KalenderLog({
           setEditLog(null);
           router.refresh();
         }}
+      />
+
+      <DialogHubungkanRhk
+        open={targetHubungkan !== null}
+        onOpenChange={(o) => !o && setTargetHubungkan(null)}
+        judul={targetHubungkan?.judul ?? "Hubungkan dengan RHK"}
+        keterangan={targetHubungkan?.keterangan}
+        tahun={tahun}
+        logs={targetHubungkan?.logs ?? []}
+        rhkList={rhkList}
+        onSaved={() => router.refresh()}
       />
     </div>
   );

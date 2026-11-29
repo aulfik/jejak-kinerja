@@ -52,11 +52,97 @@ describe("Realisasi Component", () => {
     // RHK code & shortTitle harus tampil
     expect(screen.getByText("Pengajaran Sarjana")).toBeDefined();
 
-    // Data teks tersimpan harus muncul
-    expect(screen.getByText("Realisasi terlaksana 100% dengan bukti BAP terlampir.")).toBeDefined();
+    // Data teks tersimpan harus muncul di editor manual
+    expect(screen.getByDisplayValue("Realisasi terlaksana 100% dengan bukti BAP terlampir.")).toBeDefined();
 
     // Tombol Salin harus ada
     expect(screen.getByText("Salin")).toBeDefined();
+  });
+
+  it("menampilkan tombol kecil log harian terhubung & pratinjau ringkas sebelum AI serta simpan manual", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <Realisasi
+        periode="TW1"
+        tahun={2026}
+        rhk={mockRhk}
+        tersimpan={{}}
+        logsByRhk={{
+          "rhk-1": [
+            {
+              id: "log-1",
+              tanggal: "2026-02-10",
+              nama_aktivitas: "Mengajar Kalkulus",
+              deskripsi: "Pertemuan minggu kedua di kelas A",
+              kuantitas: 2,
+              satuan: "SKS",
+              dokumen_pendukung: ["BAP-2.pdf"],
+            },
+          ],
+        }}
+        jumlahMenungguRhk={2}
+      />,
+    );
+
+    // Peringatan log menunggu RHK & tombol pil log harian muncul
+    expect(screen.getByText(/2 log harian/i)).toBeDefined();
+    expect(screen.getByText("Log harian terhubung (1)")).toBeDefined();
+    const pilLog = screen.getByRole("button", { name: /Mengajar Kalkulus/i });
+    fireEvent.click(pilLog);
+    expect(screen.getByText("Pertemuan minggu kedua di kelas A")).toBeDefined();
+    expect(screen.getByText(/Bukti: BAP-2.pdf/)).toBeDefined();
+
+    // Edit manual & simpan tanpa Susun AI
+    const editor = screen.getByPlaceholderText(/Tulis realisasi U-1 secara manual/i);
+    fireEvent.change(editor, { target: { value: "Terlaksana 2 SKS perkuliahan Kalkulus." } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/realisasi/simpan");
+    vi.unstubAllGlobals();
+  });
+
+  it("tombol Susun RHK dengan AI hanya menyusun baris RHK yang dipilih", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ok: true,
+        item: {
+          rhkCode: "U-2",
+          narasi: "Narasi AI khusus U-2",
+          kondisi: "terisi",
+          jejak: "BAP",
+          peringatan: [],
+          kekurangan: [],
+        },
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <Realisasi
+        periode="TW2"
+        tahun={2026}
+        rhk={[
+          ...mockRhk,
+          { id: "rhk-2", code: "U-2", shortTitle: "Penelitian Dosen", title: "Melaksanakan penelitian", jenis: "Utama" },
+        ]}
+        tersimpan={{}}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Susun U-2 dengan AI" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.rhkCode).toBe("U-2");
+    expect(await screen.findByDisplayValue("Narasi AI khusus U-2")).toBeDefined();
+    vi.unstubAllGlobals();
   });
 
   it("menampilkan saldo dan perkiraan kredit", () => {
@@ -113,7 +199,7 @@ describe("Realisasi Component", () => {
       />,
     );
 
-    const tombolSusun = screen.getByRole("button", { name: /Susun dengan AI/i });
+    const tombolSusun = screen.getByRole("button", { name: "Susun dengan AI" });
     fireEvent.click(tombolSusun);
 
     await waitFor(() => {
@@ -126,7 +212,7 @@ describe("Realisasi Component", () => {
     expect(callBody.putaranId).toBeDefined();
 
     await waitFor(() => {
-      expect(screen.getByText("Hasil narasi AI untuk U-1")).toBeDefined();
+      expect(screen.getByDisplayValue("Hasil narasi AI untuk U-1")).toBeDefined();
     });
   });
 });

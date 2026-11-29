@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { cocokTeks } from "@/lib/saring-log";
 import type { ItemRealisasi } from "@/lib/ai/realisasi";
@@ -21,7 +22,7 @@ import {
   inputClass,
   type TagColor,
 } from "@/components/notion/ui";
-import { Sparkles, AlertCircle, Save, Check, Search, FileDown } from "lucide-react";
+import { Sparkles, AlertCircle, Save, Check, Search, FileDown, X } from "lucide-react";
 
 type Rhk = {
   id: string;
@@ -29,6 +30,16 @@ type Rhk = {
   shortTitle: string;
   title?: string;
   jenis?: "Utama" | "Tambahan";
+};
+
+export type LogRingkasRealisasi = {
+  id: string;
+  tanggal: string;
+  nama_aktivitas: string;
+  deskripsi: string;
+  kuantitas: number | null;
+  satuan: string | null;
+  dokumen_pendukung: string[];
 };
 
 type Item = ItemRealisasi;
@@ -42,11 +53,15 @@ const WARNA_KONDISI: Record<Item["kondisi"], TagColor> = {
   dikosongkan: "gray",
 };
 
+const MAKS_PIL_LOG = 8;
+
 export function Realisasi(props: {
   periode: Periode;
   tahun: number;
   rhk: Rhk[];
   tersimpan: Record<string, string>;
+  logsByRhk?: Record<string, LogRingkasRealisasi[]>;
+  jumlahMenungguRhk?: number;
   waAdmin?: string | null;
   telegramAdmin?: string | null;
   /** Saldo kredit saat halaman dimuat. */
@@ -56,17 +71,19 @@ export function Realisasi(props: {
   const [tersimpan, setTersimpan] = useState(props.tersimpan);
   const [drafItems, setDrafItems] = useState<Record<string, ItemRealisasi>>({});
   const [berjalan, setBerjalan] = useState(false);
-  const [sibuk, setSibuk] = useState(false);
+  const [sibukSemua, setSibukSemua] = useState(false);
+  const [sibukRhk, setSibukRhk] = useState<Record<string, boolean>>({});
   const [galat, setGalat] = useState<string | null>(null);
   const [progressTeks, setProgressTeks] = useState<string | null>(null);
   const [kreditHabis, setKreditHabis] = useState<string | null>(null);
   const [kotorCodes, setKotorCodes] = useState<Record<string, boolean>>({});
 
+  const adaProsesAi = sibukSemua || Object.values(sibukRhk).some(Boolean);
   const adaNarasiBelumDisimpan = Object.values(kotorCodes).some(Boolean);
   const { navigasiDenganPenjaga } = usePenjagaPerubahan({
-    aktif: sibuk || adaNarasiBelumDisimpan,
-    judul: sibuk ? "Penyusunan realisasi masih berjalan" : "Narasi realisasi belum disimpan",
-    pesan: sibuk
+    aktif: adaProsesAi || adaNarasiBelumDisimpan,
+    judul: adaProsesAi ? "Penyusunan realisasi masih berjalan" : "Narasi realisasi belum disimpan",
+    pesan: adaProsesAi
       ? "AI masih menyusun draf narasi realisasi per RHK. Jika Anda meninggalkan halaman sekarang, hasilnya bisa terputus."
       : "Masih ada draf narasi realisasi hasil AI atau suntingan Anda yang belum disimpan.",
     labelTetap: "Lanjutkan menyunting",
@@ -92,10 +109,49 @@ export function Realisasi(props: {
     (status === "semua" || (status === "tersimpan") === Boolean(tersimpan[r.id]));
   const jumlahTampil = props.rhk.filter(tampilKartu).length;
 
-  async function susun() {
+  /** Menyusun draf realisasi AI untuk satu RHK; dipakai oleh tombol baris maupun antrean semua RHK. */
+  async function susunSatuRhk(rhkCode: string, putaranId?: string): Promise<"ok" | "kredit" | "gagal"> {
+    setSibukRhk((prev) => ({ ...prev, [rhkCode]: true }));
+    try {
+      const res = await fetch("/api/realisasi", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          periode: props.periode,
+          tahun: props.tahun,
+          rhkCode,
+          ...(putaranId ? { putaranId } : {}),
+        }),
+      });
+      const json = await res.json();
+      if (res.status === 402 && json.kreditHabis) {
+        setKreditHabis(json.galat);
+        return "kredit";
+      }
+      if (!res.ok) throw new Error(json.galat ?? `Gagal untuk ${rhkCode}`);
+      setDrafItems((prev) => ({ ...prev, [rhkCode]: json.item }));
+      if (json.berjalan) setBerjalan(true);
+      return "ok";
+    } catch (err) {
+      const pesan = err instanceof Error ? err.message : "Gagal";
+      setGalat((prev) => (prev ? `${prev}; ${rhkCode}: ${pesan}` : `${rhkCode}: ${pesan}`));
+      return "gagal";
+    } finally {
+      setSibukRhk((prev) => ({ ...prev, [rhkCode]: false }));
+    }
+  }
+
+  async function susunBaris(rhkCode: string) {
     setGalat(null);
     setKreditHabis(null);
-    setSibuk(true);
+    await susunSatuRhk(rhkCode);
+    router.refresh();
+  }
+
+  async function susunSemua() {
+    setGalat(null);
+    setKreditHabis(null);
+    setSibukSemua(true);
     let berhenti = false;
     const putaranId = crypto.randomUUID();
     const total = props.rhk.length;
@@ -103,51 +159,22 @@ export function Realisasi(props: {
     setProgressTeks(`0 dari ${total} RHK selesai`);
 
     const antrean = [...props.rhk];
-    const gagalList: string[] = [];
 
     async function worker() {
       while (antrean.length > 0 && !berhenti) {
         const rhk = antrean.shift();
         if (!rhk) break;
-
-        try {
-          const res = await fetch("/api/realisasi", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              periode: props.periode,
-              tahun: props.tahun,
-              rhkCode: rhk.code,
-              putaranId,
-            }),
-          });
-          const json = await res.json();
-          if (res.status === 402 && json.kreditHabis) {
-            // Kredit habis di tengah putaran: hentikan antrean, RHK yang sudah tersusun tetap tampil.
-            berhenti = true;
-            setKreditHabis(json.galat);
-            continue;
-          }
-          if (!res.ok) throw new Error(json.galat ?? `Gagal untuk ${rhk.code}`);
-          setDrafItems((prev) => ({ ...prev, [rhk.code]: json.item }));
-          if (json.berjalan) setBerjalan(true);
-        } catch (err) {
-          gagalList.push(`${rhk.code}: ${err instanceof Error ? err.message : "Gagal"}`);
-        } finally {
-          selesaiCount++;
-          setProgressTeks(`${selesaiCount} dari ${total} RHK selesai`);
-        }
+        const hasil = await susunSatuRhk(rhk.code, putaranId);
+        if (hasil === "kredit") berhenti = true;
+        selesaiCount++;
+        setProgressTeks(`${selesaiCount} dari ${total} RHK selesai`);
       }
     }
 
-    // Jalankan maksimal 3 bersamaan
     const pool = Array.from({ length: Math.min(3, antrean.length) }, () => worker());
     await Promise.all(pool);
 
-    if (gagalList.length > 0) {
-      setGalat(`Beberapa RHK gagal: ${gagalList.join("; ")}`);
-    }
-    setSibuk(false);
+    setSibukSemua(false);
     setProgressTeks(null);
     router.refresh();
   }
@@ -155,53 +182,53 @@ export function Realisasi(props: {
   const perkiraanSusun = props.rhk.length * 8;
   const semuaKekurangan = Object.values(drafItems).flatMap((it) => it.kekurangan ?? []);
   const sudahAdaDraf = Object.keys(drafItems).length > 0;
+  const menunggu = props.jumlahMenungguRhk ?? 0;
 
   return (
     <div className="space-y-5">
       <PageHeader
         icon="📊"
         title={`Realisasi ${props.tahun}`}
-        description={`Penyusunan narasi realisasi capaian periodik dari kumpulan log harian untuk ${LABEL_PERIODE[props.periode]}.`}
+        description={`Penyusunan narasi realisasi capaian periodik dari log harian yang sudah terhubung ke RHK untuk ${LABEL_PERIODE[props.periode]}.`}
         actions={
-          (
-            <div className="flex flex-wrap items-center gap-2">
-              {sibuk && progressTeks && (
-                <span className="text-[13px] font-medium text-blue-700">{progressTeks}</span>
-              )}
-              <a
-                href={`/api/arsip?tahun=${props.tahun}&format=pdf`}
-                download
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-[13px] font-medium text-slate-700 hover:bg-slate-50"
-              >
-                <FileDown className="size-3.5" />
-                <span>Arsip PDF</span>
-              </a>
-              <a
-                href={`/api/arsip?tahun=${props.tahun}&format=zip`}
-                download
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-[13px] font-medium text-slate-700 hover:bg-slate-50"
-              >
-                <FileDown className="size-3.5" />
-                <span>Arsip ZIP</span>
-              </a>
-              <Button
-                variant="blue"
-                size="sm"
-                onClick={susun}
-                loading={sibuk}
-                className="h-8 gap-1.5 text-[13px]"
-              >
-                {!sibuk && <Sparkles className="size-3.5" />}
-                <span>
-                  {sibuk
-                    ? progressTeks ?? "Menyusun… (maks. 3 RHK bersamaan)"
-                    : sudahAdaDraf
+          <div className="flex flex-wrap items-center gap-2">
+            {sibukSemua && progressTeks && (
+              <span className="text-[13px] font-medium text-blue-700">{progressTeks}</span>
+            )}
+            <a
+              href={`/api/arsip?tahun=${props.tahun}&format=pdf`}
+              download
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-[13px] font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <FileDown className="size-3.5" />
+              <span>Arsip PDF</span>
+            </a>
+            <a
+              href={`/api/arsip?tahun=${props.tahun}&format=zip`}
+              download
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-[13px] font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <FileDown className="size-3.5" />
+              <span>Arsip ZIP</span>
+            </a>
+            <Button
+              variant="blue"
+              size="sm"
+              onClick={susunSemua}
+              loading={sibukSemua}
+              disabled={adaProsesAi}
+              className="h-8 gap-1.5 text-[13px]"
+            >
+              {!sibukSemua && <Sparkles className="size-3.5" />}
+              <span>
+                {sibukSemua
+                  ? progressTeks ?? "Menyusun… (maks. 3 RHK bersamaan)"
+                  : sudahAdaDraf
                     ? "Susun Ulang AI"
                     : "Susun dengan AI"}
-                </span>
-              </Button>
-            </div>
-          )
+              </span>
+            </Button>
+          </div>
         }
       />
 
@@ -228,10 +255,25 @@ export function Realisasi(props: {
         </ViewTabs>
       </div>
 
+      {menunggu > 0 && (
+        <Callout icon="🗂️" tone="yellow">
+          <p className="text-[13px] text-yellow-950">
+            Ada <strong>{menunggu} log harian</strong> di {LABEL_PERIODE[props.periode]} yang masih berstatus{" "}
+            <strong>Menunggu RHK</strong> sehingga belum masuk hitungan Realisasi.{" "}
+            <Link
+              href={props.periode === "Tahunan" ? `/log/petakan?tahun=${props.tahun}` : `/log?tw=${props.periode}`}
+              className="font-medium text-blue-700 hover:underline"
+            >
+              Hubungkan dengan RHK sekarang →
+            </Link>
+          </p>
+        </Callout>
+      )}
+
       {props.kredit != null && !kreditHabis && (
         <p className="text-[12px] text-slate-600">
-          Saldo {props.kredit.toLocaleString("id-ID")} kredit. Menyusun {props.rhk.length} RHK biasanya memakai sekitar{" "}
-          {perkiraanSusun} kredit (dipotong sesuai pemakaian AI; RHK tanpa log tidak memakai kredit).
+          Saldo {props.kredit.toLocaleString("id-ID")} kredit. Menyusun semua {props.rhk.length} RHK biasanya memakai sekitar{" "}
+          {perkiraanSusun} kredit (atau gunakan tombol <strong>Susun dengan AI</strong> pada baris RHK tertentu saja).
           {props.kredit < PERKIRAAN_KREDIT.realisasi && " Kredit Anda mungkin tidak cukup."}
         </p>
       )}
@@ -317,18 +359,20 @@ export function Realisasi(props: {
         </p>
       )}
 
-      {/* RHK Cards: yang tidak cocok disembunyikan, bukan dilepas, supaya draf yang sedang diedit tidak hilang. */}
+      {/* RHK Cards */}
       <div className="space-y-4">
         {props.rhk.map((r) => (
           <div key={r.id} hidden={!tampilKartu(r)}>
             <KartuRealisasi
               rhk={r}
+              logsRhk={props.logsByRhk?.[r.id] ?? []}
               item={drafItems[r.code] ?? null}
-              sedangDisusun={sibuk && !drafItems[r.code]}
+              sedangDisusun={Boolean(sibukRhk[r.code]) || (sibukSemua && !drafItems[r.code])}
               tersimpan={tersimpan[r.id] ?? ""}
               periode={props.periode}
               tahun={props.tahun}
               onTersimpan={(teks) => setTersimpan((t) => ({ ...t, [r.id]: teks }))}
+              onSusunAi={() => susunBaris(r.code)}
               onItem={(it) => setDrafItems((prev) => ({ ...prev, [r.code]: it }))}
               onKotorChange={(kotor) =>
                 setKotorCodes((prev) => (prev[r.code] === kotor ? prev : { ...prev, [r.code]: kotor }))
@@ -343,20 +387,25 @@ export function Realisasi(props: {
 
 function KartuRealisasi(props: {
   rhk: Rhk;
+  logsRhk: LogRingkasRealisasi[];
   item: Item | null;
   sedangDisusun?: boolean;
   tersimpan: string;
   periode: Periode;
   tahun: number;
   onTersimpan: (teks: string) => void;
+  onSusunAi: () => void;
   onItem: (item: Item) => void;
   onKotorChange: (kotor: boolean) => void;
 }) {
-  const { rhk, item, onKotorChange } = props;
-  const [teks, setTeks] = useState(item?.narasi ?? "");
+  const { rhk, logsRhk, item, onKotorChange } = props;
+  const [teks, setTeks] = useState(item?.narasi ?? props.tersimpan ?? "");
   const [drafAsal, setDrafAsal] = useState(item?.narasi);
-  const [sibuk, setSibuk] = useState(false);
+  const [tersimpanAsal, setTersimpanAsal] = useState(props.tersimpan);
+  const [sibukSimpan, setSibukSimpan] = useState(false);
   const [galat, setGalat] = useState<string | null>(null);
+  const [logDipilihId, setLogDipilihId] = useState<string | null>(null);
+  const [tampilSemuaLog, setTampilSemuaLog] = useState(false);
   const { tampilToast } = useToast();
 
   // Draf baru dari AI menggantikan isi editor.
@@ -364,8 +413,12 @@ function KartuRealisasi(props: {
     setDrafAsal(item.narasi);
     setTeks(item.narasi);
   }
+  if (!item && props.tersimpan !== tersimpanAsal) {
+    setTersimpanAsal(props.tersimpan);
+    setTeks(props.tersimpan);
+  }
 
-  const kotor = Boolean(item) && teks.trim().length > 0 && teks !== props.tersimpan;
+  const kotor = teks !== props.tersimpan && (teks.trim().length > 0 || props.tersimpan.length > 0);
   useEffect(() => {
     onKotorChange(kotor);
   }, [kotor, onKotorChange]);
@@ -375,7 +428,7 @@ function KartuRealisasi(props: {
       return;
     }
     setGalat(null);
-    setSibuk(true);
+    setSibukSimpan(true);
     try {
       const res = await fetch("/api/realisasi/simpan", {
         method: "POST",
@@ -384,18 +437,21 @@ function KartuRealisasi(props: {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.galat ?? "Gagal menyimpan.");
+      setTersimpanAsal(teks);
       props.onTersimpan(teks);
       tampilToast(`Realisasi ${rhk.code} tersimpan.`);
     } catch (err) {
       setGalat(err instanceof Error ? err.message : "Gagal menyimpan.");
     } finally {
-      setSibuk(false);
+      setSibukSimpan(false);
     }
   }
 
   const adaPeringatanBukti = teks.includes("⚠");
-  // Chat bekerja pada narasi yang sedang dipegang: draf di editor, atau narasi tersimpan bila belum ada draf.
-  const narasiDasar = item?.narasi.trim() ? teks : props.tersimpan;
+  const narasiDasar = teks.trim() ? teks : props.tersimpan;
+  const logTerpilih = logsRhk.find((l) => l.id === logDipilihId) ?? null;
+  const pilTampil = tampilSemuaLog ? logsRhk : logsRhk.slice(0, MAKS_PIL_LOG);
+  const sisaLog = logsRhk.length - pilTampil.length;
 
   async function kirimChat(pesan: string, riwayat: RiwayatChat[]) {
     const res = await fetch("/api/realisasi/revisi", {
@@ -427,101 +483,160 @@ function KartuRealisasi(props: {
           <span className="font-semibold text-[14px] text-slate-800">
             {rhk.shortTitle}
           </span>
-          {item && (
-            <Tag color={WARNA_KONDISI[item.kondisi]}>
-              {item.kondisi}
-            </Tag>
-          )}
-        </div>
-
-        {props.tersimpan && (
-          <div className="flex items-center gap-2">
-            <span className="text-[12px] font-medium text-green-700 inline-flex items-center gap-1">
+          {item && <Tag color={WARNA_KONDISI[item.kondisi]}>{item.kondisi}</Tag>}
+          {props.tersimpan && !kotor && (
+            <span className="inline-flex items-center gap-1 text-[12px] font-medium text-green-700">
               <Check className="size-3.5" />
               <span>Sudah Tersimpan</span>
             </span>
-          </div>
-        )}
+          )}
+          {kotor && <Tag color="yellow">Belum disimpan</Tag>}
+        </div>
+
+        <Button
+          type="button"
+          variant="white"
+          size="sm"
+          loading={Boolean(props.sedangDisusun)}
+          disabled={Boolean(props.sedangDisusun) || sibukSimpan}
+          onClick={props.onSusunAi}
+          aria-label={item || props.tersimpan ? `Susun ulang ${rhk.code} dengan AI` : `Susun ${rhk.code} dengan AI`}
+          className="h-7 gap-1.5 text-[12px]"
+        >
+          {!props.sedangDisusun && <Sparkles className="size-3.5 text-blue-700" aria-hidden />}
+          <span>{props.sedangDisusun ? "Menyusun…" : item || props.tersimpan ? "Susun Ulang RHK" : "Susun RHK dengan AI"}</span>
+        </Button>
       </div>
 
       {rhk.title && rhk.title !== rhk.shortTitle && (
         <p className="mt-2 text-[12px] text-slate-500 line-clamp-1">{rhk.title}</p>
       )}
 
-      {/* Tersimpan block */}
-      {props.tersimpan && (
-        <div className="mt-3 rounded-md border border-slate-200/80 bg-slate-50/70 p-3">
-          <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-200/60 text-[11px] font-medium uppercase tracking-wider text-slate-500">
-            <span>Narasi Realisasi Tersimpan</span>
-            <TombolSalin nilai={props.tersimpan} label={`realisasi ${rhk.code}`} />
-          </div>
-          <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-slate-800 select-all font-mono">
-            {props.tersimpan}
-          </p>
+      {/* Tombol-tombol kecil log harian yang terhubung dengan RHK ini */}
+      <div className="mt-3 rounded-md border border-slate-200/80 bg-slate-50/60 p-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-slate-600">
+          <span className="font-medium text-slate-700">Log harian terhubung ({logsRhk.length})</span>
+          {logsRhk.length === 0 && <span className="text-[11px] text-slate-500">Belum ada log kerja di periode ini</span>}
         </div>
-      )}
-
-      {/* Draft editor block */}
-      {item && (item.kondisi !== "dikosongkan" || item.narasi.trim() !== "") && (
-        <div className="jk-fade-up mt-3 space-y-2.5">
-          <label className="block text-[13px]">
-            <span className="font-medium text-slate-700">
-              {item.kondisi === "dikosongkan" ? "Alasan tidak aktif (dari Anda):" : "Draf Baru Hasil Susunan AI:"}
-            </span>
-            <textarea
-              value={teks}
-              onChange={(e) => setTeks(e.target.value)}
-              rows={5}
-              className="mt-1.5 w-full rounded-md border border-slate-200 bg-white p-3 font-mono text-[13px] leading-relaxed text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-            />
-          </label>
-
-          <div className="flex items-center justify-between text-[12px] text-slate-500">
-            <span>{teks.length} karakter</span>
-            {item.jejak && <span>Sumber data: {item.jejak}</span>}
+        {logsRhk.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {pilTampil.map((l) => {
+              const aktif = logDipilihId === l.id;
+              return (
+                <button
+                  key={l.id}
+                  type="button"
+                  aria-pressed={aktif}
+                  onClick={() => setLogDipilihId(aktif ? null : l.id)}
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] transition-colors ${
+                    aktif
+                      ? "border-blue-600 bg-blue-50 font-medium text-blue-800"
+                      : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+                  }`}
+                >
+                  <span className="font-mono text-[10px] text-slate-500">{l.tanggal.slice(5)}</span>
+                  <span className="max-w-[180px] truncate">{l.nama_aktivitas}</span>
+                </button>
+              );
+            })}
+            {sisaLog > 0 && (
+              <button
+                type="button"
+                onClick={() => setTampilSemuaLog(true)}
+                className="rounded-full border border-dashed border-slate-300 bg-white px-2.5 py-0.5 text-[11px] text-slate-600 hover:bg-slate-50"
+              >
+                +{sisaLog} lainnya
+              </button>
+            )}
           </div>
+        )}
 
-          {item.peringatan.length > 0 && (
-            <div className="rounded-md border border-amber-200 bg-amber-50 p-2.5 text-[12px] text-amber-900">
-              {item.peringatan.map((p, i) => (
-                <div key={i} className="flex items-start gap-1.5">
-                  <AlertCircle className="size-3.5 text-amber-600 shrink-0 mt-0.5" />
-                  <span>{p}</span>
+        {logTerpilih && (
+          <div className="mt-2 rounded-md border border-blue-200 bg-white p-2.5 text-[12px]">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-[11px] text-slate-500">{logTerpilih.tanggal}</span>
+                  <span className="font-semibold text-slate-800">{logTerpilih.nama_aktivitas}</span>
                 </div>
-              ))}
+                <p className="mt-1 whitespace-pre-wrap text-slate-700">{logTerpilih.deskripsi}</p>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Output: {logTerpilih.kuantitas ?? 1} {logTerpilih.satuan || "Kegiatan"}
+                  {logTerpilih.dokumen_pendukung.length > 0 && ` · Bukti: ${logTerpilih.dokumen_pendukung.join("; ")}`}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Tutup pratinjau log"
+                onClick={() => setLogDipilihId(null)}
+                className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="size-3.5" />
+              </button>
             </div>
-          )}
-
-          {adaPeringatanBukti && (
-            <p className="text-[12px] text-amber-800">
-              Narasi masih memuat tanda ⚠. Lengkapi tautan bukti atau sesuaikan sebelum disalin ke
-              e-SKP.
-            </p>
-          )}
-
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <Button
-              type="button"
-              variant="blue"
-              size="sm"
-              onClick={simpan}
-              disabled={sibuk || !teks.trim() || teks === props.tersimpan}
-              className="h-8 gap-1.5 text-[13px]"
-            >
-              <Save className="size-3.5" />
-              <span>{sibuk ? "Menyimpan…" : props.tersimpan ? "Simpan (timpa)" : "Simpan"}</span>
-            </Button>
-            <TombolSalin nilai={teks} label={`draf ${rhk.code}`} />
-            {galat && <span className="text-[13px] text-red-600">{galat}</span>}
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
-      {item?.kondisi === "dikosongkan" && !item.narasi.trim() && (
-        <p className="mt-3 text-[13px] text-slate-500 italic">
-          Dikosongkan: tidak ada log kegiatan pada periode ini.
-        </p>
-      )}
+      {/* Editor manual selalu aktif */}
+      <div className="mt-3 space-y-2.5">
+        <label className="block text-[13px]">
+          <span className="font-medium text-slate-700">
+            {item
+              ? item.kondisi === "dikosongkan"
+                ? "Alasan tidak aktif (dari Anda):"
+                : "Draf Baru Hasil Susunan AI:"
+              : props.tersimpan
+                ? "Narasi Realisasi Tersimpan (Edit Manual):"
+                : `Narasi Realisasi ${rhk.code} (Edit Manual):`}
+          </span>
+          <textarea
+            value={teks}
+            onChange={(e) => setTeks(e.target.value)}
+            rows={4}
+            placeholder={`Tulis realisasi ${rhk.code} secara manual atau klik "Susun dengan AI" di pojok kanan kartu…`}
+            className="mt-1.5 w-full rounded-md border border-slate-200 bg-white p-3 font-mono text-[13px] leading-relaxed text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+          />
+        </label>
+
+        <div className="flex items-center justify-between text-[12px] text-slate-500">
+          <span>{teks.length} karakter</span>
+          {item?.jejak && <span>Sumber data: {item.jejak}</span>}
+        </div>
+
+        {item && item.peringatan.length > 0 && (
+          <div className="rounded-md border border-amber-200 bg-amber-50 p-2.5 text-[12px] text-amber-900">
+            {item.peringatan.map((p, i) => (
+              <div key={i} className="flex items-start gap-1.5">
+                <AlertCircle className="size-3.5 text-amber-600 shrink-0 mt-0.5" />
+                <span>{p}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {adaPeringatanBukti && (
+          <p className="text-[12px] text-amber-800">
+            Narasi masih memuat tanda ⚠. Lengkapi tautan bukti atau sesuaikan sebelum disalin ke e-SKP.
+          </p>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <Button
+            type="button"
+            variant="blue"
+            size="sm"
+            onClick={simpan}
+            disabled={sibukSimpan || !teks.trim() || teks === props.tersimpan}
+            className="h-8 gap-1.5 text-[13px]"
+          >
+            <Save className="size-3.5" />
+            <span>{sibukSimpan ? "Menyimpan…" : props.tersimpan ? "Simpan (timpa)" : "Simpan"}</span>
+          </Button>
+          {teks.trim() && <TombolSalin nilai={teks} label={`realisasi ${rhk.code}`} />}
+          {galat && <span className="text-[13px] text-red-600">{galat}</span>}
+        </div>
+      </div>
 
       {narasiDasar.trim() !== "" && (
         <div className="mt-3">
@@ -534,12 +649,6 @@ function KartuRealisasi(props: {
             onKirim={kirimChat}
           />
         </div>
-      )}
-
-      {!item && !props.tersimpan && (
-        <p className="mt-3 text-[13px] text-slate-500 italic">
-          Belum disusun. Klik &ldquo;Susun dengan AI&rdquo; di atas untuk menyusun narasi realisasi otomatis.
-        </p>
       )}
     </div>
   );
