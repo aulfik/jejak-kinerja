@@ -76,12 +76,17 @@ const SELECT_RENCANA_RHK =
  * Rencana SKP aktif beserta RHK-nya, atau null bila belum ada. Dengan `tahun`: Rencana SKP tahun itu
  * (lihat konteksTahun / tahunDari); tanpa `tahun`: yang terbaru.
  */
-export async function ambilRencanaAktif(supabase: SupabaseClient, tahun?: number): Promise<RencanaAktif | null> {
+export async function ambilRencanaAktif(
+  supabase: SupabaseClient,
+  tahun?: number,
+  userId?: string,
+): Promise<RencanaAktif | null> {
   let kueri = supabase
     .from("rencana_skp")
     .select(SELECT_RENCANA_RHK)
     .eq("status", "aktif")
     .order("urutan", { referencedTable: "rhk", ascending: true });
+  if (userId) kueri = kueri.eq("user_id", userId);
   if (tahun) kueri = kueri.eq("tahun", tahun);
   const { data: rencana } = await kueri.order("tahun", { ascending: false }).limit(1).maybeSingle();
   if (!rencana) return null;

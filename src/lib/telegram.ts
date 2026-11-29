@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { z } from "zod";
+import type { DrafLog } from "@/lib/ai/log";
 
 const HURUF_AMAN = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -42,6 +43,88 @@ export function verifikasiRahasiaWebhook(diterima: string | null, diharapkan: st
   return crypto.timingSafeEqual(a, b);
 }
 
+const POLA_CALLBACK = /^(setujui|buang):([0-9a-f-]{36}):(\d+)$/i;
+
+export type AksiCallbackTelegram = {
+  aksi: "setujui" | "buang";
+  pesanId: string;
+  indeks: number;
+};
+
+export function uraiCallbackTelegram(data: string | undefined | null): AksiCallbackTelegram | null {
+  if (!data) return null;
+  const m = POLA_CALLBACK.exec(data.trim());
+  if (!m) return null;
+  const indeks = Number(m[3]);
+  if (!Number.isInteger(indeks) || indeks < 0 || indeks > 20) return null;
+  return {
+    aksi: m[1].toLowerCase() as "setujui" | "buang",
+    pesanId: m[2],
+    indeks,
+  };
+}
+
+export type TombolInlineTelegram = {
+  text: string;
+  callback_data?: string;
+  url?: string;
+};
+
+/** Menyusun balasan teks ringkas + tombol persetujuan inline untuk dikirim ke Telegram. */
+export function formatBalasanCatatTelegram(p: {
+  draf: DrafLog;
+  pesanId?: string;
+  asalUrl: string;
+}): {
+  teks: string;
+  keyboard: TombolInlineTelegram[][];
+} {
+  const bagian: string[] = [p.draf.balasan.trim()];
+
+  p.draf.entri.forEach((e, i) => {
+    const labelRhk = e.isHoliday ? "Hari Libur" : (e.rhkCode ?? "Menunggu RHK");
+    const vol = !e.isHoliday && e.kuantitas ? ` (${e.kuantitas} ${e.satuan || "Kegiatan"})` : "";
+    const bukti = e.dokumenPendukung?.length ? `\n   Bukti: ${e.dokumenPendukung.join("; ")}` : "";
+    bagian.push(
+      `\n${i + 1}. [${labelRhk}] ${e.tanggal} — ${e.namaAktivitas}${vol}\n   ${e.deskripsi}${bukti}`,
+    );
+  });
+
+  if (p.draf.duplikat.length > 0) {
+    bagian.push("\nℹ️ Sudah tercatat sebelumnya:");
+    p.draf.duplikat.forEach((d) => bagian.push(`• ${d.keterangan}`));
+  }
+
+  if (p.draf.diLuarRhk.length > 0) {
+    bagian.push("\n⚠️ Belum ada di Rencana SKP:");
+    p.draf.diLuarRhk.forEach((x) => bagian.push(`• ${x.kegiatan}`));
+  }
+
+  if (p.draf.pertanyaan.length > 0) {
+    bagian.push("\n❓ Pertanyaan lanjutan:");
+    p.draf.pertanyaan.forEach((q, idx) => bagian.push(`${idx + 1}. ${q.teks}`));
+  }
+
+  const keyboard: TombolInlineTelegram[][] = [];
+  if (p.pesanId && p.draf.entri.length > 0) {
+    p.draf.entri.forEach((e, i) => {
+      const labelPendek = p.draf.entri.length > 1 ? `#${i + 1} ` : "";
+      if (e.isHoliday || e.rhkCode) {
+        keyboard.push([
+          { text: `✅ Setujui ${labelPendek}`, callback_data: `setujui:${p.pesanId}:${i}` },
+          { text: `🗑 Buang ${labelPendek}`, callback_data: `buang:${p.pesanId}:${i}` },
+        ]);
+      }
+    });
+  }
+  keyboard.push([{ text: "Buka di Web (Catat)", url: `${p.asalUrl}/catat` }]);
+
+  // Telegram membatasi teks pesan hingga 4.096 karakter.
+  const mentah = bagian.join("\n").trim();
+  const teks = mentah.length > 3950 ? `${mentah.slice(0, 3940)}\n…(selengkapnya lihat di web)` : mentah;
+  return { teks, keyboard };
+}
+
 export const SkemaWebhookTelegram = z.object({
   update_id: z.number().int(),
   message: z
@@ -56,6 +139,23 @@ export const SkemaWebhookTelegram = z.object({
         })
         .optional(),
       text: z.string().max(4000).optional(),
+    })
+    .optional(),
+  callback_query: z
+    .object({
+      id: z.string().min(1),
+      from: z.object({
+        id: z.number().int(),
+        username: z.string().optional(),
+        first_name: z.string().optional(),
+      }),
+      message: z
+        .object({
+          message_id: z.number().int(),
+          chat: z.object({ id: z.number().int(), type: z.string().optional() }),
+        })
+        .optional(),
+      data: z.string().max(200).optional(),
     })
     .optional(),
 });

@@ -21,10 +21,11 @@ export async function tahanKreditAtauTolak(
   supabase: SupabaseClient,
   fitur: FiturKredit,
   permintaanId: string,
+  userIdService?: string,
 ): Promise<NextResponse | null> {
   // Pastikan JWT belum mendekati kedaluwarsa sebelum panggilan AI (hingga 300 detik) supaya pencatatan
   // ai_usage setelah AI selesai tidak ditolak 401 (KRITIS-01).
-  if (supabase.auth?.getSession) {
+  if (!userIdService && supabase.auth?.getSession) {
     const batasSegar = Math.floor(Date.now() / 1000) + 600;
     const { data: sesiAwal } = await supabase.auth.getSession();
     let exp = sesiAwal.session?.expires_at ?? 0;
@@ -41,10 +42,16 @@ export async function tahanKreditAtauTolak(
   }
 
   // Pengguna yang mengaktifkan kunci API pribadi (BYOK) tidak ditahan atau dipotong kredit platform.
-  const kunciPribadi = await ambilKunciAiAktif(supabase);
+  const kunciPribadi = await ambilKunciAiAktif(supabase, userIdService);
   if (kunciPribadi) return null;
 
-  const { data, error } = await supabase.rpc("tahan_kredit", { p_fitur: fitur, p_permintaan_id: permintaanId });
+  const { data, error } = userIdService
+    ? await supabase.rpc("telegram_tahan_kredit", {
+        p_user: userIdService,
+        p_fitur: fitur,
+        p_permintaan_id: permintaanId,
+      })
+    : await supabase.rpc("tahan_kredit", { p_fitur: fitur, p_permintaan_id: permintaanId });
   if (error) {
     console.error("Gagal menahan kredit:", error.message);
     return NextResponse.json({ galat: "Saldo kredit tidak bisa diperiksa. Coba lagi sebentar." }, { status: 503 });

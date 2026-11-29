@@ -47,11 +47,12 @@ export async function ambilRingkasanKunciAi(supabase: SupabaseClient): Promise<R
 }
 
 /** Mengambil kunci API pribadi yang aktif & terdekripsi hanya di server saat pemanggilan AI. */
-export async function ambilKunciAiAktif(supabase: SupabaseClient): Promise<KunciAiAktif | null> {
-  const { data, error } = await supabase
+export async function ambilKunciAiAktif(supabase: SupabaseClient, userId?: string): Promise<KunciAiAktif | null> {
+  let kueri = supabase
     .from("pengguna_kunci_ai")
-    .select("penyedia, model_anthropic, model_openai, anthropic_ciphertext, openai_ciphertext")
-    .maybeSingle();
+    .select("penyedia, model_anthropic, model_openai, anthropic_ciphertext, openai_ciphertext");
+  if (userId) kueri = kueri.eq("user_id", userId);
+  const { data, error } = await kueri.maybeSingle();
 
   if (error || !data) return null;
   const baris = data as unknown as BarisKunciDb;

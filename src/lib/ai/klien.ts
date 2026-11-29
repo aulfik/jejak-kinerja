@@ -144,7 +144,7 @@ async function catatPemakaianAi<S extends z.ZodType>(
  */
 export async function panggilTerstruktur<S extends z.ZodType>(opsi: Opsi<S>): Promise<z.infer<S>> {
   const permintaanId = opsi.permintaanId ?? crypto.randomUUID();
-  const kunciAktif = await ambilKunciAiAktif(opsi.supabase);
+  const kunciAktif = await ambilKunciAiAktif(opsi.supabase, opsi.userId);
   const harusTagih = !kunciAktif;
   const opsiDenganId = { ...opsi, permintaanId };
   const pertama = await sekali(opsiDenganId, 1, null, kunciAktif);
