@@ -164,7 +164,7 @@ const DRAF_SKP = {
   console.log("\n--- BAGIAN 1: RLS & Isolasi Data Multi-Tenant ---");
 
   // 1.1 Tabel dengan RLS
-  const publicTables = ["profiles", "rencana_skp", "rhk", "logs", "realisasi", "chat_messages", "langganan", "ai_usage", "kredit_mutasi", "kredit_tahan", "kredit_bonus_email", "notifikasi", "pengguna_kunci_ai", "telegram_tautan", "telegram_kode_tautan", "tagihan_gateway"];
+  const publicTables = ["profiles", "rencana_skp", "rhk", "logs", "realisasi", "chat_messages", "langganan", "ai_usage", "kredit_mutasi", "kredit_tahan", "kredit_bonus_email", "notifikasi", "pengguna_kunci_ai", "telegram_tautan", "telegram_kode_tautan", "tagihan_gateway", "drive_tautan"];
   for (const t of publicTables) {
     const rlsStatus = querySql(`SELECT rowsecurity FROM pg_tables WHERE schemaname = 'public' AND tablename = '${t}'`);
     cek(`RLS aktif pada tabel ${t}`, rlsStatus === "t");
@@ -223,6 +223,12 @@ const DRAF_SKP = {
   });
   cek("RLS INSERT: Pengguna biasa tidak bisa menyisipkan baris tagihan_gateway", !!errInsTagihan);
   await A.sb.from("pengguna_kunci_ai").delete().eq("user_id", A.user.id);
+
+  // 1.3d Isolasi drive_tautan lintas pengguna
+  await A.sb.from("drive_tautan").upsert({ user_id: A.user.id, email_drive: "uji@gmail.com", refresh_token_ciphertext: "v1.tes.tes.tes" }, { onConflict: "user_id" });
+  const { data: selDriveB } = await B.sb.from("drive_tautan").select("*").eq("user_id", A.user.id);
+  cek("RLS SELECT: B tidak bisa membaca drive_tautan A", (!selDriveB || selDriveB.length === 0));
+  await A.sb.from("drive_tautan").delete().eq("user_id", A.user.id);
 
   // 1.4 Tabel langganan hanya bisa dibaca pengguna
   const { error: errInsLangganan } = await A.sb.from("langganan").insert({ user_id: A.user.id, berbayar_sampai: "2099-01-01" });
@@ -318,6 +324,9 @@ const DRAF_SKP = {
     ["GET", "/api/integrasi/ical"],
     ["GET", "/api/pengguna/kunci-ai"],
     ["GET", "/api/integrasi/telegram"],
+    ["GET", "/api/integrasi/drive"],
+    ["GET", "/api/integrasi/drive/picker"],
+    ["POST", "/api/integrasi/drive/unggah"],
   ];
 
   let semua401 = true;
@@ -328,7 +337,7 @@ const DRAF_SKP = {
       console.log(`GAGAL ${method} ${route} tanpa auth mengembalikan status ${rNoAuth.status}`);
     }
   }
-  cek("Seluruh 15 rute API menjawab 401 saat dipanggil tanpa sesi login", semua401);
+  cek(`Seluruh ${apiEndpoints.length} rute API menjawab 401 saat dipanggil tanpa sesi login`, semua401);
 
   // 3.2 IDOR: Manipulasi ID milik pengguna lain
   const rPutB = await app(B.cookie, `/api/log/${logAId}`, {
@@ -380,6 +389,7 @@ const DRAF_SKP = {
     ["PUT", `/api/log/${logAId}`],
     ["POST", "/api/realisasi"],
     ["POST", "/api/realisasi/simpan"],
+    ["PATCH", "/api/integrasi/drive"],
   ];
 
   let temuan500 = false;

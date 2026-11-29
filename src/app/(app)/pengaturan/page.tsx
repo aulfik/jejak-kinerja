@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { ambilUserCached, serverSupabase } from "@/lib/sesi-server";
 import { PageHeader } from "@/components/notion/ui";
 import { IsianFolder } from "@/components/isian-folder";
 import { PemilihTema } from "@/components/pilih-tema";
@@ -7,10 +7,7 @@ import { FormProfil } from "./form-profil";
 export const metadata = { title: "Profil — Pengaturan — Jejak Kinerja" };
 
 export default async function HalamanProfil() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [supabase, user] = await Promise.all([serverSupabase(), ambilUserCached()]);
   const { data: profil } = await supabase
     .from("profiles")
     .select("nama, nip, jabatan, unit_kerja, instansi, folder_drive_utama")

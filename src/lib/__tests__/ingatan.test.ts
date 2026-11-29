@@ -6,6 +6,7 @@ import {
   perintahIngat,
   saringUsulan,
   susunBlokIngatan,
+  usulkanPembaruanKodeIngatan,
   type Ingatan,
 } from "@/lib/ingatan";
 import { susunUsulanKoreksi, type PasanganKoreksi } from "@/lib/koreksi";
@@ -169,5 +170,33 @@ describe("susunPengingat", () => {
     const p = susunPengingat({ ...dasar, hariIni: "2026-10-15", logs });
     expect(p.map((x) => x.pesan)).toEqual(["TW3 sudah berakhir (Rabu, 30 September 2026), realisasinya belum disusun."]);
     expect(susunPengingat({ ...dasar, hariIni: "2026-10-15", logs, realisasiAda: new Set(["TW3"]) })).toEqual([]);
+  });
+});
+
+describe("usulkanPembaruanKodeIngatan", () => {
+  it("memetakan kode RHK yang bergeser lintas tahun berdasarkan kemiripan judul", () => {
+    const lama = [
+      { code: "U-1", title: "Melaksanakan perkuliahan dan bimbingan akademik", short_title: "Pembelajaran" },
+      { code: "U-5", title: "Menghadiri rapat koordinasi program studi dan jurusan", short_title: "Rapat Prodi" },
+    ];
+    const baru = [
+      { code: "U-1", title: "Melaksanakan perkuliahan dan bimbingan akademik", short_title: "Pembelajaran" },
+      { code: "U-3", title: "Menghadiri rapat koordinasi program studi dan jurusan", short_title: "Rapat Prodi" },
+    ];
+    const ingatan = [
+      butir("Rapat prodi dicatat di U-5", { id: "i-5", jenis: "pelajaran" }),
+      butir("Mengajar Statistika di U-1", { id: "i-1", jenis: "pengguna" }),
+    ];
+
+    const saran = usulkanPembaruanKodeIngatan(ingatan, lama, baru);
+    expect(saran).toEqual([
+      {
+        ingatanId: "i-5",
+        kodeLama: "U-5",
+        kodeBaru: "U-3",
+        judulBaru: "Rapat Prodi",
+        isiBaru: "Rapat prodi dicatat di U-3",
+      },
+    ]);
   });
 });

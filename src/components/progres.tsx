@@ -51,7 +51,7 @@ export function Progres(props: {
         aria-valuenow={persen}
       >
         <div
-          className={`h-full rounded-full motion-safe:transition-[width] motion-safe:duration-500 ${status === "galat" ? "bg-red-600" : status === "selesai" ? "bg-green-600" : "bg-blue-600"}`}
+          className={`h-full rounded-full motion-safe:transition-[width] motion-safe:duration-500 ${status === "galat" ? "bg-red-600" : status === "selesai" ? "bg-green-600" : "jk-progres-kilau bg-blue-600"}`}
           style={{ width: `${persen}%` }}
         />
       </div>

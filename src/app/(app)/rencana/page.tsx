@@ -67,6 +67,14 @@ export default async function HalamanRencana({
               <FileDown className="size-3.5" />
               <span>Arsip PDF</span>
             </a>
+            <a
+              href={`/api/arsip?tahun=${rencana.tahun}&format=zip`}
+              download
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-[13px] font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <FileDown className="size-3.5" />
+              <span>Arsip ZIP</span>
+            </a>
             <Link href="/rencana/impor">
               <Button variant="hint" size="sm" className="h-8 gap-1.5 border border-slate-200 text-[13px]">
                 <Upload className="size-3.5" />

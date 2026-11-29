@@ -2,17 +2,7 @@ import { NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { rentangPeriode, type Periode } from "@/lib/periode";
 import { konteksTahun } from "@/lib/tahun-server";
-import { teksBukti } from "@/lib/bukti";
-
-function escapeCsv(val: unknown): string {
-  if (val === null || val === undefined) return '""';
-  let str = String(val);
-  // Netralkan karakter pemicu formula injection (=, +, -, @, \t, \r)
-  if (/^[=+\-@\t\r]/.test(str)) {
-    str = `'${str}`;
-  }
-  return `"${str.replace(/"/g, '""')}"`;
-}
+import { susunCsvLog, type BarisLogCsv } from "@/lib/csv-log";
 
 export async function GET(request: NextRequest) {
   const supabase = await createClient();
@@ -77,39 +67,10 @@ export async function GET(request: NextRequest) {
     return Response.json({ galat: "Gagal mengekspor log." }, { status: 500 });
   }
   const folderUtama = profil?.folder_drive_utama ?? null;
-
-  const headers = ["Tanggal", "RHK", "Aktivitas", "Deskripsi", "Kuantitas", "Satuan", "Bukti"];
-  const lines: string[] = [headers.join(",")];
-
-  for (const log of logs ?? []) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const rhk = log.rhk as any;
-    const rhkText = log.is_holiday
-      ? "Hari Libur"
-      : rhk
-        ? `${rhk.code} - ${rhk.short_title || rhk.title}`
-        : "";
-
-    const bukti = teksBukti(log, rhk?.link_bukti, folderUtama);
-
-    const row = [
-      escapeCsv(log.tanggal),
-      escapeCsv(rhkText),
-      escapeCsv(log.nama_aktivitas),
-      escapeCsv(log.deskripsi),
-      escapeCsv(log.kuantitas ?? ""),
-      escapeCsv(log.satuan ?? ""),
-      escapeCsv(bukti),
-    ];
-    lines.push(row.join(","));
-  }
-
-  // Prepend UTF-8 BOM (\uFEFF -> 0xEF 0xBB 0xBF) so Excel recognizes encoding
-  const csvContent = "\uFEFF" + lines.join("\r\n");
-  const buffer = Buffer.from(csvContent, "utf8");
+  const buffer = susunCsvLog((logs ?? []) as unknown as BarisLogCsv[], folderUtama);
   const filename = `log-kinerja-${validTw ? validTw.toLowerCase() : "semua"}-${tahun}.csv`;
 
-  return new Response(buffer, {
+  return new Response(new Uint8Array(buffer), {
     status: 200,
     headers: {
       "Content-Type": "text/csv; charset=utf-8",

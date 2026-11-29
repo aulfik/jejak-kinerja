@@ -3,10 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { KreditHabis } from "@/components/kredit-habis";
+import { usePenjagaPerubahan } from "@/components/penjaga-perubahan";
 import { tautanTelegram, tautanWa } from "@/lib/kontak";
 import type { DrafLog, EntriLog } from "@/lib/ai/log";
 import { PageHeader, Callout, Tag, inputClass, selectClass } from "@/components/notion/ui";
-import { Check, FileText, Paperclip, X } from "lucide-react";
+import { Check, FileText, Loader2, Paperclip, X } from "lucide-react";
+import { IndikatorAi } from "@/components/indikator-ai";
+import { useToast } from "@/components/toast";
 import { rapikanDrafLog } from "@/lib/draf-log";
 import { UsulanIngatan } from "@/components/usulan-ingatan";
 import { DaftarUsulan } from "../log/chat-log";
@@ -53,19 +56,41 @@ export function Chat(props: {
   kredit?: number | null;
   isianAwal?: string;
   namaAsisten?: string;
+  driveTerhubung?: boolean;
 }) {
   const [pesan, setPesan] = useState<PesanChat[]>(props.awal);
   const [teks, setTeks] = useState(props.isianAwal ?? "");
   const [lampiran, setLampiran] = useState<{ file: File; pratinjauUrl: string | null }[]>([]);
+  const [simpanDrive, setSimpanDrive] = useState(Boolean(props.driveTerhubung));
   const [seretAktif, setSeretAktif] = useState(false);
   const [sibuk, setSibuk] = useState(false);
   const [galat, setGalat] = useState<string | null>(null);
   const [kreditHabis, setKreditHabis] = useState<string | null>(null);
+  const [dibuangSesi, setDibuangSesi] = useState<Record<string, boolean>>({});
   const router = useRouter();
+  const { tampilToast } = useToast();
   const akhir = useRef<HTMLDivElement>(null);
   const inputFileRef = useRef<HTMLInputElement>(null);
   const lampiranRef = useRef(lampiran);
   lampiranRef.current = lampiran;
+  const pesanAwalIdsRef = useRef<Set<string>>(new Set(props.awal.map((m) => m.id)));
+
+  const adaDrafSesiBelumDisetujui = pesan.some((m) => {
+    if (pesanAwalIdsRef.current.has(m.id) || !m.draf?.entri?.length) return false;
+    return m.draf.entri.some((_, i) => !m.draf?.tersimpan?.[i] && !dibuangSesi[`${m.id}:${i}`]);
+  });
+  const teksDiubah = teks.trim().length > 0 && teks.trim() !== (props.isianAwal ?? "").trim();
+
+  usePenjagaPerubahan({
+    aktif: sibuk || teksDiubah || lampiran.length > 0 || adaDrafSesiBelumDisetujui,
+    judul: sibuk ? "AI sedang menyusun draf" : "Catatan belum dikirim atau disetujui",
+    pesan: sibuk
+      ? "Permintaan Catat Kegiatan masih diproses oleh AI. Jika Anda meninggalkan halaman sekarang, balasannya belum tersimpan."
+      : adaDrafSesiBelumDisetujui
+        ? "Masih ada kartu draf log hasil AI pada sesi ini yang belum Anda tekan Setujui."
+        : "Teks cerita kegiatan atau lampiran di kotak pesan belum dikirim.",
+    labelTetap: "Lanjutkan mencatat",
+  });
 
   useEffect(() => {
     akhir.current?.scrollIntoView({ behavior: "smooth" });
@@ -160,12 +185,49 @@ export function Chat(props: {
         return;
       }
       if (!res.ok) throw new Error(json.galat ?? "Gagal menyusun draf.");
+
+      let drafHasil: DrafLog = json.draf;
+      if (lampiranSaatIni.length > 0 && props.driveTerhubung && simpanDrive) {
+        try {
+          const entriPertama = drafHasil.entri?.find((x) => !x.isHoliday && x.rhkCode);
+          const tahunEntri = entriPertama ? tahunDari(entriPertama.tanggal) : tahunDari(props.hariIni);
+          const rhkCocok = entriPertama?.rhkCode
+            ? (props.rhkPerTahun[tahunEntri] ?? []).find((r) => r.code === entriPertama.rhkCode)
+            : undefined;
+          const formDrive = new FormData();
+          for (const item of lampiranSaatIni) formDrive.append("files", item.file);
+          if (rhkCocok?.id) formDrive.set("rhkId", rhkCocok.id);
+          formDrive.set("tahun", String(tahunEntri));
+
+          const resDrive = await fetch("/api/integrasi/drive/unggah", { method: "POST", body: formDrive });
+          const jsonDrive = await resDrive.json().catch(() => ({}));
+          if (!resDrive.ok) {
+            tampilToast(jsonDrive.galat ?? "Draf siap, tetapi unggah ke Google Drive gagal.", "peringatan");
+          } else if (Array.isArray(jsonDrive.berkas) && jsonDrive.berkas.length > 0) {
+            const tautanDrive = (jsonDrive.berkas as { url: string }[]).map((b) => b.url).filter(Boolean);
+            if (tautanDrive.length > 0 && drafHasil.entri?.length) {
+              drafHasil = {
+                ...drafHasil,
+                entri: drafHasil.entri.map((e) =>
+                  e.isHoliday
+                    ? e
+                    : { ...e, dokumenPendukung: [...new Set([...e.dokumenPendukung, ...tautanDrive])] },
+                ),
+              };
+            }
+            tampilToast(`${tautanDrive.length} lampiran diunggah ke Google Drive.`);
+          }
+        } catch {
+          tampilToast("Draf siap, tetapi unggah ke Google Drive gagal.", "peringatan");
+        }
+      }
+
       lampiranSaatIni.forEach((l) => {
         if (l.pratinjauUrl) URL.revokeObjectURL(l.pratinjauUrl);
       });
       setPesan((p) => [
         ...p,
-        { id: json.pesanId ?? `a-${Date.now()}`, role: "assistant", content: json.draf.balasan, draf: json.draf },
+        { id: json.pesanId ?? `a-${Date.now()}`, role: "assistant", content: drafHasil.balasan, draf: drafHasil },
       ]);
     } catch (err) {
       setGalat(err instanceof Error ? err.message : "Gagal menyusun draf.");
@@ -220,6 +282,11 @@ export function Chat(props: {
           : m,
       ),
     );
+    tampilToast("Log kegiatan disimpan.");
+  }
+
+  function tandaiDibuang(pesanId: string, indeks: number) {
+    setDibuangSesi((prev) => ({ ...prev, [`${pesanId}:${indeks}`]: true }));
   }
 
   return (
@@ -301,26 +368,29 @@ export function Chat(props: {
           </div>
         )}
 
-        {pesan.map((m, i) =>
-          m.role === "user" ? (
-            <div key={m.id} className="flex justify-end">
+        {pesan.map((m, i) => {
+          const pesanBaru = !pesanAwalIdsRef.current.has(m.id);
+          return m.role === "user" ? (
+            <div key={m.id} className={`flex justify-end ${pesanBaru ? "jk-fade-up" : ""}`}>
               <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-xs bg-blue-600 px-4 py-2.5 text-white text-[14px]">
                 {m.content}
               </p>
             </div>
           ) : (
-            <BalasanAsisten
-              key={m.id}
-              pesan={m}
-              namaAsisten={props.namaAsisten ?? "Jejak"}
-              rhkPerTahun={props.rhkPerTahun}
-              onTersimpan={tandaiTersimpan}
-              onJawab={i === pesan.length - 1 && !sibuk ? jawab : undefined}
-            />
-          ),
-        )}
+            <div key={m.id} className={pesanBaru ? "jk-fade-up" : undefined}>
+              <BalasanAsisten
+                pesan={m}
+                namaAsisten={props.namaAsisten ?? "Jejak"}
+                rhkPerTahun={props.rhkPerTahun}
+                onTersimpan={tandaiTersimpan}
+                onBuang={tandaiDibuang}
+                onJawab={i === pesan.length - 1 && !sibuk ? jawab : undefined}
+              />
+            </div>
+          );
+        })}
 
-        {sibuk && <p className="text-[13px] text-slate-500">{props.namaAsisten ?? "Jejak"} sedang menyusun draf log…</p>}
+        {sibuk && <IndikatorAi teks={`${props.namaAsisten ?? "Jejak"} sedang menyusun draf log…`} />}
         <div ref={akhir} />
       </div>
 
@@ -380,6 +450,17 @@ export function Chat(props: {
             ))}
           </div>
         )}
+        {lampiran.length > 0 && props.driveTerhubung && (
+          <label className="flex items-center gap-2 text-[12px] text-slate-600 select-none">
+            <input
+              type="checkbox"
+              checked={simpanDrive}
+              onChange={(e) => setSimpanDrive(e.target.checked)}
+              className="size-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500/30"
+            />
+            <span>Simpan juga lampiran ke Google Drive (otomatis menjadi tautan bukti dukung)</span>
+          </label>
+        )}
         <input
           ref={inputFileRef}
           type="file"
@@ -427,9 +508,10 @@ export function Chat(props: {
           <button
             type="submit"
             disabled={sibuk || (!teks.trim() && lampiran.length === 0)}
-            className="rounded-lg bg-blue-600 px-4 py-2.5 font-medium text-[14px] text-white hover:bg-blue-700 transition-colors disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2.5 font-medium text-[14px] text-white hover:bg-blue-700 transition-colors disabled:opacity-50"
           >
-            Kirim
+            {sibuk && <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />}
+            <span>Kirim</span>
           </button>
         </div>
       </form>
@@ -442,6 +524,7 @@ function BalasanAsisten(props: {
   namaAsisten: string;
   rhkPerTahun: RhkPerTahun;
   onTersimpan: (pesanId: string, indeks: number, logId: string) => void;
+  onBuang: (pesanId: string, indeks: number) => void;
   onJawab?: (nomor: number, pilihan: string) => void;
 }) {
   const { pesan } = props;
@@ -463,6 +546,7 @@ function BalasanAsisten(props: {
           pesanId={pesan.id}
           indeks={i}
           onTersimpan={(logId) => props.onTersimpan(pesan.id, i, logId)}
+          onBuang={() => props.onBuang(pesan.id, i)}
         />
       ))}
       {d && d.duplikat.length > 0 && (
@@ -561,6 +645,7 @@ function KartuEntri(props: {
   pesanId: string;
   indeks: number;
   onTersimpan: (logId: string) => void;
+  onBuang: () => void;
 }) {
   const e = props.entri;
   // RHK dipilih dari Rencana SKP tahun tanggal entri; tahun tanpa Rencana SKP → menunggu RHK.
@@ -705,7 +790,10 @@ function KartuEntri(props: {
         </button>
         <button
           type="button"
-          onClick={() => setDibuang(true)}
+          onClick={() => {
+            setDibuang(true);
+            props.onBuang();
+          }}
           className="rounded-md border border-slate-200 px-3 py-1.5 text-[13px] text-slate-600 hover:bg-slate-50 transition-colors"
         >
           Buang

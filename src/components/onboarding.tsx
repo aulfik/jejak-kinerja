@@ -74,7 +74,7 @@ export function KiatHalaman({ kunci, judul, children }: { kunci: KunciOnboarding
   useEffect(() => setSiap(true), []);
   if (!siap || sudah(kunci)) return null;
   return (
-    <aside aria-label={`Kiat: ${judul}`} className="flex gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3.5">
+    <aside aria-label={`Kiat: ${judul}`} className="mb-5 flex gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3.5">
       <Lightbulb className="mt-0.5 size-4 shrink-0 text-amber-700" aria-hidden />
       <div className="min-w-0 flex-1 text-[13px] text-slate-800">
         <p className="font-semibold">{judul}</p>

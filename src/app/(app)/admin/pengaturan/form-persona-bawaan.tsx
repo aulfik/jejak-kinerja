@@ -11,9 +11,11 @@ import {
   SAPAAN,
   contohBalasan,
   gabungPersona,
+  samaPersona,
   type IsianPersona,
 } from "@/lib/persona";
 import { inputClass } from "@/components/notion/ui";
+import { usePenjagaPerubahan } from "@/components/penjaga-perubahan";
 
 const KOSONG: IsianPersona = {
   namaAsisten: null,
@@ -62,8 +64,15 @@ function PilihanRadio({
 
 export function FormPersonaBawaan({ awal }: { awal: IsianPersona }) {
   const router = useRouter();
+  const [terakhirDisimpan, setTerakhirDisimpan] = useState<IsianPersona>(awal);
   const [isian, setIsian] = useState<IsianPersona>(awal);
   const [status, setStatus] = useState<"diam" | "sibuk" | "tersimpan" | string>("diam");
+
+  usePenjagaPerubahan({
+    aktif: !samaPersona(isian, terakhirDisimpan),
+    judul: "Persona bawaan admin belum disimpan",
+    pesan: "Perubahan persona bawaan aplikasi untuk pengguna belum disimpan.",
+  });
 
   const hasil = gabungPersona(isian, KOSONG);
 
@@ -83,6 +92,7 @@ export function FormPersonaBawaan({ awal }: { awal: IsianPersona }) {
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.galat ?? "Gagal menyimpan.");
       setIsian(nilai);
+      setTerakhirDisimpan(nilai);
       setStatus("tersimpan");
       router.refresh();
     } catch (e) {

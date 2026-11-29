@@ -10,6 +10,8 @@ import {
   DialogFooter,
 } from "@/components/notion/dialog";
 import { Button, inputClass, selectClass } from "@/components/notion/ui";
+import { usePenjagaPerubahan } from "@/components/penjaga-perubahan";
+import { TombolPickerDrive } from "@/components/tombol-picker-drive";
 
 export interface LogItem {
   id: string;
@@ -60,6 +62,7 @@ export function DialogEditLog({
   const [isHoliday, setIsHoliday] = useState(false);
   const [saving, setSaving] = useState(false);
   const [galat, setGalat] = useState<string | null>(null);
+  const [konfirmasiTutup, setKonfirmasiTutup] = useState(false);
 
   useEffect(() => {
     if (log) {
@@ -73,8 +76,43 @@ export function DialogEditLog({
       setLinkBukti(log.dokumen_pendukung?.join("; ") || "");
       setIsHoliday(Boolean(log.is_holiday));
       setGalat(null);
+      setKonfirmasiTutup(false);
     }
   }, [log, rhkList]);
+
+  const adaPerubahan = Boolean(
+    log &&
+      open &&
+      (tanggal !== (log.tanggal || "") ||
+        rhkId !== (log.rhk_id || "") ||
+        namaAktivitas !== (log.nama_aktivitas || "") ||
+        deskripsi !== (log.deskripsi || "") ||
+        Number(kuantitas) !== (log.kuantitas ?? 1) ||
+        satuan !== (log.satuan || "Kegiatan") ||
+        linkBukti !== (log.dokumen_pendukung?.join("; ") || "") ||
+        isHoliday !== Boolean(log.is_holiday)),
+  );
+
+  usePenjagaPerubahan({
+    aktif: adaPerubahan,
+    judul: "Perubahan log belum disimpan",
+    pesan: "Anda sedang menyunting log kegiatan. Tutup atau simpan perubahan terlebih dahulu.",
+  });
+
+  const mintaTutup = (terbuka: boolean) => {
+    if (terbuka) {
+      setKonfirmasiTutup(false);
+      onOpenChange(true);
+      return;
+    }
+    if (saving) return;
+    if (adaPerubahan) {
+      setKonfirmasiTutup(true);
+      return;
+    }
+    setKonfirmasiTutup(false);
+    onOpenChange(false);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -120,7 +158,7 @@ export function DialogEditLog({
   if (!log) return null;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={mintaTutup}>
       <DialogContent className="max-w-[calc(100%-2rem)] p-6 md:max-w-[560px]">
         <DialogHeader>
           <DialogTitle className="text-[18px] font-semibold text-slate-800">
@@ -268,9 +306,26 @@ export function DialogEditLog({
           )}
 
           <div>
-            <label className="block text-[12px] font-medium text-slate-600 mb-1" htmlFor="edit-bukti">
-              Tautan Bukti Dukung / Dokumen
-            </label>
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+              <label className="block text-[12px] font-medium text-slate-600" htmlFor="edit-bukti">
+                Tautan Bukti Dukung / Dokumen
+              </label>
+              <TombolPickerDrive
+                mode="file"
+                label="Ambil dari Drive"
+                disabled={saving}
+                onPilih={(pilihan) => {
+                  const daftar = linkBukti
+                    .split(/[;,]/)
+                    .map((s) => s.trim())
+                    .filter(Boolean);
+                  if (!daftar.includes(pilihan.url)) daftar.push(pilihan.url);
+                  setLinkBukti(daftar.join("; "));
+                  setGalat(null);
+                }}
+                onGalat={setGalat}
+              />
+            </div>
             <input
               id="edit-bukti"
               type="text"
@@ -281,21 +336,50 @@ export function DialogEditLog({
             />
           </div>
 
-          <DialogFooter className="mt-6 flex-row justify-end gap-2">
-            <Button
-              type="button"
-              variant="primary"
-              size="sm"
-              className="h-8 text-[13px]"
-              onClick={() => onOpenChange(false)}
-              disabled={saving}
-            >
-              Batal
-            </Button>
-            <Button type="submit" variant="blue" size="sm" className="h-8 text-[13px]" disabled={saving}>
-              {saving ? "Menyimpan…" : "Simpan Perubahan"}
-            </Button>
-          </DialogFooter>
+          {konfirmasiTutup ? (
+            <div className="mt-6 rounded-md border border-amber-200 bg-amber-50 p-3 text-[13px] text-amber-950">
+              <p className="font-medium">Perubahan pada log ini belum disimpan. Tutup dan buang perubahan?</p>
+              <div className="mt-2.5 flex flex-wrap justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  className="h-8 bg-white text-[13px]"
+                  onClick={() => setKonfirmasiTutup(false)}
+                >
+                  Kembali edit
+                </Button>
+                <Button
+                  type="button"
+                  variant="red"
+                  size="sm"
+                  className="h-8 text-[13px]"
+                  onClick={() => {
+                    setKonfirmasiTutup(false);
+                    onOpenChange(false);
+                  }}
+                >
+                  Buang perubahan
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <DialogFooter className="mt-6 flex-row justify-end gap-2">
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                className="h-8 text-[13px]"
+                onClick={() => mintaTutup(false)}
+                disabled={saving}
+              >
+                Batal
+              </Button>
+              <Button type="submit" variant="blue" size="sm" className="h-8 text-[13px]" disabled={saving}>
+                {saving ? "Menyimpan…" : "Simpan Perubahan"}
+              </Button>
+            </DialogFooter>
+          )}
         </form>
       </DialogContent>
     </Dialog>

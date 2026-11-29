@@ -297,6 +297,7 @@ Pada menu **Environment Variables**, tambahkan variabel berikut:
 | `NEXT_PUBLIC_WA_ADMIN` | **Disarankan** | Nomor WhatsApp Bisnis CS untuk bantuan & pembelian kredit (format tanpa `+`, misal: `6281234567890`) |
 | `NEXT_PUBLIC_URL_PORTAL` | Opsional | Alamat portal SKP untuk tombol "OSDM" (bawaan `https://osdm.kemdiktisaintek.go.id/skp/`) |
 | `NEXT_PUBLIC_URL_EKSTENSI` | Opsional (T3) | Tautan Chrome Web Store (unlisted/publik) untuk tombol **Pasang ekstensi** di `/integrasi` & `/log` |
+| `NEXT_PUBLIC_URL_GITHUB`, `NEXT_PUBLIC_URL_INSTAGRAM`, `NEXT_PUBLIC_URL_FACEBOOK`, `NEXT_PUBLIC_URL_YOUTUBE`, `NEXT_PUBLIC_URL_X`, `NEXT_PUBLIC_URL_LINKEDIN`, `NEXT_PUBLIC_URL_TIKTOK` | Opsional | Tautan GitHub (bawaan repositori resmi) & akun media sosial publik pada footer, `/tentang`, dan `/kontak` |
 | `ADMIN_EMAILS` | **Disarankan** | Lapis pengaman tambahan daftar email pengelola `/admin` (pisah koma bila lebih dari satu) |
 | `BYOK_ENCRYPTION_KEY` | **Wajib (bila fitur kunci pribadi aktif)** | Rahasia acak ≥32 karakter untuk enkripsi AES-256-GCM kunci API Anthropic/OpenAI pengguna |
 | `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME` | Opsional (T3) | Mengaktifkan webhook Bot Telegram (`/api/telegram/webhook`) dan tautan `/start KODE` |

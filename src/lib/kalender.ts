@@ -38,6 +38,15 @@ export function namaBulan(tahun: number, bulan: number): string {
   return `${BULAN[bulan - 1]} ${tahun}`;
 }
 
+/** Daftar 12 bulan untuk pemilih dropdown kalender pada tahun tertentu. */
+export function daftarBulanTahun(tahun: number): { bulan: number; kode: string; nama: string }[] {
+  return BULAN.map((nama, idx) => ({
+    bulan: idx + 1,
+    kode: `${tahun}-${dua(idx + 1)}`,
+    nama,
+  }));
+}
+
 /** Tanggal pertama dan terakhir bulan (ISO). */
 export function rentangBulan(tahun: number, bulan: number): { mulai: string; akhir: string } {
   const akhir = new Date(Date.UTC(tahun, bulan, 0)).getUTCDate();

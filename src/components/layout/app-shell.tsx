@@ -1,10 +1,13 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { Suspense, useState, useEffect } from "react";
 import { SidebarProvider, SidebarInset } from "@/components/layout/sidebar";
 import { AppSidebar, type AppSidebarProfile } from "./app-sidebar";
 import { Topbar } from "./topbar";
 import { COOKIE_LEBAR } from "@/lib/tata-letak";
+import { PenjagaPerubahanProvider } from "@/components/penjaga-perubahan";
+import { ToastProvider } from "@/components/toast";
+import { BilahNavigasi } from "@/components/bilah-navigasi";
 
 // Kunci lama di localStorage; dipindahkan sekali ke cookie.
 const KUNCI_LAMA = "skp_layout_full_width";
@@ -64,20 +67,27 @@ export function AppShell({
   };
 
   return (
-    <SidebarProvider>
-      <AppSidebar profile={profile} tahun={tahun} logCount={logCount} kredit={kredit} isAdmin={isAdmin} />
-      <SidebarInset className="flex min-w-0 flex-1 flex-col bg-main">
-        <Topbar
-          tahun={tahun}
-          pilihanTahun={pilihanTahun}
-          isFullWidth={isFullWidth}
-          notifBelumDibaca={notifBelumDibaca}
-          onToggleFullWidth={handleToggleFullWidth}
-        />
-        <main className={`flex-1 w-full px-4 sm:px-6 py-6 ${isFullWidth ? "max-w-none" : "max-w-5xl mx-auto"}`}>
-          {children}
-        </main>
-      </SidebarInset>
-    </SidebarProvider>
+    <ToastProvider>
+      <Suspense fallback={null}>
+        <BilahNavigasi />
+      </Suspense>
+      <PenjagaPerubahanProvider>
+        <SidebarProvider>
+          <AppSidebar profile={profile} tahun={tahun} logCount={logCount} kredit={kredit} isAdmin={isAdmin} />
+          <SidebarInset className="flex min-w-0 flex-1 flex-col bg-main">
+            <Topbar
+              tahun={tahun}
+              pilihanTahun={pilihanTahun}
+              isFullWidth={isFullWidth}
+              notifBelumDibaca={notifBelumDibaca}
+              onToggleFullWidth={handleToggleFullWidth}
+            />
+            <main className={`flex-1 w-full px-4 sm:px-6 py-6 ${isFullWidth ? "max-w-none" : "max-w-5xl mx-auto"}`}>
+              {children}
+            </main>
+          </SidebarInset>
+        </SidebarProvider>
+      </PenjagaPerubahanProvider>
+    </ToastProvider>
   );
 }

@@ -10,8 +10,10 @@ import {
   susunBlokIngatan,
   type Ingatan,
   type JenisIngatan,
+  type SaranKodeIngatan,
 } from "@/lib/ingatan";
 import { inputClass, selectClass } from "@/components/notion/ui";
+import { usePenjagaPerubahan } from "@/components/penjaga-perubahan";
 import { cocokTeks } from "@/lib/saring-log";
 
 type UsulanKoreksi = { isi: string; jumlah: number; kunci: string };
@@ -25,12 +27,14 @@ export function FormIngatan({
   hariIni,
   batasTinjauAt = null,
   cekKonten = false,
+  saranKode = [],
 }: {
   awal: Ingatan[];
   tahunBaru?: number;
   hariIni?: string;
   batasTinjauAt?: string | null;
   cekKonten?: boolean;
+  saranKode?: SaranKodeIngatan[];
 }) {
   const [daftar, setDaftar] = useState<Ingatan[]>(awal);
   const [jenis, setJenis] = useState<JenisIngatan>("pengguna");
@@ -43,6 +47,12 @@ export function FormIngatan({
   const [ubahIsi, setUbahIsi] = useState("");
   const [ubahBerlaku, setUbahBerlaku] = useState("");
   const [cari, setCari] = useState("");
+
+  usePenjagaPerubahan({
+    aktif: isi.trim().length > 0 || ubahId !== null,
+    judul: "Ingatan asisten belum disimpan",
+    pesan: "Masih ada isian ingatan baru atau suntingan ingatan yang belum disimpan.",
+  });
 
   useEffect(() => {
     fetch("/api/ingatan/usulan")
@@ -140,6 +150,7 @@ export function FormIngatan({
           <ul className="space-y-2">
             {butirTinjau.map(({ ingatan: i, alasan }) => {
               const kedaluwarsa = alasan.includes("kedaluwarsa");
+              const saran = saranKode.find((s) => s.ingatanId === i.id);
               return (
                 <li key={i.id} className="rounded-md border border-amber-200/80 bg-white p-2.5 space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -152,7 +163,21 @@ export function FormIngatan({
                       ))}
                     </div>
                   </div>
+                  {saran && (
+                    <p className="text-[12px] text-blue-800">
+                      Kecocokan di {tahunBaru}: <strong>{saran.kodeBaru}</strong> ({saran.judulBaru})
+                    </p>
+                  )}
                   <div className="flex flex-wrap gap-2">
+                    {saran && (
+                      <button
+                        type="button"
+                        onClick={() => ubah(i.id, { isi: saran.isiBaru, aktif: true })}
+                        className="rounded-md bg-blue-600 px-2.5 py-1 text-[12px] font-medium text-white hover:bg-blue-700"
+                      >
+                        Ganti {saran.kodeLama} → {saran.kodeBaru}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => ubah(i.id, { aktif: true, ...(kedaluwarsa ? { berlaku_sampai: null } : {}) })}

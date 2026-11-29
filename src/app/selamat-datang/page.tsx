@@ -3,6 +3,8 @@ import { ArrowRight, Sparkles, CheckCircle2, ShieldCheck, HelpCircle, MessageSqu
 import { bacaKontakAdmin, tautanTelegram, tautanWa } from "@/lib/kontak";
 import { KREDIT_AWAL, PAKET_KREDIT, rupiah } from "@/lib/kredit";
 import { TombolTema } from "@/components/pilih-tema";
+import { LogoJejakKinerja } from "@/components/logo";
+import { KakiPublik } from "@/components/halaman-publik";
 
 export const metadata = {
   title: "Jejak Kinerja — Asisten Log SKP & Realisasi Dosen ASN",
@@ -29,18 +31,23 @@ export default function HalamanSelamatDatang() {
     <div className="min-h-screen bg-white text-slate-800 antialiased selection:bg-blue-100">
       {/* Top Navigation */}
       <header className="sticky top-0 z-30 border-b border-slate-100 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-3.5">
-          <div className="flex items-center gap-2.5">
-            <span className="text-2xl select-none" aria-hidden="true">📋</span>
-            <span className="text-lg font-bold tracking-tight text-slate-900">Jejak Kinerja</span>
-          </div>
-          <div className="flex items-center gap-2.5">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-5 py-3">
+          <Link href="/" className="rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40">
+            <LogoJejakKinerja ukuran="md" />
+          </Link>
+          <div className="flex items-center gap-2">
             <nav aria-label="Menu utama" className="hidden items-center gap-1 text-[13px] sm:flex">
               <Link href="/fitur/catat" className="rounded-md px-2.5 py-1.5 text-slate-700 hover:bg-slate-50">
                 Fitur
               </Link>
               <Link href="/bantuan" className="rounded-md px-2.5 py-1.5 text-slate-700 hover:bg-slate-50">
                 Bantuan
+              </Link>
+              <Link href="/tentang" className="hidden rounded-md px-2.5 py-1.5 text-slate-700 hover:bg-slate-50 md:inline-block">
+                Tentang
+              </Link>
+              <Link href="/kontak" className="hidden rounded-md px-2.5 py-1.5 text-slate-700 hover:bg-slate-50 md:inline-block">
+                Kontak
               </Link>
             </nav>
             <TombolTema />
@@ -369,50 +376,7 @@ export default function HalamanSelamatDatang() {
         </div>
       </section>
 
-      {/* Footer */}
-      <footer className="border-t border-slate-200 bg-slate-50 px-5 py-10 text-[13px] text-slate-500">
-        <div className="mx-auto max-w-5xl space-y-5">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-2">
-              <span className="text-xl select-none" aria-hidden="true">📋</span>
-              <span className="font-bold text-slate-800">Jejak Kinerja</span>
-            </div>
-            <div className="flex flex-wrap items-center gap-4 text-[12px]">
-              {[
-                ["/fitur/catat", "Fitur"],
-                ["/bantuan", "Bantuan"],
-                ["/tentang", "Tentang"],
-                ["/kontak", "Kontak"],
-              ].map(([href, label]) => (
-                <Link key={href} href={href} className="hover:text-slate-800 underline">
-                  {label}
-                </Link>
-              ))}
-              <span>·</span>
-              <Link href="/privasi" className="hover:text-slate-800 underline">
-                Kebijakan Privasi
-              </Link>
-              <span>·</span>
-              <Link href="/syarat" className="hover:text-slate-800 underline">
-                Syarat Layanan
-              </Link>
-              <span>·</span>
-              <Link href="/masuk" className="hover:text-slate-800 underline">
-                Halaman Masuk
-              </Link>
-            </div>
-          </div>
-
-          <div className="border-t border-slate-200/60 pt-4 text-[12px] text-slate-600 leading-relaxed">
-            <p>
-              Pemberitahuan: Jejak Kinerja adalah perangkat lunak independen dan tidak terafiliasi dengan Badan Kepegawaian Negara (BKN), Kementerian PANRB, Kementerian Pendidikan Tinggi, Sains, dan Teknologi, atau institusi pemerintah lainnya. Seluruh narasi dan data yang dihasilkan wajib diverifikasi oleh pengguna.
-            </p>
-            <p className="mt-1">
-              &copy; {new Date().getFullYear()} Jejak Kinerja. Hak cipta dilindungi undang-undang.
-            </p>
-          </div>
-        </div>
-      </footer>
+      <KakiPublik />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { cocokTeks } from "@/lib/saring-log";
 import type { ItemRealisasi } from "@/lib/ai/realisasi";
@@ -8,6 +8,8 @@ import { LABEL_PERIODE, PERIODE, type Periode } from "@/lib/periode";
 import { TombolSalin } from "@/components/tombol-salin";
 import { PanelChat, type RiwayatChat } from "@/components/panel-chat";
 import { KreditHabis } from "@/components/kredit-habis";
+import { usePenjagaPerubahan } from "@/components/penjaga-perubahan";
+import { useToast } from "@/components/toast";
 import { PERKIRAAN_KREDIT } from "@/lib/kredit";
 import {
   Button,
@@ -58,6 +60,17 @@ export function Realisasi(props: {
   const [galat, setGalat] = useState<string | null>(null);
   const [progressTeks, setProgressTeks] = useState<string | null>(null);
   const [kreditHabis, setKreditHabis] = useState<string | null>(null);
+  const [kotorCodes, setKotorCodes] = useState<Record<string, boolean>>({});
+
+  const adaNarasiBelumDisimpan = Object.values(kotorCodes).some(Boolean);
+  const { navigasiDenganPenjaga } = usePenjagaPerubahan({
+    aktif: sibuk || adaNarasiBelumDisimpan,
+    judul: sibuk ? "Penyusunan realisasi masih berjalan" : "Narasi realisasi belum disimpan",
+    pesan: sibuk
+      ? "AI masih menyusun draf narasi realisasi per RHK. Jika Anda meninggalkan halaman sekarang, hasilnya bisa terputus."
+      : "Masih ada draf narasi realisasi hasil AI atau suntingan Anda yang belum disimpan.",
+    labelTetap: "Lanjutkan menyunting",
+  });
 
   // Cari dan saring kartu; disimpan di URL tanpa memuat ulang data.
   const params = useSearchParams();
@@ -163,14 +176,22 @@ export function Realisasi(props: {
                 <FileDown className="size-3.5" />
                 <span>Arsip PDF</span>
               </a>
+              <a
+                href={`/api/arsip?tahun=${props.tahun}&format=zip`}
+                download
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-[13px] font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <FileDown className="size-3.5" />
+                <span>Arsip ZIP</span>
+              </a>
               <Button
                 variant="blue"
                 size="sm"
                 onClick={susun}
-                disabled={sibuk}
+                loading={sibuk}
                 className="h-8 gap-1.5 text-[13px]"
               >
-                <Sparkles className="size-3.5" />
+                {!sibuk && <Sparkles className="size-3.5" />}
                 <span>
                   {sibuk
                     ? progressTeks ?? "Menyusun… (maks. 3 RHK bersamaan)"
@@ -196,7 +217,8 @@ export function Realisasi(props: {
                 onClick={() => {
                   const q = new URLSearchParams(window.location.search);
                   q.set("periode", p);
-                  router.push(`/realisasi?${q}`);
+                  const tujuan = `/realisasi?${q}`;
+                  navigasiDenganPenjaga(tujuan, () => router.push(tujuan));
                 }}
               >
                 {LABEL_PERIODE[p]}
@@ -302,11 +324,15 @@ export function Realisasi(props: {
             <KartuRealisasi
               rhk={r}
               item={drafItems[r.code] ?? null}
+              sedangDisusun={sibuk && !drafItems[r.code]}
               tersimpan={tersimpan[r.id] ?? ""}
               periode={props.periode}
               tahun={props.tahun}
               onTersimpan={(teks) => setTersimpan((t) => ({ ...t, [r.id]: teks }))}
               onItem={(it) => setDrafItems((prev) => ({ ...prev, [r.code]: it }))}
+              onKotorChange={(kotor) =>
+                setKotorCodes((prev) => (prev[r.code] === kotor ? prev : { ...prev, [r.code]: kotor }))
+              }
             />
           </div>
         ))}
@@ -318,23 +344,31 @@ export function Realisasi(props: {
 function KartuRealisasi(props: {
   rhk: Rhk;
   item: Item | null;
+  sedangDisusun?: boolean;
   tersimpan: string;
   periode: Periode;
   tahun: number;
   onTersimpan: (teks: string) => void;
   onItem: (item: Item) => void;
+  onKotorChange: (kotor: boolean) => void;
 }) {
-  const { rhk, item } = props;
+  const { rhk, item, onKotorChange } = props;
   const [teks, setTeks] = useState(item?.narasi ?? "");
   const [drafAsal, setDrafAsal] = useState(item?.narasi);
   const [sibuk, setSibuk] = useState(false);
   const [galat, setGalat] = useState<string | null>(null);
+  const { tampilToast } = useToast();
 
   // Draf baru dari AI menggantikan isi editor.
   if (item && item.narasi !== drafAsal) {
     setDrafAsal(item.narasi);
     setTeks(item.narasi);
   }
+
+  const kotor = Boolean(item) && teks.trim().length > 0 && teks !== props.tersimpan;
+  useEffect(() => {
+    onKotorChange(kotor);
+  }, [kotor, onKotorChange]);
 
   async function simpan() {
     if (props.tersimpan && !window.confirm("Timpa realisasi yang sudah tersimpan untuk RHK ini?")) {
@@ -351,6 +385,7 @@ function KartuRealisasi(props: {
       const json = await res.json();
       if (!res.ok) throw new Error(json.galat ?? "Gagal menyimpan.");
       props.onTersimpan(teks);
+      tampilToast(`Realisasi ${rhk.code} tersimpan.`);
     } catch (err) {
       setGalat(err instanceof Error ? err.message : "Gagal menyimpan.");
     } finally {
@@ -378,7 +413,14 @@ function KartuRealisasi(props: {
   }
 
   return (
-    <div id={`rhk-${rhk.code}`} className="scroll-mt-20 rounded-lg border border-slate-200 bg-white p-4 transition-colors hover:border-slate-300">
+    <div
+      id={`rhk-${rhk.code}`}
+      className={`scroll-mt-20 rounded-lg border bg-white p-4 transition-colors ${
+        props.sedangDisusun
+          ? "border-blue-300 ring-1 ring-blue-100"
+          : "border-slate-200 hover:border-slate-300"
+      }`}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <Tag color={rhk.jenis === "Tambahan" ? "orange" : "default"}>{rhk.code}</Tag>
@@ -421,7 +463,7 @@ function KartuRealisasi(props: {
 
       {/* Draft editor block */}
       {item && (item.kondisi !== "dikosongkan" || item.narasi.trim() !== "") && (
-        <div className="mt-3 space-y-2.5">
+        <div className="jk-fade-up mt-3 space-y-2.5">
           <label className="block text-[13px]">
             <span className="font-medium text-slate-700">
               {item.kondisi === "dikosongkan" ? "Alasan tidak aktif (dari Anda):" : "Draf Baru Hasil Susunan AI:"}

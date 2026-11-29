@@ -44,6 +44,19 @@ export const PERSONA_KODE: Persona = {
   instruksi: "",
 };
 
+/** Bandingkan dua preferensi persona untuk mendeteksi perubahan yang belum disimpan. */
+export function samaPersona(a: IsianPersona, b: IsianPersona): boolean {
+  return (
+    (a.namaAsisten ?? null) === (b.namaAsisten ?? null) &&
+    (a.sapaan ?? null) === (b.sapaan ?? null) &&
+    (a.namaSapaan ?? null) === (b.namaSapaan ?? null) &&
+    (a.nada ?? null) === (b.nada ?? null) &&
+    (a.panjang ?? null) === (b.panjang ?? null) &&
+    (a.bahasa ?? null) === (b.bahasa ?? null) &&
+    (a.instruksi ?? null) === (b.instruksi ?? null)
+  );
+}
+
 export function gabungPersona(admin: IsianPersona, pengguna: IsianPersona): Persona {
   const pilih = <K extends keyof IsianPersona>(k: K) => pengguna[k] ?? admin[k];
   const sapaan = pilih("sapaan") ?? PERSONA_KODE.sapaan;

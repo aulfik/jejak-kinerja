@@ -3,8 +3,12 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CalendarArrowDown, Check, Copy, ExternalLink, FolderCheck, Puzzle, Send } from "lucide-react";
+import { CalendarArrowDown, Check, Copy, ExternalLink, FolderCheck, Link2Off, Puzzle, Send } from "lucide-react";
 import { Button, Tag, inputClass, selectClass } from "@/components/notion/ui";
+import { usePenjagaPerubahan } from "@/components/penjaga-perubahan";
+import { TombolPickerDrive } from "@/components/tombol-picker-drive";
+import type { PilihanDrive, StatusDrive } from "@/lib/drive";
+import { resetCacheStatusDriveKlien } from "@/lib/drive-picker-client";
 import { LABEL_PERIODE, PERIODE } from "@/lib/periode";
 
 const PERIODE_TW = PERIODE.filter((p) => p !== "Tahunan");
@@ -19,6 +23,8 @@ export interface StatusTelegramIntegrasi {
 
 export interface KartuIntegrasiProps {
   folderAwal: string;
+  driveAwal?: StatusDrive;
+  pesanDriveAwal?: { jenis: "sukses" | "galat"; teks: string } | null;
   tahunAktif: number;
   pilihanTahun: number[];
   jumlahLogTahun: number;
@@ -31,6 +37,8 @@ export interface KartuIntegrasiProps {
 
 export function KartuIntegrasi({
   folderAwal,
+  driveAwal,
+  pesanDriveAwal = null,
   tahunAktif,
   pilihanTahun,
   jumlahLogTahun,
@@ -41,11 +49,33 @@ export function KartuIntegrasi({
   telegramAwal,
 }: KartuIntegrasiProps) {
   const router = useRouter();
-  const [folder, setFolder] = useState(folderAwal);
-  const [folderTersimpan, setFolderTersimpan] = useState(folderAwal);
+  const [drive, setDrive] = useState<StatusDrive>(
+    driveAwal ?? {
+      tersedia: false,
+      pickerTersedia: false,
+      terhubung: false,
+      email: null,
+      folderUtamaId: null,
+      folderUtamaUrl: null,
+      folderUtamaNama: null,
+    },
+  );
+  const [folder, setFolder] = useState(folderAwal || drive.folderUtamaUrl || "");
+  const [folderTersimpan, setFolderTersimpan] = useState(folderAwal || drive.folderUtamaUrl || "");
   const [sibukFolder, setSibukFolder] = useState(false);
-  const [statusFolder, setStatusFolder] = useState<string | null>(null);
-  const [galatFolder, setGalatFolder] = useState<string | null>(null);
+  const [sibukPutusDrive, setSibukPutusDrive] = useState(false);
+  const [statusFolder, setStatusFolder] = useState<string | null>(
+    pesanDriveAwal?.jenis === "sukses" ? pesanDriveAwal.teks : null,
+  );
+  const [galatFolder, setGalatFolder] = useState<string | null>(
+    pesanDriveAwal?.jenis === "galat" ? pesanDriveAwal.teks : null,
+  );
+
+  usePenjagaPerubahan({
+    aktif: folder.trim() !== folderTersimpan.trim(),
+    judul: "Tautan folder Google Drive belum disimpan",
+    pesan: "Perubahan tautan folder Google Drive utama belum disimpan.",
+  });
 
   const [tahunIcal, setTahunIcal] = useState(String(tahunAktif));
   const [periodeIcal, setPeriodeIcal] = useState("semua");
@@ -114,6 +144,7 @@ export function KartuIntegrasi({
       const nilai = (json.folderDriveUtama as string | null) ?? "";
       setFolder(nilai);
       setFolderTersimpan(nilai);
+      resetCacheStatusDriveKlien();
       setStatusFolder(nilai ? "Folder Google Drive utama tersimpan." : "Tautan folder Google Drive dikosongkan.");
       router.refresh();
     } catch (err) {
@@ -123,8 +154,68 @@ export function KartuIntegrasi({
     }
   }
 
+  async function pilihDariDrive(pilihan: PilihanDrive) {
+    setSibukFolder(true);
+    setStatusFolder(null);
+    setGalatFolder(null);
+    try {
+      const res = await fetch("/api/integrasi/drive", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          folderId: pilihan.id,
+          folderUrl: pilihan.url,
+          folderNama: pilihan.nama,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.galat ?? "Gagal menyimpan folder dari Google Drive.");
+      const url = (json.folderUtamaUrl as string | null) ?? pilihan.url;
+      setFolder(url);
+      setFolderTersimpan(url);
+      setDrive((d) => ({
+        ...d,
+        folderUtamaId: pilihan.id,
+        folderUtamaUrl: url,
+        folderUtamaNama: pilihan.nama,
+      }));
+      resetCacheStatusDriveKlien();
+      setStatusFolder(`Folder "${pilihan.nama}" terpilih sebagai folder utama Google Drive.`);
+      router.refresh();
+    } catch (err) {
+      setGalatFolder(err instanceof Error ? err.message : "Gagal menyimpan pilihan Google Drive.");
+    } finally {
+      setSibukFolder(false);
+    }
+  }
+
+  async function putusAkunDrive() {
+    setSibukPutusDrive(true);
+    setStatusFolder(null);
+    setGalatFolder(null);
+    try {
+      const res = await fetch("/api/integrasi/drive", { method: "DELETE" });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.galat ?? "Gagal memutuskan akun Google Drive.");
+      setDrive((d) => ({
+        ...d,
+        terhubung: false,
+        email: null,
+        folderUtamaId: null,
+        folderUtamaNama: null,
+      }));
+      resetCacheStatusDriveKlien();
+      setStatusFolder("Tautan akun Google Drive diputuskan. Tautan URL manual tetap tersimpan.");
+      router.refresh();
+    } catch (err) {
+      setGalatFolder(err instanceof Error ? err.message : "Gagal memutuskan akun Google Drive.");
+    } finally {
+      setSibukPutusDrive(false);
+    }
+  }
+
   const urlIcal = `/api/integrasi/ical?tahun=${encodeURIComponent(tahunIcal)}&periode=${encodeURIComponent(periodeIcal)}&libur=${sertakanLibur ? "1" : "0"}`;
-  const driveTerhubung = Boolean(folderTersimpan.trim());
+  const driveTerhubung = drive.terhubung || Boolean(folderTersimpan.trim());
 
   return (
     <div className="grid gap-4 md:grid-cols-2">
@@ -142,9 +233,47 @@ export function KartuIntegrasi({
           </Tag>
         </div>
         <p className="text-[13px] leading-relaxed text-slate-600">
-          Folder cadangan bukti dukung bila log atau RHK tidak menyimpan tautan khusus. Jejak Kinerja tidak mengunggah
-          berkas Anda; dokumen tetap aman di Drive pribadi.
+          Hubungkan akun Google Drive (izin terbatas <code>drive.file</code>) untuk memilih folder lewat Picker dan
+          mengunggah lampiran dari Catat Kegiatan, atau tempel tautan folder manual.
         </p>
+
+        {drive.terhubung ? (
+          <div className="rounded-md border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-[12px] text-emerald-950 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>
+                Terhubung{drive.email ? <> ke <strong>{drive.email}</strong></> : ""}.
+                {drive.folderUtamaNama && (
+                  <span className="block text-[11px] text-emerald-800">Folder terpilih: {drive.folderUtamaNama}</span>
+                )}
+              </span>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={putusAkunDrive}
+                disabled={sibukPutusDrive}
+                className="h-7 text-[11px]"
+              >
+                <Link2Off className="size-3" aria-hidden="true" />
+                <span>{sibukPutusDrive ? "Memutus…" : "Putuskan akun"}</span>
+              </Button>
+            </div>
+          </div>
+        ) : drive.tersedia ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href="/api/integrasi/drive/hubungkan?dari=/integrasi"
+              className="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-3 py-1.5 text-[12px] font-medium text-blue-800 hover:bg-blue-100 transition-colors"
+            >
+              Hubungkan Google Drive
+            </a>
+          </div>
+        ) : (
+          <p className="text-[11px] text-slate-500">
+            OAuth Google Drive belum diaktifkan di server ini; Anda tetap dapat menempelkan tautan folder secara manual.
+          </p>
+        )}
+
         <form onSubmit={simpanFolder} className="space-y-2.5">
           <label className="block text-[12px] font-medium text-slate-700">
             Tautan folder Google Drive utama
@@ -167,9 +296,18 @@ export function KartuIntegrasi({
               {galatFolder}
             </p>
           )}
-          <Button type="submit" variant="blue" size="sm" disabled={sibukFolder}>
-            {sibukFolder ? "Menyimpan…" : "Simpan folder"}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="submit" variant="blue" size="sm" disabled={sibukFolder}>
+              {sibukFolder ? "Menyimpan…" : "Simpan folder"}
+            </Button>
+            <TombolPickerDrive
+              mode="folder"
+              statusAwal={drive}
+              onPilih={pilihDariDrive}
+              onGalat={setGalatFolder}
+              disabled={sibukFolder}
+            />
+          </div>
         </form>
       </section>
 

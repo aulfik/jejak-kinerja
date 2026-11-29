@@ -71,7 +71,7 @@ export function DialogContent({ className = "", children }: DialogContentProps) 
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className="jk-fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onOpenChange(false);
       }}
@@ -81,7 +81,7 @@ export function DialogContent({ className = "", children }: DialogContentProps) 
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        className={`relative w-full rounded-lg border border-border bg-modal shadow-xl ${className}`}
+        className={`jk-modal-in relative w-full rounded-lg border border-border bg-modal shadow-xl ${className}`}
       >
         <button
           type="button"

@@ -1,7 +1,9 @@
 import { PageHeader } from "@/components/notion/ui";
+import { ambilUserCached } from "@/lib/sesi-server";
 import { FormImpor } from "./form-impor";
 
-export default function HalamanImpor() {
+export default async function HalamanImpor() {
+  const user = await ambilUserCached();
   return (
     <section className="space-y-6">
       <PageHeader
@@ -9,7 +11,7 @@ export default function HalamanImpor() {
         title="Masukkan Rencana SKP"
         description="Gunakan Rencana SKP yang sudah disetujui atasan. AI menyusun daftar RHK dan indikatornya, lalu Anda periksa sebelum disimpan."
       />
-      <FormImpor />
+      <FormImpor userId={user?.id ?? null} />
     </section>
   );
 }

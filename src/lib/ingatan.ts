@@ -135,3 +135,115 @@ export function ingatanKeMarkdown(semua: Ingatan[]): string {
   }
   return baris.join("\n");
 }
+
+export type RhkRingkasPemetaan = {
+  code: string;
+  title: string;
+  short_title?: string | null;
+};
+
+export type SaranKodeIngatan = {
+  ingatanId: string;
+  kodeLama: string;
+  kodeBaru: string;
+  judulBaru: string;
+  isiBaru: string;
+};
+
+const STOPWORD_RHK = new Set([
+  "terlaksananya",
+  "pelaksanaan",
+  "kegiatan",
+  "penugasan",
+  "dari",
+  "yang",
+  "dan",
+  "atau",
+  "pada",
+  "di",
+  "ke",
+  "untuk",
+  "sesuai",
+  "dengan",
+  "dalam",
+]);
+
+function tokenJudulRhk(teks: string): Set<string> {
+  const tanpaPenugasan = teks.replace(/\(penugasan dari[^)]*\)/gi, " ");
+  const kata = tanpaPenugasan
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]+/gu, " ")
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !STOPWORD_RHK.has(w));
+  return new Set(kata);
+}
+
+function kemiripanJaccard(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 || b.size === 0) return 0;
+  let irisan = 0;
+  for (const x of a) if (b.has(x)) irisan += 1;
+  return irisan / (a.size + b.size - irisan);
+}
+
+/**
+ * Petakan kode RHK tahun lama ke tahun baru berdasarkan kemiripan judul (untuk saran migrasi ingatan).
+ * Hanya mengembalikan pasangan ketika kode berubah (`lama.code !== baru.code`) dan kemiripan >= 0,45.
+ */
+export function petakanKodeRhkLintasTahun(
+  lama: readonly RhkRingkasPemetaan[],
+  baru: readonly RhkRingkasPemetaan[],
+): Map<string, { kodeBaru: string; judulBaru: string }> {
+  const hasil = new Map<string, { kodeBaru: string; judulBaru: string }>();
+  if (!lama.length || !baru.length) return hasil;
+
+  const baruTerolah = baru.map((r) => ({
+    ...r,
+    tokens: tokenJudulRhk(`${r.short_title ?? ""} ${r.title}`),
+  }));
+
+  for (const rLama of lama) {
+    const tLama = tokenJudulRhk(`${rLama.short_title ?? ""} ${rLama.title}`);
+    let terbaik: { code: string; judul: string; skor: number } | null = null;
+    for (const rBaru of baruTerolah) {
+      const skor = kemiripanJaccard(tLama, rBaru.tokens);
+      if (skor >= 0.45 && (!terbaik || skor > terbaik.skor)) {
+        terbaik = { code: rBaru.code, judul: rBaru.short_title || rBaru.title, skor };
+      }
+    }
+    if (terbaik && terbaik.code !== rLama.code) {
+      hasil.set(rLama.code, { kodeBaru: terbaik.code, judulBaru: terbaik.judul });
+    }
+  }
+  return hasil;
+}
+
+/** Usulkan pembaruan teks ingatan yang masih merujuk kode RHK tahun lama. */
+export function usulkanPembaruanKodeIngatan(
+  semua: readonly Ingatan[],
+  lama: readonly RhkRingkasPemetaan[],
+  baru: readonly RhkRingkasPemetaan[],
+): SaranKodeIngatan[] {
+  const peta = petakanKodeRhkLintasTahun(lama, baru);
+  if (peta.size === 0) return [];
+
+  const saran: SaranKodeIngatan[] = [];
+  for (const item of semua) {
+    if (!item.aktif || item.isi.startsWith("#")) continue;
+    const cocok = item.isi.match(/\b([UT]-\d{1,2})\b/i);
+    if (!cocok) continue;
+    const kodeLama = cocok[1].toUpperCase();
+    const target = peta.get(kodeLama);
+    if (!target) continue;
+    const isiBaru = item.isi.replace(new RegExp(`\\b${kodeLama}\\b`, "gi"), target.kodeBaru).slice(0, BATAS_BUTIR);
+    if (isiBaru !== item.isi) {
+      saran.push({
+        ingatanId: item.id,
+        kodeLama,
+        kodeBaru: target.kodeBaru,
+        judulBaru: target.judulBaru,
+        isiBaru,
+      });
+    }
+  }
+  return saran;
+}

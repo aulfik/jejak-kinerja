@@ -188,20 +188,22 @@ export function PohonKinerja({
                       )}
                     </div>
 
-                    {buka && (
-                      <ul className="mt-2.5 ml-3 space-y-2 border-l border-slate-200 pl-3 sm:ml-5 sm:pl-6">
-                        {daftarTw.map((t) => (
-                          <SimpulTriwulan
-                            key={t.tw}
-                            rhk={r}
-                            tw={t}
-                            realisasi={petaRealisasi.get(`${r.id}|${t.tw}`) ?? null}
-                            onBukaKelompok={(k) => setKelompokDibuka({ rhk: r, tw: t, kelompok: k })}
-                            onUbahNonaktif={(alasanBaru) => ubahNonaktif(r.id, t.tw, alasanBaru)}
-                          />
-                        ))}
-                      </ul>
-                    )}
+                    <div className="jk-collapse" data-buka={buka}>
+                      <div>
+                        <ul className="mt-2.5 ml-3 space-y-2 border-l border-slate-200 pl-3 sm:ml-5 sm:pl-6">
+                          {daftarTw.map((t) => (
+                            <SimpulTriwulan
+                              key={t.tw}
+                              rhk={r}
+                              tw={t}
+                              realisasi={petaRealisasi.get(`${r.id}|${t.tw}`) ?? null}
+                              onBukaKelompok={(k) => setKelompokDibuka({ rhk: r, tw: t, kelompok: k })}
+                              onUbahNonaktif={(alasanBaru) => ubahNonaktif(r.id, t.tw, alasanBaru)}
+                            />
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
                   </li>
                 );
               })}

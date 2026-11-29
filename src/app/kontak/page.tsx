@@ -1,22 +1,27 @@
 import Link from "next/link";
+import { ArrowUpRight } from "lucide-react";
 import { HalamanPublik } from "@/components/halaman-publik";
+import { TautanSosial } from "@/components/tautan-sosial";
 import { bacaKontakAdmin, tautanTelegram, tautanWa } from "@/lib/kontak";
+import { bacaTautanSosial, tautanGithubIsu } from "@/lib/sosial";
 import { FormLaporan } from "./form-laporan";
 
 export const metadata = {
   title: "Kontak — Jejak Kinerja",
-  description: "Hubungi CS Telegram atau WhatsApp Bisnis Jejak Kinerja untuk pertanyaan, pembelian kredit, atau laporan masalah.",
+  description: "Hubungi CS Telegram, WhatsApp Bisnis, GitHub, atau media sosial Jejak Kinerja untuk pertanyaan, masukan, atau laporan masalah.",
 };
 
 export default function HalamanKontak() {
   const { telegram, wa } = bacaKontakAdmin();
+  const sosial = bacaTautanSosial();
+  const githubIsu = tautanGithubIsu(sosial);
   const sapaan = "Halo CS Jejak Kinerja, saya ingin bertanya:";
   const linkTelegram = tautanTelegram(telegram, sapaan);
   const linkWa = tautanWa(wa, sapaan);
 
   return (
     <HalamanPublik>
-      <h1 className="text-3xl font-bold tracking-tight text-slate-900">Kontak CS</h1>
+      <h1 className="text-3xl font-bold tracking-tight text-slate-900">Kontak &amp; Komunitas</h1>
       <p className="mt-2 text-[14px] text-slate-600">
         Pertanyaan umum biasanya sudah terjawab di <Link href="/bantuan" className="font-medium text-blue-700 hover:underline">Pusat Bantuan</Link>{" "}
         atau <Link href="/bantuan/istilah" className="font-medium text-blue-700 hover:underline">Daftar Istilah Kinerja</Link>.
@@ -36,7 +41,17 @@ export default function HalamanKontak() {
               Chat CS di Telegram (@{telegram})
             </a>
           ) : (
-            <p className="mt-3 text-[13px] text-slate-600">Username CS Telegram belum diatur.</p>
+            <p className="mt-3 text-[13px] text-slate-600">
+              Kanal CS Telegram langsung belum diaktifkan. Gunakan formulir di bawah atau{" "}
+              {githubIsu ? (
+                <a href={githubIsu} target="_blank" rel="noopener noreferrer" className="font-medium text-blue-700 hover:underline">
+                  buka isu di GitHub
+                </a>
+              ) : (
+                "kanal komunitas yang tersedia"
+              )}
+              .
+            </p>
           )}
         </section>
 
@@ -53,17 +68,46 @@ export default function HalamanKontak() {
               Chat CS di WhatsApp Bisnis
             </a>
           ) : (
-            <p className="mt-3 text-[13px] text-slate-600">Nomor WhatsApp Bisnis CS belum diatur.</p>
+            <p className="mt-3 text-[13px] text-slate-600">
+              Nomor WhatsApp Bisnis belum dipasang pada instansi ini. Anda tetap dapat mengikuti pembaruan lewat kanal di bawah.
+            </p>
           )}
         </section>
       </div>
 
-      <section aria-labelledby="judul-lapor" className="mt-6 rounded-lg border border-slate-200 p-5">
+      {sosial.length > 0 && (
+        <section aria-labelledby="judul-sosial" className="mt-8">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <h2 id="judul-sosial" className="text-[18px] font-semibold text-slate-900">
+                Repositori &amp; Media Sosial
+              </h2>
+              <p className="mt-1 text-[13px] text-slate-600">
+                Temukan kode sumber, panduan penggunaan, dan pengumuman rilis terbaru.
+              </p>
+            </div>
+            {githubIsu && (
+              <a
+                href={githubIsu}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-[13px] font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <span>Laporkan Bug di GitHub</span>
+                <ArrowUpRight className="size-3.5" aria-hidden="true" />
+              </a>
+            )}
+          </div>
+          <TautanSosial items={sosial} varian="kartu" className="mt-4" />
+        </section>
+      )}
+
+      <section aria-labelledby="judul-lapor" className="mt-8 rounded-lg border border-slate-200 p-5">
         <h2 id="judul-lapor" className="text-[16px] font-semibold text-slate-900">Laporkan masalah</h2>
         <p className="mt-1 text-[13px] text-slate-600">
           Tulis apa yang terjadi lalu kirim lewat CS Telegram atau WhatsApp Bisnis; jangan sertakan NIP, kata sandi, atau kode masuk.
         </p>
-        <FormLaporan telegram={telegram} wa={wa} />
+        <FormLaporan telegram={telegram} wa={wa} githubIsu={githubIsu} />
       </section>
     </HalamanPublik>
   );

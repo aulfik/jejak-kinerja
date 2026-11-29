@@ -7,6 +7,7 @@ import { FileSpreadsheet, FileText, Upload } from "lucide-react";
 import { Button, Callout, selectClass } from "@/components/notion/ui";
 import { Progres, kirimDenganProgres, useTahapBerwaktu } from "@/components/progres";
 import { KreditHabis } from "@/components/kredit-habis";
+import { usePenjagaPerubahan } from "@/components/penjaga-perubahan";
 import type { RhkPilihan } from "@/lib/petakan-log";
 import {
   BATAS_BARIS_IMPOR,
@@ -54,6 +55,14 @@ export function ImporLog({
   const [menyimpan, setMenyimpan] = useState(false);
   const [hasil, setHasil] = useState<{ tersimpan: number; menunggu: number; ditolak: { indeks: number; galat: string }[] } | null>(null);
   const tahapPdfServer = useTahapBerwaktu(DURASI_PDF, membacaPdf && unggah >= 100, 1);
+
+  usePenjagaPerubahan({
+    aktif: membacaPdf || (Boolean(baris?.length) && !hasil),
+    judul: membacaPdf ? "Pembacaan PDF masih berjalan" : "Pratinjau impor log belum disimpan",
+    pesan: membacaPdf
+      ? "AI masih membaca log dari berkas PDF Anda. Jika pindah halaman sekarang, hasilnya tidak akan tertampil."
+      : "Daftar log hasil impor sudah siap di pratinjau namun belum disimpan ke akun Anda.",
+  });
 
   const terpilih = useMemo(() => (baris ?? []).filter((b) => b.pilih), [baris]);
   const ringkas = useMemo(() => {

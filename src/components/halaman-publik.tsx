@@ -1,6 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { TombolTema } from "@/components/pilih-tema";
+import { LogoJejakKinerja } from "@/components/logo";
+import { TautanSosial } from "@/components/tautan-sosial";
+import { bacaTautanSosial } from "@/lib/sosial";
 
 const MENU = [
   { href: "/fitur/catat", label: "Fitur" },
@@ -15,11 +18,8 @@ export function HalamanPublik({ children, lebar = "max-w-3xl" }: { children: Rea
     <div className="flex min-h-screen flex-col bg-white text-slate-800 antialiased">
       <header className="sticky top-0 z-30 border-b border-slate-100 bg-white/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-5 py-3">
-          <Link href="/" className="flex items-center gap-2">
-            <span className="select-none text-xl" aria-hidden="true">
-              📋
-            </span>
-            <span className="text-[16px] font-bold tracking-tight text-slate-900">Jejak Kinerja</span>
+          <Link href="/" className="rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40">
+            <LogoJejakKinerja ukuran="md" />
           </Link>
           <nav aria-label="Menu utama" className="flex flex-wrap items-center gap-1 text-[13px]">
             {MENU.map((m) => (
@@ -41,17 +41,37 @@ export function HalamanPublik({ children, lebar = "max-w-3xl" }: { children: Rea
 }
 
 export function KakiPublik() {
+  const sosial = bacaTautanSosial();
   return (
-    <footer className="border-t border-slate-200 bg-slate-50 px-5 py-8 text-[12px] text-slate-600">
-      <div className="mx-auto max-w-5xl space-y-3">
-        <nav aria-label="Tautan kaki" className="flex flex-wrap gap-x-4 gap-y-1">
-          {[...MENU, { href: "/privasi", label: "Kebijakan Privasi" }, { href: "/syarat", label: "Syarat & Ketentuan" }].map((m) => (
-            <Link key={m.href} href={m.href} className="underline-offset-2 hover:text-slate-900 hover:underline">
-              {m.label}
+    <footer className="border-t border-slate-200 bg-slate-50 px-5 py-9 text-[12px] text-slate-600">
+      <div className="mx-auto max-w-5xl space-y-5">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1.5">
+            <Link href="/" className="inline-flex items-center">
+              <LogoJejakKinerja ukuran="sm" />
             </Link>
-          ))}
-        </nav>
-        <p>
+            <p className="text-[12px] text-slate-500">Asisten log harian SKP &amp; realisasi untuk dosen ASN.</p>
+          </div>
+          <TautanSosial items={sosial} varian="ringkas" />
+        </div>
+
+        <div className="flex flex-col gap-3 border-t border-slate-200/70 pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <nav aria-label="Tautan kaki" className="flex flex-wrap gap-x-4 gap-y-1.5">
+            {[
+              ...MENU,
+              { href: "/privasi", label: "Kebijakan Privasi" },
+              { href: "/syarat", label: "Syarat Layanan" },
+              { href: "/masuk", label: "Masuk" },
+            ].map((m) => (
+              <Link key={m.href} href={m.href} className="underline-offset-2 hover:text-slate-900 hover:underline">
+                {m.label}
+              </Link>
+            ))}
+          </nav>
+          <p className="text-[12px] text-slate-500">Lisensi sumber terbuka AGPL-3.0</p>
+        </div>
+
+        <p className="leading-relaxed text-slate-600">
           Jejak Kinerja adalah perangkat lunak independen dan tidak berafiliasi dengan BKN, Kementerian PANRB,
           Kemdiktisaintek, atau instansi pemerintah lainnya. Seluruh hasil wajib diperiksa pengguna.
         </p>

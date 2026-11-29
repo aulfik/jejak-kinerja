@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { MessageSquare, ChevronDown, Send } from "lucide-react";
+import { MessageSquare, ChevronDown, Loader2, Send } from "lucide-react";
+import { IndikatorAi } from "@/components/indikator-ai";
 
 export type RiwayatChat = { role: "user" | "assistant"; content: string };
 export type JawabanChat = { balasan: string; tambahan?: ReactNode };
@@ -77,7 +78,7 @@ export function PanelChat(props: {
       </button>
 
       {terbuka && (
-        <div className="space-y-2.5 border-t border-blue-100 px-3.5 pb-3.5 pt-3">
+        <div className="jk-fade-in space-y-2.5 border-t border-blue-100 px-3.5 pb-3.5 pt-3">
           {pesan.length === 0 && props.contoh && props.contoh.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {props.contoh.map((c) => (
@@ -112,11 +113,11 @@ export function PanelChat(props: {
                   </div>
                 ),
               )}
-              {sibuk && <p className="text-[12px] text-slate-500">{props.sibukTeks ?? "AI sedang memproses…"}</p>}
+              {sibuk && <IndikatorAi ringkas teks={props.sibukTeks ?? "AI sedang memproses…"} />}
             </div>
           )}
           {pesan.length === 0 && sibuk && (
-            <p className="text-[12px] text-slate-500">{props.sibukTeks ?? "AI sedang memproses…"}</p>
+            <IndikatorAi ringkas teks={props.sibukTeks ?? "AI sedang memproses…"} />
           )}
 
           {galat && (
@@ -153,7 +154,7 @@ export function PanelChat(props: {
               aria-label="Kirim"
               className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-[13px] font-medium text-white hover:bg-blue-700 disabled:opacity-50"
             >
-              <Send className="size-3.5" />
+              {sibuk ? <Loader2 className="size-3.5 motion-safe:animate-spin" aria-hidden="true" /> : <Send className="size-3.5" />}
               <span className="hidden sm:inline">Kirim</span>
             </button>
           </form>

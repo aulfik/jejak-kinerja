@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { konteksTahun } from "@/lib/tahun-server";
 import {
+  susunMarkdownRealisasi,
   susunRingkasanArsip,
   type ArsipLog,
   type ArsipProfil,
@@ -11,6 +12,8 @@ import {
   type DataArsipTahunan,
 } from "@/lib/arsip";
 import { buatArsipTahunanPdf } from "@/lib/arsip-pdf";
+import { susunCsvLog, type BarisLogCsv } from "@/lib/csv-log";
+import { buatArsipZip } from "@/lib/zip";
 import type { Periode } from "@/lib/periode";
 
 export async function GET(request: NextRequest) {
@@ -23,8 +26,8 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const tahunParam = searchParams.get("tahun");
   const format = (searchParams.get("format") ?? "pdf").trim().toLowerCase();
-  if (format !== "pdf" && format !== "json") {
-    return NextResponse.json({ galat: "Format harus pdf atau json." }, { status: 400 });
+  if (format !== "pdf" && format !== "json" && format !== "zip") {
+    return NextResponse.json({ galat: "Format harus pdf, json, atau zip." }, { status: 400 });
   }
 
   const { tahun: tahunDefault, hariIni } = await konteksTahun();
@@ -95,6 +98,49 @@ export async function GET(request: NextRequest) {
       headers: {
         "Content-Type": "application/json; charset=utf-8",
         "Content-Disposition": `attachment; filename="arsip-skp-${tahun}.json"`,
+        "Cache-Control": "private, no-store",
+      },
+    });
+  }
+
+  if (format === "zip") {
+    const ringkasan = susunRingkasanArsip(data);
+    const petaRhk = new Map(data.rhk.map((r) => [r.id, r]));
+    const barisCsv: BarisLogCsv[] = data.logs.map((l) => ({
+      ...l,
+      rhk: l.rhk_id ? (petaRhk.get(l.rhk_id) ?? null) : null,
+    }));
+    const [pdf, csv, realisasiMd] = await Promise.all([
+      buatArsipTahunanPdf(data),
+      Promise.resolve(susunCsvLog(barisCsv, data.profil?.folder_drive_utama ?? null)),
+      Promise.resolve(susunMarkdownRealisasi(data)),
+    ]);
+    const jsonCadangan = JSON.stringify({ ...data, ringkasan }, null, 2);
+    const catatanTxt = [
+      `Arsip Kinerja Jejak Kinerja — Tahun ${tahun}`,
+      `Diunduh pada: ${hariIni}`,
+      "",
+      "Isi berkas:",
+      `- arsip-skp-${tahun}.pdf      : Ringkasan Rencana SKP, rekap log per RHK, dan narasi realisasi.`,
+      `- log-harian-${tahun}.csv     : Seluruh catatan log harian beserta bukti dukung (UTF-8 BOM untuk Excel).`,
+      `- realisasi-${tahun}.md       : Narasi realisasi periodik per RHK dalam format Markdown.`,
+      `- rencana-skp-${tahun}.json   : Salinan cadangan data terstruktur lengkap.`,
+      "",
+      "Jejak Kinerja tidak berafiliasi dengan BKN, KemenPANRB, atau Kemdiktisaintek.",
+    ].join("\n");
+
+    const zipBuf = buatArsipZip([
+      { nama: `arsip-skp-${tahun}.pdf`, isi: pdf },
+      { nama: `log-harian-${tahun}.csv`, isi: csv },
+      { nama: `realisasi-${tahun}.md`, isi: realisasiMd },
+      { nama: `rencana-skp-${tahun}.json`, isi: jsonCadangan },
+      { nama: "README.txt", isi: catatanTxt },
+    ]);
+
+    return new NextResponse(new Uint8Array(zipBuf), {
+      headers: {
+        "Content-Type": "application/zip",
+        "Content-Disposition": `attachment; filename="arsip-skp-${tahun}.zip"`,
         "Cache-Control": "private, no-store",
       },
     });

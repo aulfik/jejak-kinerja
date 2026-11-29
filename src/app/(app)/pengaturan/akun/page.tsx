@@ -103,6 +103,14 @@ export default async function HalamanAkun() {
                     Arsip PDF
                   </a>
                   <a
+                    href={`/api/arsip?tahun=${th}&format=zip`}
+                    download
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[12px] font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    <FileDown className="size-3.5" />
+                    Bundel ZIP
+                  </a>
+                  <a
                     href={`/api/log/ekspor?tahun=${th}`}
                     download
                     className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[12px] font-medium text-slate-700 hover:bg-slate-50"

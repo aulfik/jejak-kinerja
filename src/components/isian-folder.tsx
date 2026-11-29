@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { FolderOpen } from "lucide-react";
 import { inputClass } from "@/components/notion/ui";
+import { TombolPickerDrive } from "@/components/tombol-picker-drive";
 
 /**
  * Isian satu tautan folder Drive (per RHK atau folder utama).
@@ -128,6 +129,15 @@ export function IsianFolder({
         >
           Batal
         </button>
+        <TombolPickerDrive
+          mode="folder"
+          onPilih={(p) => {
+            setNilai(p.url);
+            setGalat(null);
+          }}
+          onGalat={setGalat}
+          disabled={menyimpan}
+        />
         {tersimpan && (
           <button
             type="button"

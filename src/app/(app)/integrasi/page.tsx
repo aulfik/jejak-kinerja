@@ -1,16 +1,23 @@
 import { PageHeader } from "@/components/notion/ui";
+import { ambilStatusDrive } from "@/lib/drive-server";
 import { bacaKontakAdmin } from "@/lib/kontak";
 import { URL_EKSTENSI } from "@/lib/portal";
-import { ambilProfilCached, serverSupabase } from "@/lib/sesi-server";
+import { ambilProfilCached, ambilUserCached, serverSupabase } from "@/lib/sesi-server";
 import { konteksTahun } from "@/lib/tahun-server";
 import { NavPengaturan } from "../pengaturan/nav-pengaturan";
 import { KartuIntegrasi } from "./kartu-integrasi";
 
 export const metadata = { title: "Integrasi — Jejak Kinerja" };
 
-export default async function HalamanIntegrasi() {
-  const [supabase, profile, { tahun, pilihan }] = await Promise.all([
+export default async function HalamanIntegrasi({
+  searchParams,
+}: {
+  searchParams: Promise<{ drive?: string; drive_galat?: string }>;
+}) {
+  const [params, supabase, user, profile, { tahun, pilihan }] = await Promise.all([
+    searchParams,
     serverSupabase(),
+    ambilUserCached(),
     ambilProfilCached(),
     konteksTahun(),
   ]);
@@ -22,6 +29,7 @@ export default async function HalamanIntegrasi() {
     { count: jumlahLogPortal },
     { data: tautanTelegram },
     { data: kodeTelegram },
+    driveAwal,
   ] = await Promise.all([
     supabase.from("pembayaran").select("id", { count: "exact", head: true }),
     supabase
@@ -39,7 +47,14 @@ export default async function HalamanIntegrasi() {
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
+    user ? ambilStatusDrive(supabase, user.id) : null,
   ]);
+
+  const pesanDriveAwal = params.drive_galat
+    ? { jenis: "galat" as const, teks: params.drive_galat }
+    : params.drive === "terhubung"
+      ? { jenis: "sukses" as const, teks: "Akun Google Drive berhasil ditautkan." }
+      : null;
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 py-2">
@@ -51,6 +66,8 @@ export default async function HalamanIntegrasi() {
       />
       <KartuIntegrasi
         folderAwal={profile?.folder_drive_utama ?? ""}
+        driveAwal={driveAwal ?? undefined}
+        pesanDriveAwal={pesanDriveAwal}
         tahunAktif={tahun}
         pilihanTahun={pilihan}
         jumlahLogTahun={jumlahLogTahun ?? 0}

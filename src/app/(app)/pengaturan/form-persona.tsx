@@ -9,18 +9,27 @@ import {
   SAPAAN,
   contohBalasan,
   gabungPersona,
+  samaPersona,
   type IsianPersona,
 } from "@/lib/persona";
 import { inputClass } from "@/components/notion/ui";
+import { usePenjagaPerubahan } from "@/components/penjaga-perubahan";
 
 type Pilihan = Record<string, string>;
 
 /** Pengaturan gaya bicara asisten AI. Field kosong = ikut bawaan (admin atau aplikasi). */
 export function FormPersona(props: { admin: IsianPersona; awal: IsianPersona }) {
+  const [terakhirDisimpan, setTerakhirDisimpan] = useState<IsianPersona>(props.awal);
   const [isian, setIsian] = useState<IsianPersona>(props.awal);
   const [status, setStatus] = useState<"diam" | "sibuk" | "tersimpan" | string>("diam");
   const bawaan = useMemo(() => gabungPersona(props.admin, kosongkan()), [props.admin]);
   const hasil = gabungPersona(props.admin, isian);
+
+  usePenjagaPerubahan({
+    aktif: !samaPersona(isian, terakhirDisimpan),
+    judul: "Preferensi asisten belum disimpan",
+    pesan: "Perubahan pada gaya bicara atau instruksi asisten AI belum disimpan.",
+  });
 
   function ubah<K extends keyof IsianPersona>(k: K, v: IsianPersona[K]) {
     setIsian((s) => ({ ...s, [k]: v === "" ? null : v }));
@@ -37,7 +46,9 @@ export function FormPersona(props: { admin: IsianPersona; awal: IsianPersona }) 
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.galat ?? "Gagal menyimpan.");
-      if (nilai === null) setIsian(kosongkan());
+      const baru = nilai === null ? kosongkan() : nilai;
+      if (nilai === null) setIsian(baru);
+      setTerakhirDisimpan(baru);
       setStatus("tersimpan");
     } catch (e) {
       setStatus(e instanceof Error ? e.message : "Gagal menyimpan.");

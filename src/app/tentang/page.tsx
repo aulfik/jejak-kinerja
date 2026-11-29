@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { HalamanPublik } from "@/components/halaman-publik";
+import { TautanSosial } from "@/components/tautan-sosial";
+import { bacaTautanSosial } from "@/lib/sosial";
 
 export const metadata = {
   title: "Tentang — Jejak Kinerja",
@@ -14,6 +16,7 @@ const PRINSIP = [
 ] as const;
 
 export default function HalamanTentang() {
+  const sosial = bacaTautanSosial();
   return (
     <HalamanPublik>
       <h1 className="text-3xl font-bold tracking-tight text-slate-900">Tentang Jejak Kinerja</h1>
@@ -51,6 +54,18 @@ export default function HalamanTentang() {
         Jejak Kinerja adalah perangkat lunak independen dan <strong>tidak berafiliasi</strong> dengan BKN, Kementerian
         PANRB, Kemdiktisaintek, atau kampus mana pun. Pelaporan resmi tetap Anda kirim lewat portal e-Kinerja.
       </p>
+
+      {sosial.length > 0 && (
+        <section aria-labelledby="judul-komunitas" className="mt-10">
+          <h2 id="judul-komunitas" className="text-[20px] font-semibold text-slate-900">
+            Kode sumber &amp; komunitas
+          </h2>
+          <p className="mt-2 text-[14px] leading-relaxed text-slate-600">
+            Ikuti pembaruan rilis, pelajari kode sumber, atau sampaikan masukan lewat kanal resmi berikut.
+          </p>
+          <TautanSosial items={sosial} varian="kartu" className="mt-4" />
+        </section>
+      )}
 
       <div className="mt-10 flex flex-wrap gap-3 text-[14px]">
         <Link href="/masuk" className="rounded-md bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700">

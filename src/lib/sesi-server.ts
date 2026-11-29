@@ -14,14 +14,31 @@ export type ProfilPengguna = {
   persona: unknown;
 };
 
+export type IdentitasSesi = {
+  id: string;
+  email: string | null;
+};
+
 export const serverSupabase = cache(createClient);
 
-export const ambilUserCached = cache(async () => {
+/**
+ * Ambil identitas ringkas pengguna pada Server Component.
+ * Memakai getClaims() (verifikasi JWT lokal via JWKS di Supabase Cloud; jatuh ke getUser() pada HS256 lokal)
+ * sehingga tidak mengulang round-trip ke server Auth setelah middleware.ts memvalidasi sesi.
+ */
+export const ambilUserCached = cache(async (): Promise<IdentitasSesi | null> => {
   const supabase = await serverSupabase();
+  const { data, error } = await supabase.auth.getClaims();
+  if (!error && data?.claims?.sub) {
+    return {
+      id: data.claims.sub,
+      email: typeof data.claims.email === "string" ? data.claims.email : null,
+    };
+  }
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  return user;
+  return user ? { id: user.id, email: user.email ?? null } : null;
 });
 
 export const ambilProfilCached = cache(async (): Promise<ProfilPengguna | null> => {

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, KeyRound, Trash2 } from "lucide-react";
 import { Button, Tag, inputClass, selectClass } from "@/components/notion/ui";
+import { usePenjagaPerubahan } from "@/components/penjaga-perubahan";
 import {
   LABEL_PENYEDIA_KUNCI_AI,
   PENYEDIA_KUNCI_AI,
@@ -26,6 +27,19 @@ export function FormKunciAi({ awal }: { awal: RingkasanKunciAi }) {
   const [sibuk, setSibuk] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [galat, setGalat] = useState<string | null>(null);
+
+  const adaPerubahan =
+    penyedia !== ringkas.penyedia ||
+    modelAnthropic !== ringkas.modelAnthropic ||
+    modelOpenai !== ringkas.modelOpenai ||
+    anthropicKey.trim().length > 0 ||
+    openaiKey.trim().length > 0;
+
+  usePenjagaPerubahan({
+    aktif: adaPerubahan,
+    judul: "Pengaturan kunci AI belum disimpan",
+    pesan: "Perubahan penyedia AI, model, atau API key pribadi belum disimpan.",
+  });
 
   async function simpan(e: React.FormEvent) {
     e.preventDefault();

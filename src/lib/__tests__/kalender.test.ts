@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  bacaBulan, geserBulan, mulaiPeriodeRencana, ringkasBulan, selBulan, statusHari, tanggalPanjang,
+  bacaBulan, daftarBulanTahun, geserBulan, mulaiPeriodeRencana, ringkasBulan, selBulan, statusHari, tanggalPanjang,
 } from "../kalender";
 
 const dasar = { hariIni: "2026-11-02", mulaiPeriode: "2026-01-01" };
@@ -71,5 +71,11 @@ describe("bulan", () => {
   });
   it("tanggalPanjang", () => {
     expect(tanggalPanjang("2026-11-02")).toBe("Senin, 2 November 2026");
+  });
+  it("daftarBulanTahun menghasilkan 12 bulan lengkap berurutan", () => {
+    const daftar = daftarBulanTahun(2026);
+    expect(daftar).toHaveLength(12);
+    expect(daftar[0]).toEqual({ bulan: 1, kode: "2026-01", nama: "Januari" });
+    expect(daftar[11]).toEqual({ bulan: 12, kode: "2026-12", nama: "Desember" });
   });
 });

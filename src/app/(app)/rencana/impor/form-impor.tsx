@@ -1,11 +1,24 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { Bookmark, Check, Pencil, RotateCcw, Trash2, X } from "lucide-react";
 import type { DrafRencana } from "@/lib/ai/impor";
+import {
+  ambilIsianMetadata,
+  bacaDrafImporLokal,
+  hapusDrafImporLokal,
+  ringkasWaktuDraf,
+  simpanDrafImporLokal,
+  terapkanMetadataDraf,
+  type DrafImporTersimpan,
+  type IsianMetadataDraf,
+} from "@/lib/draf-impor";
 import { COOKIE_TAHUN } from "@/lib/tata-letak";
 import { PanelChat, type RiwayatChat } from "@/components/panel-chat";
 import { Progres, kirimDenganProgres, useTahapBerwaktu } from "@/components/progres";
+import { usePenjagaPerubahan } from "@/components/penjaga-perubahan";
+import { useToast } from "@/components/toast";
 
 const TAHAP_BACA = ["Mengunggah dokumen", "Membaca teks", "Menyusun RHK", "Memeriksa hasil"];
 // Perkiraan detik per tahap setelah unggah selesai (AI membaca 1–2 menit).
@@ -13,7 +26,7 @@ const DURASI_BACA = [0, 6, 50, 40];
 
 type Mode = "pdf" | "teks";
 
-export function FormImpor() {
+export function FormImpor({ userId = null }: { userId?: string | null }) {
   const [mode, setMode] = useState<Mode>("pdf");
   const [file, setFile] = useState<File | null>(null);
   const [teks, setTeks] = useState("");
@@ -24,10 +37,53 @@ export function FormImpor() {
   const [galat, setGalat] = useState<string | null>(null);
   const [draf, setDraf] = useState<DrafRencana | null>(null);
   const [sumber, setSumber] = useState<string | null>(null);
+  const [drafLokal, setDrafLokal] = useState<DrafImporTersimpan | null>(null);
+  const [belumDisimpanDraf, setBelumDisimpanDraf] = useState(false);
+  const [sedangSuntingMetadata, setSedangSuntingMetadata] = useState(false);
+  const [statusDraf, setStatusDraf] = useState<string | null>(null);
+  const { tampilToast } = useToast();
+
+  useEffect(() => {
+    setDrafLokal(bacaDrafImporLokal(userId));
+  }, [userId]);
+
+  const simpanSebagaiDraf = (): boolean => {
+    if (!draf) return false;
+    const hasil = simpanDrafImporLokal(userId, draf, sumber);
+    if (!hasil.ok) {
+      setGalat(hasil.galat);
+      return false;
+    }
+    setDrafLokal(hasil.tersimpan);
+    setBelumDisimpanDraf(false);
+    setStatusDraf(`Draf tersimpan (${ringkasWaktuDraf(hasil.tersimpan.disimpanPada)})`);
+    setGalat(null);
+    tampilToast("Draf Rencana SKP tersimpan di perangkat ini.");
+    return true;
+  };
+
+  const { bebaskanNavigasi } = usePenjagaPerubahan({
+    aktif: sibuk === "membaca" || sedangSuntingMetadata || (Boolean(draf) && belumDisimpanDraf),
+    judul:
+      sibuk === "membaca"
+        ? "Pembacaan dokumen masih berjalan"
+        : "Rencana SKP belum disimpan & disetujui",
+    pesan:
+      sibuk === "membaca"
+        ? "AI sedang membaca dokumen Rencana SKP Anda. Jika meninggalkan halaman sekarang, hasilnya tidak akan tertampil."
+        : sedangSuntingMetadata
+          ? "Anda sedang menyunting data pada kartu Periksa hasil bacaan dan belum menyetujui Rencana SKP ini."
+          : "Hasil bacaan Rencana SKP ini belum disetujui. Simpan sebagai draf agar bisa dilanjutkan nanti tanpa membaca ulang dengan AI.",
+    onSimpanDraf: draf && !sedangSuntingMetadata ? simpanSebagaiDraf : undefined,
+    labelSimpanDraf: "Simpan sebagai draf",
+    labelTetap: "Lanjutkan memeriksa",
+    labelTinggalkan: "Tinggalkan tanpa menyimpan",
+  });
 
   async function baca(e: React.FormEvent) {
     e.preventDefault();
     setGalat(null);
+    setStatusDraf(null);
     setSibuk("membaca");
     setUnggah(0);
     const form = new FormData();
@@ -42,6 +98,8 @@ export function FormImpor() {
       }
       setDraf(json.draf);
       setSumber(json.sumber ?? null);
+      setBelumDisimpanDraf(true);
+      setSedangSuntingMetadata(false);
     } catch (err) {
       setGalat(err instanceof Error ? err.message : "Gagal membaca dokumen.");
     } finally {
@@ -51,6 +109,10 @@ export function FormImpor() {
 
   async function simpan() {
     if (!draf) return;
+    if (sedangSuntingMetadata) {
+      setGalat("Simpan atau batalkan suntingan pada kartu Periksa hasil bacaan terlebih dahulu.");
+      return;
+    }
     setGalat(null);
     setSibuk("menyimpan");
     try {
@@ -61,6 +123,10 @@ export function FormImpor() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.galat ?? "Gagal menyimpan.");
+      hapusDrafImporLokal(userId);
+      setDrafLokal(null);
+      setBelumDisimpanDraf(false);
+      bebaskanNavigasi();
       // Buka tahun Rencana SKP yang baru disimpan (mis. 2027), bukan tahun yang sedang dibuka sebelumnya.
       if (draf.tahun) document.cookie = `${COOKIE_TAHUN}=${draf.tahun}; path=/; max-age=31536000; samesite=lax`;
       // Navigasi penuh: cookie tahun berubah sehingga kerangka aplikasi (sidebar, tahun) ikut dimuat ulang.
@@ -77,11 +143,28 @@ export function FormImpor() {
       <PeriksaDraf
         draf={draf}
         sumber={sumber}
-        onUbah={setDraf}
+        onUbah={(d) => {
+          setDraf(d);
+          setBelumDisimpanDraf(true);
+          setStatusDraf(null);
+        }}
         onSimpan={simpan}
-        onUlangi={() => setDraf(null)}
+        onSimpanDraf={() => {
+          simpanSebagaiDraf();
+        }}
+        onUlangi={() => {
+          setDraf(null);
+          setSumber(null);
+          setSedangSuntingMetadata(false);
+          setBelumDisimpanDraf(false);
+          setStatusDraf(null);
+          setGalat(null);
+        }}
+        onStatusSuntingMetadata={setSedangSuntingMetadata}
         menyimpan={sibuk === "menyimpan"}
         galat={galat}
+        statusDraf={statusDraf}
+        adaPerubahanBelumDraf={belumDisimpanDraf}
       />
     );
   }
@@ -89,89 +172,135 @@ export function FormImpor() {
   const siap = mode === "pdf" ? !!file : teks.trim().length >= 40;
 
   return (
-    <form onSubmit={baca} className="space-y-4 rounded-xl border border-stone-200 bg-white p-5">
-      <div role="tablist" className="inline-flex rounded-lg bg-stone-100 p-1 text-sm">
-        {(["pdf", "teks"] as const).map((m) => (
-          <button
-            key={m}
-            type="button"
-            role="tab"
-            aria-selected={mode === m}
-            onClick={() => setMode(m)}
-            className={`rounded-md px-4 py-2 ${mode === m ? "bg-white font-medium shadow-sm" : "text-stone-600"}`}
-          >
-            {m === "pdf" ? "Unggah PDF" : "Tempel teks"}
-          </button>
-        ))}
-      </div>
-
-      {mode === "pdf" ? (
-        <div className="space-y-2">
-          <label className="block text-sm font-medium" htmlFor="file">
-            File PDF Rencana SKP (maksimal 4 MB)
-          </label>
-          <input
-            id="file"
-            type="file"
-            accept="application/pdf"
-            onChange={(e) => {
-              const f = e.target.files?.[0] ?? null;
-              if (f && f.size > 4 * 1024 * 1024) {
-                setGalat("Ukuran file PDF melebihi 4 MB. Silakan kompres PDF atau gunakan pilihan Tempel teks.");
-                setFile(null);
-                e.target.value = "";
-                return;
-              }
-              setGalat(null);
-              setFile(f);
-            }}
-            className="block w-full text-sm file:mr-4 file:rounded-lg file:border-0 file:bg-teal-50 file:px-4 file:py-2 file:font-medium file:text-teal-800"
-          />
-          <p className="text-sm text-stone-500">
-            Di e-SKP: buka Rencana SKP yang sudah disetujui, lalu pilih cetak atau unduh PDF.
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          <label className="block text-sm font-medium" htmlFor="teks">
-            Teks Rencana SKP
-          </label>
-          <textarea
-            id="teks"
-            rows={12}
-            value={teks}
-            onChange={(e) => setTeks(e.target.value)}
-            placeholder="Buka halaman Rencana SKP di e-SKP, blok semua isinya (Ctrl+A), salin (Ctrl+C), lalu tempel di sini. Sebagian saja juga boleh; sisanya bisa dilengkapi lewat chat setelah dibaca."
-            className="w-full rounded-lg border border-stone-300 p-3 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
-          />
+    <div className="space-y-4">
+      {drafLokal && (
+        <div
+          role="region"
+          aria-label="Pemulihan draf Rencana SKP"
+          className="flex flex-col gap-3 rounded-xl border border-blue-200 bg-blue-50/70 p-4 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="min-w-0 space-y-0.5 text-sm">
+            <p className="font-semibold text-slate-900">Ada draf Rencana SKP yang belum disetujui</p>
+            <p className="text-[13px] text-slate-600">
+              Disimpan {ringkasWaktuDraf(drafLokal.disimpanPada)} · {drafLokal.draf.rhk.length} RHK
+              {drafLokal.draf.tahun ? ` · Tahun ${drafLokal.draf.tahun}` : ""}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setDraf(drafLokal.draf);
+                setSumber(drafLokal.sumber);
+                setBelumDisimpanDraf(false);
+                setSedangSuntingMetadata(false);
+                setStatusDraf(`Draf dipulihkan (${ringkasWaktuDraf(drafLokal.disimpanPada)})`);
+                setGalat(null);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-[13px] font-medium text-white hover:bg-blue-700"
+            >
+              <RotateCcw className="size-3.5" aria-hidden="true" />
+              <span>Lanjutkan periksa</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                hapusDrafImporLokal(userId);
+                setDrafLokal(null);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <Trash2 className="size-3.5" aria-hidden="true" />
+              <span>Hapus draf</span>
+            </button>
+          </div>
         </div>
       )}
 
-      <button
-        type="submit"
-        disabled={!siap || sibuk !== null}
-        className="rounded-lg bg-teal-700 px-5 py-3 font-medium text-white hover:bg-teal-800 disabled:opacity-60"
-      >
-        {sibuk === "membaca" ? "AI sedang membaca dokumen…" : "Baca Rencana SKP"}
-      </button>
-      <p className="text-xs leading-relaxed text-stone-600">
-        Teks Rencana SKP dikirim ke penyedia AI untuk mengekstrak daftar RHK. Pola angka NIP 18 digit diredaksi otomatis sebelum dikirim; NIP dapat diisi sendiri di Pengaturan → Profil.{" "}
-        <Link href="/privasi" className="underline hover:text-stone-900">
-          Kebijakan Privasi
-        </Link>
-        .
-      </p>
-      {sibuk === "membaca" && (
-        <Progres
-          judul="AI sedang membaca Rencana SKP"
-          tahap={TAHAP_BACA}
-          aktif={tahapBaca}
-          persen={tahapBaca === 0 ? unggah * 0.2 : null}
-          keterangan="Biasanya 1–2 menit. Jangan tutup halaman ini."
-        />
-      )}
-      {galat && <PesanGalat pesan={galat} />}
-    </form>
+      <form onSubmit={baca} className="space-y-4 rounded-xl border border-stone-200 bg-white p-5">
+        <div role="tablist" className="inline-flex rounded-lg bg-stone-100 p-1 text-sm">
+          {(["pdf", "teks"] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              role="tab"
+              aria-selected={mode === m}
+              onClick={() => setMode(m)}
+              className={`rounded-md px-4 py-2 ${mode === m ? "bg-white font-medium shadow-sm" : "text-stone-600"}`}
+            >
+              {m === "pdf" ? "Unggah PDF" : "Tempel teks"}
+            </button>
+          ))}
+        </div>
+
+        {mode === "pdf" ? (
+          <div className="space-y-2">
+            <label className="block text-sm font-medium" htmlFor="file">
+              File PDF Rencana SKP (maksimal 4 MB)
+            </label>
+            <input
+              id="file"
+              type="file"
+              accept="application/pdf"
+              onChange={(e) => {
+                const f = e.target.files?.[0] ?? null;
+                if (f && f.size > 4 * 1024 * 1024) {
+                  setGalat("Ukuran file PDF melebihi 4 MB. Silakan kompres PDF atau gunakan pilihan Tempel teks.");
+                  setFile(null);
+                  e.target.value = "";
+                  return;
+                }
+                setGalat(null);
+                setFile(f);
+              }}
+              className="block w-full text-sm file:mr-4 file:rounded-lg file:border-0 file:bg-teal-50 file:px-4 file:py-2 file:font-medium file:text-teal-800"
+            />
+            <p className="text-sm text-stone-500">
+              Di e-SKP: buka Rencana SKP yang sudah disetujui, lalu pilih cetak atau unduh PDF.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <label className="block text-sm font-medium" htmlFor="teks">
+              Teks Rencana SKP
+            </label>
+            <textarea
+              id="teks"
+              rows={12}
+              value={teks}
+              onChange={(e) => setTeks(e.target.value)}
+              placeholder="Buka halaman Rencana SKP di e-SKP, blok semua isinya (Ctrl+A), salin (Ctrl+C), lalu tempel di sini. Sebagian saja juga boleh; sisanya bisa dilengkapi lewat chat setelah dibaca."
+              className="w-full rounded-lg border border-stone-300 p-3 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20"
+            />
+          </div>
+        )}
+
+        <button
+          type="submit"
+          disabled={!siap || sibuk !== null}
+          className="rounded-lg bg-teal-700 px-5 py-3 font-medium text-white hover:bg-teal-800 disabled:opacity-60"
+        >
+          {sibuk === "membaca" ? "AI sedang membaca dokumen…" : "Baca Rencana SKP"}
+        </button>
+        <p className="text-xs leading-relaxed text-stone-600">
+          Teks Rencana SKP dikirim ke penyedia AI untuk mengekstrak daftar RHK. Pola angka NIP 18 digit diredaksi otomatis sebelum dikirim; NIP dapat diisi sendiri di hasil bacaan atau Pengaturan → Profil.{" "}
+          <Link href="/privasi" className="underline hover:text-stone-900">
+            Kebijakan Privasi
+          </Link>
+          .
+        </p>
+        {sibuk === "membaca" && (
+          <Progres
+            judul="AI sedang membaca Rencana SKP"
+            tahap={TAHAP_BACA}
+            aktif={tahapBaca}
+            persen={tahapBaca === 0 ? unggah * 0.2 : null}
+            keterangan="Biasanya 1–2 menit. Jangan tutup halaman ini."
+          />
+        )}
+        {galat && <PesanGalat pesan={galat} />}
+      </form>
+    </div>
   );
 }
 
@@ -188,15 +317,54 @@ function PeriksaDraf(props: {
   sumber: string | null;
   onUbah: (d: DrafRencana) => void;
   onSimpan: () => void;
+  onSimpanDraf: () => void;
   onUlangi: () => void;
+  onStatusSuntingMetadata: (sunting: boolean) => void;
   menyimpan: boolean;
   galat: string | null;
+  statusDraf: string | null;
+  adaPerubahanBelumDraf: boolean;
 }) {
   const { draf } = props;
   const utama = draf.rhk.filter((r) => r.jenis === "Utama").length;
   const tambahan = draf.rhk.length - utama;
   const hitunganCocok =
     utama === draf.hitungan.rhkUtamaDiDokumen && tambahan === draf.hitungan.rhkTambahanDiDokumen;
+
+  const [suntingMeta, setSuntingMeta] = useState(false);
+  const [isianMeta, setIsianMeta] = useState<IsianMetadataDraf>(() => ambilIsianMetadata(draf));
+  const [galatMeta, setGalatMeta] = useState<string | null>(null);
+  const [infoMeta, setInfoMeta] = useState<string | null>(null);
+  const { tampilToast } = useToast();
+
+  const bukaSuntingMeta = () => {
+    setIsianMeta(ambilIsianMetadata(draf));
+    setGalatMeta(null);
+    setInfoMeta(null);
+    setSuntingMeta(true);
+    props.onStatusSuntingMetadata(true);
+  };
+
+  const batalSuntingMeta = () => {
+    setGalatMeta(null);
+    setSuntingMeta(false);
+    props.onStatusSuntingMetadata(false);
+  };
+
+  const simpanMeta = (e: React.FormEvent) => {
+    e.preventDefault();
+    const hasil = terapkanMetadataDraf(draf, isianMeta);
+    if (!hasil.ok) {
+      setGalatMeta(hasil.galat);
+      return;
+    }
+    props.onUbah(hasil.draf);
+    setGalatMeta(null);
+    setSuntingMeta(false);
+    props.onStatusSuntingMetadata(false);
+    setInfoMeta("Perubahan hasil bacaan diterapkan ke pratinjau.");
+    tampilToast("Perubahan hasil bacaan diterapkan.");
+  };
 
   function ubahRhk(i: number, kolom: "shortTitle" | "defaultSatuan", nilai: string) {
     const rhk = draf.rhk.map((r, j) => (j === i ? { ...r, [kolom]: nilai } : r));
@@ -215,6 +383,8 @@ function PeriksaDraf(props: {
     const json = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(json.galat ?? "Gagal memperbaiki draf.");
     props.onUbah(json.draf);
+    setSuntingMeta(false);
+    props.onStatusSuntingMetadata(false);
     setDisorot(new Set([...json.ditambah, ...json.diganti]));
     const ringkas = [
       json.ditambah.length ? `ditambah ${json.ditambah.join(", ")}` : "",
@@ -230,40 +400,205 @@ function PeriksaDraf(props: {
   }
 
   const perluChat = !hitunganCocok || !draf.tahun || draf.rhk.length === 0;
+  const adaTidakTerbaca =
+    !draf.pegawai.nama ||
+    !draf.pegawai.nip ||
+    !draf.pegawai.jabatan ||
+    !draf.pegawai.unitKerja ||
+    !draf.pejabatPenilai.nama ||
+    !draf.tahun ||
+    !draf.periode;
 
   return (
     <div className="space-y-6">
       <div className="rounded-xl border border-stone-200 bg-white p-5">
-        <h2 className="font-semibold">Periksa hasil bacaan</h2>
-        <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-          <Baris label="Nama" nilai={draf.pegawai.nama} />
-          <Baris label="NIP" nilai={draf.pegawai.nip} />
-          <Baris label="Jabatan" nilai={draf.pegawai.jabatan} />
-          <Baris label="Unit kerja" nilai={draf.pegawai.unitKerja} />
-          <Baris label="Pejabat penilai" nilai={draf.pejabatPenilai.nama} />
-          <Baris label="Tahun" nilai={draf.tahun ? String(draf.tahun) : null} />
-          <Baris label="Periode" nilai={draf.periode} />
-          <Baris label="Evaluasi" nilai={draf.periodeEvaluasi ?? "belum diketahui"} />
-          <Baris
-            label="Jumlah RHK"
-            nilai={`${utama} Utama, ${tambahan} Tambahan${hitunganCocok ? "" : " (berbeda dengan penomoran dokumen)"}`}
-          />
-        </dl>
-        {!draf.tahun && (
-          <label className="mt-3 flex flex-wrap items-center gap-2 text-sm text-red-800">
-            <span>Tahun tidak terbaca dari dokumen. Isi tahunnya:</span>
-            <input
-              type="number"
-              min={2020}
-              max={2100}
-              placeholder={String(new Date().getFullYear())}
-              onChange={(e) => {
-                const t = Number(e.target.value);
-                if (t >= 2020 && t <= 2100) props.onUbah({ ...draf, tahun: t });
-              }}
-              className="w-28 rounded-md border border-stone-300 px-2 py-1 text-stone-900"
-            />
-          </label>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-semibold text-slate-900">Periksa hasil bacaan</h2>
+            {!suntingMeta && adaTidakTerbaca && (
+              <p className="mt-0.5 text-xs text-stone-500">
+                Ada kolom yang belum terbaca. Tekan <strong>Sunting</strong> untuk melengkapinya sebelum menyetujui.
+              </p>
+            )}
+          </div>
+          {!suntingMeta && (
+            <button
+              type="button"
+              onClick={bukaSuntingMeta}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-stone-50"
+            >
+              <Pencil className="size-3.5" aria-hidden="true" />
+              <span>Sunting</span>
+            </button>
+          )}
+        </div>
+
+        {suntingMeta ? (
+          <form onSubmit={simpanMeta} className="jk-fade-in mt-4 space-y-4">
+            <div className="grid gap-3 text-sm sm:grid-cols-2">
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-stone-600">Nama pegawai</span>
+                <input
+                  value={isianMeta.nama}
+                  maxLength={150}
+                  onChange={(e) => setIsianMeta((s) => ({ ...s, nama: e.target.value }))}
+                  placeholder="Nama lengkap dengan gelar"
+                  className="w-full rounded-md border border-stone-300 px-3 py-2 text-stone-900"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-stone-600">NIP</span>
+                <input
+                  value={isianMeta.nip}
+                  maxLength={30}
+                  inputMode="numeric"
+                  onChange={(e) => setIsianMeta((s) => ({ ...s, nip: e.target.value }))}
+                  placeholder="18 digit (opsional)"
+                  className="w-full rounded-md border border-stone-300 px-3 py-2 text-stone-900"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-stone-600">Jabatan</span>
+                <input
+                  value={isianMeta.jabatan}
+                  maxLength={150}
+                  onChange={(e) => setIsianMeta((s) => ({ ...s, jabatan: e.target.value }))}
+                  placeholder="mis. Lektor / Asisten Ahli"
+                  className="w-full rounded-md border border-stone-300 px-3 py-2 text-stone-900"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-stone-600">Unit kerja</span>
+                <input
+                  value={isianMeta.unitKerja}
+                  maxLength={200}
+                  onChange={(e) => setIsianMeta((s) => ({ ...s, unitKerja: e.target.value }))}
+                  placeholder="mis. Program Studi / Fakultas"
+                  className="w-full rounded-md border border-stone-300 px-3 py-2 text-stone-900"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-stone-600">Pejabat penilai</span>
+                <input
+                  value={isianMeta.pejabatPenilai}
+                  maxLength={150}
+                  onChange={(e) => setIsianMeta((s) => ({ ...s, pejabatPenilai: e.target.value }))}
+                  placeholder="Nama pejabat penilai"
+                  className="w-full rounded-md border border-stone-300 px-3 py-2 text-stone-900"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-stone-600">Tahun</span>
+                <input
+                  type="number"
+                  min={2020}
+                  max={2100}
+                  value={isianMeta.tahun}
+                  onChange={(e) => setIsianMeta((s) => ({ ...s, tahun: e.target.value }))}
+                  placeholder={String(new Date().getFullYear())}
+                  className="w-full rounded-md border border-stone-300 px-3 py-2 text-stone-900"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-stone-600">Periode</span>
+                <input
+                  value={isianMeta.periode}
+                  maxLength={150}
+                  onChange={(e) => setIsianMeta((s) => ({ ...s, periode: e.target.value }))}
+                  placeholder="mis. 1 Januari s.d. 31 Desember 2026"
+                  className="w-full rounded-md border border-stone-300 px-3 py-2 text-stone-900"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-stone-600">Evaluasi</span>
+                <select
+                  value={isianMeta.periodeEvaluasi}
+                  onChange={(e) =>
+                    setIsianMeta((s) => ({
+                      ...s,
+                      periodeEvaluasi: e.target.value as "" | "bulanan" | "triwulanan",
+                    }))
+                  }
+                  className="w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-stone-900"
+                >
+                  <option value="">Belum diketahui</option>
+                  <option value="triwulanan">Triwulanan</option>
+                  <option value="bulanan">Bulanan</option>
+                </select>
+              </label>
+            </div>
+
+            {galatMeta && <PesanGalat pesan={galatMeta} />}
+
+            <div className="flex flex-wrap items-center gap-2 border-t border-stone-100 pt-3">
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+              >
+                <Check className="size-4" aria-hidden="true" />
+                <span>Simpan</span>
+              </button>
+              <button
+                type="button"
+                onClick={batalSuntingMeta}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-stone-50"
+              >
+                <X className="size-4" aria-hidden="true" />
+                <span>Batal</span>
+              </button>
+              <span className="text-xs text-stone-500">
+                Menyimpan perubahan ke pratinjau; tekan <strong>Sudah benar, simpan</strong> di bawah untuk menyetujui Rencana SKP.
+              </span>
+            </div>
+          </form>
+        ) : (
+          <>
+            <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+              <Baris label="Nama" nilai={draf.pegawai.nama} />
+              <Baris label="NIP" nilai={draf.pegawai.nip} />
+              <Baris label="Jabatan" nilai={draf.pegawai.jabatan} />
+              <Baris label="Unit kerja" nilai={draf.pegawai.unitKerja} />
+              <Baris label="Pejabat penilai" nilai={draf.pejabatPenilai.nama} />
+              <Baris label="Tahun" nilai={draf.tahun ? String(draf.tahun) : null} />
+              <Baris label="Periode" nilai={draf.periode} />
+              <Baris
+                label="Evaluasi"
+                nilai={
+                  draf.periodeEvaluasi === "triwulanan"
+                    ? "Triwulanan"
+                    : draf.periodeEvaluasi === "bulanan"
+                      ? "Bulanan"
+                      : "belum diketahui"
+                }
+              />
+              <Baris
+                label="Jumlah RHK"
+                nilai={`${utama} Utama, ${tambahan} Tambahan${hitunganCocok ? "" : " (berbeda dengan penomoran dokumen)"}`}
+              />
+            </dl>
+            {infoMeta && (
+              <p role="status" className="mt-3 flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+                <Check className="size-3.5" aria-hidden="true" />
+                <span>{infoMeta}</span>
+              </p>
+            )}
+            {!draf.tahun && (
+              <label className="mt-3 flex flex-wrap items-center gap-2 text-sm text-red-800">
+                <span>Tahun tidak terbaca dari dokumen. Isi tahunnya:</span>
+                <input
+                  type="number"
+                  min={2020}
+                  max={2100}
+                  placeholder={String(new Date().getFullYear())}
+                  onChange={(e) => {
+                    const t = Number(e.target.value);
+                    if (t >= 2020 && t <= 2100) props.onUbah({ ...draf, tahun: t });
+                  }}
+                  className="w-28 rounded-md border border-stone-300 px-2 py-1 text-stone-900"
+                />
+              </label>
+            )}
+          </>
         )}
       </div>
 
@@ -376,11 +711,25 @@ function PeriksaDraf(props: {
         </button>
         <button
           type="button"
+          onClick={props.onSimpanDraf}
+          disabled={props.menyimpan}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-4 py-3 text-sm font-medium text-slate-700 hover:bg-stone-100 disabled:opacity-60"
+        >
+          <Bookmark className="size-4 text-blue-600" aria-hidden="true" />
+          <span>{props.adaPerubahanBelumDraf ? "Simpan draf" : "Draf tersimpan"}</span>
+        </button>
+        <button
+          type="button"
           onClick={props.onUlangi}
           className="rounded-lg px-4 py-3 text-stone-700 hover:bg-stone-100"
         >
           Ulangi dengan dokumen lain
         </button>
+        {props.statusDraf && !props.adaPerubahanBelumDraf && (
+          <span role="status" className="text-xs font-medium text-emerald-700">
+            {props.statusDraf}
+          </span>
+        )}
         {props.galat && <PesanGalat pesan={props.galat} />}
       </div>
     </div>

@@ -1,8 +1,9 @@
-import { createClient } from "@/lib/supabase/server";
+import { ambilUserCached, serverSupabase } from "@/lib/sesi-server";
 import { PageHeader } from "@/components/notion/ui";
 import { ambilIsianPersona } from "@/lib/persona-server";
 import { ambilIngatan } from "@/lib/konteks-pengguna";
 import { konteksTahun } from "@/lib/tahun-server";
+import { usulkanPembaruanKodeIngatan, type Ingatan, type RhkRingkasPemetaan } from "@/lib/ingatan";
 import { FormPersona } from "../form-persona";
 import { FormIngatan } from "../form-ingatan";
 import { FormKunciAi } from "../form-kunci-ai";
@@ -11,25 +12,42 @@ import { ambilRingkasanKunciAi } from "@/lib/kunci-ai-server";
 export const metadata = { title: "Asisten — Pengaturan — Jejak Kinerja" };
 
 export default async function HalamanAsisten() {
-  const supabase = await createClient();
-  const [
-    {
-      data: { user },
-    },
-    { tahun, denganRencana, hariIni },
-  ] = await Promise.all([supabase.auth.getUser(), konteksTahun()]);
+  const [supabase, user, { tahun, denganRencana, hariIni }] = await Promise.all([
+    serverSupabase(),
+    ambilUserCached(),
+    konteksTahun(),
+  ]);
 
   const adaTahunLebihLama = denganRencana.some((t) => t < tahun);
-  const [persona, ingatan, ringkasKunciAi, rencanaBaru] = await Promise.all([
+  const tahunLama = adaTahunLebihLama ? Math.max(...denganRencana.filter((t) => t < tahun)) : null;
+  const [persona, ingatan, ringkasKunciAi, rencanaBaru, rencanaLama] = await Promise.all([
     ambilIsianPersona(supabase, user?.id ?? ""),
     ambilIngatan(supabase, user?.id ?? "").catch(() => []),
     ambilRingkasanKunciAi(supabase),
     adaTahunLebihLama
-      ? supabase.from("rencana_skp").select("created_at").eq("tahun", tahun).eq("status", "aktif").maybeSingle()
+      ? supabase
+          .from("rencana_skp")
+          .select("created_at, rhk(code, title, short_title)")
+          .eq("tahun", tahun)
+          .eq("status", "aktif")
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+    tahunLama !== null
+      ? supabase
+          .from("rencana_skp")
+          .select("rhk(code, title, short_title)")
+          .eq("tahun", tahunLama)
+          .eq("status", "aktif")
+          .maybeSingle()
       : Promise.resolve({ data: null }),
   ]);
 
   const batasTinjauAt = (rencanaBaru.data as { created_at?: string } | null)?.created_at ?? null;
+  const rhkBaru = ((rencanaBaru.data as { rhk?: RhkRingkasPemetaan[] } | null)?.rhk ?? []) as RhkRingkasPemetaan[];
+  const rhkLama = ((rencanaLama.data as { rhk?: RhkRingkasPemetaan[] } | null)?.rhk ?? []) as RhkRingkasPemetaan[];
+  const saranKode = adaTahunLebihLama
+    ? usulkanPembaruanKodeIngatan(ingatan as Ingatan[], rhkLama, rhkBaru)
+    : [];
 
   return (
     <>
@@ -68,6 +86,7 @@ export default async function HalamanAsisten() {
           hariIni={hariIni}
           batasTinjauAt={batasTinjauAt}
           cekKonten={adaTahunLebihLama}
+          saranKode={saranKode}
         />
       </section>
     </>

@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
 import { Button, PageHeader, Tag, inputClass } from "@/components/notion/ui";
 import {
+  daftarBulanTahun,
   geserBulan,
   namaBulan,
   ringkasBulan,
@@ -73,6 +74,38 @@ export function KalenderLog({
   const awalBulan = `${tahun}-${String(bulan).padStart(2, "0")}`;
   const [dipilih, setDipilih] = useState<string>(hariIni.startsWith(awalBulan) ? hariIni : `${awalBulan}-01`);
   const [editLog, setEditLog] = useState<LogItem | null>(null);
+  const [bukaDropdown, setBukaDropdown] = useState(false);
+  const [tahunDropdown, setTahunDropdown] = useState(tahun);
+  const wadahDropdownRef = useRef<HTMLDivElement>(null);
+  const tombolDropdownRef = useRef<HTMLButtonElement>(null);
+  const daftarDropdownId = useId();
+  const opsiBulan = useMemo(() => daftarBulanTahun(tahunDropdown), [tahunDropdown]);
+
+  useEffect(() => {
+    setTahunDropdown(tahun);
+    setBukaDropdown(false);
+  }, [tahun, bulan]);
+
+  useEffect(() => {
+    if (!bukaDropdown) return;
+    const tutupLuar = (e: PointerEvent) => {
+      if (wadahDropdownRef.current && !wadahDropdownRef.current.contains(e.target as Node)) {
+        setBukaDropdown(false);
+      }
+    };
+    const tekanEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setBukaDropdown(false);
+        tombolDropdownRef.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", tutupLuar);
+    window.addEventListener("keydown", tekanEsc);
+    return () => {
+      document.removeEventListener("pointerdown", tutupLuar);
+      window.removeEventListener("keydown", tekanEsc);
+    };
+  }, [bukaDropdown]);
 
   const logDipilih = logPerTanggal.get(dipilih) ?? [];
   const statusDipilih = status.get(dipilih);
@@ -97,23 +130,111 @@ export function KalenderLog({
       {panelChat}
 
       <div className="flex flex-wrap items-center gap-2">
-        <Link
-          href={`/log?tampilan=kalender&bulan=${geserBulan(tahun, bulan, -1)}`}
-          className="flex size-8 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100"
-          aria-label="Bulan sebelumnya"
+        <div
+          ref={wadahDropdownRef}
+          className="relative inline-flex h-8 items-center rounded-md border border-slate-200 bg-white shadow-2xs"
         >
-          <ChevronLeft className="size-4" />
-        </Link>
-        <h2 className="min-w-[10rem] text-center text-[17px] font-semibold text-slate-800">{namaBulan(tahun, bulan)}</h2>
-        <Link
-          href={`/log?tampilan=kalender&bulan=${geserBulan(tahun, bulan, 1)}`}
-          className="flex size-8 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100"
-          aria-label="Bulan berikutnya"
-        >
-          <ChevronRight className="size-4" />
-        </Link>
+          <Link
+            href={`/log?tampilan=kalender&bulan=${geserBulan(tahun, bulan, -1)}`}
+            className="flex h-full w-8 items-center justify-center rounded-l-md border-r border-slate-200 text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
+            aria-label="Bulan sebelumnya"
+            title="Bulan sebelumnya"
+          >
+            <ChevronLeft className="size-4" />
+          </Link>
+
+          <h2 className="flex h-full items-center">
+            <button
+              ref={tombolDropdownRef}
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={bukaDropdown}
+              aria-controls={bukaDropdown ? daftarDropdownId : undefined}
+              onClick={() => {
+                setTahunDropdown(tahun);
+                setBukaDropdown((b) => !b);
+              }}
+              className="inline-flex h-full min-w-[9.5rem] items-center justify-center gap-1.5 px-3 text-[14px] font-semibold text-slate-800 transition-colors hover:bg-slate-50"
+            >
+              <span>{namaBulan(tahun, bulan)}</span>
+              <ChevronDown
+                className={`size-3.5 text-slate-500 motion-safe:transition-transform ${bukaDropdown ? "rotate-180" : ""}`}
+                aria-hidden="true"
+              />
+            </button>
+          </h2>
+
+          <Link
+            href={`/log?tampilan=kalender&bulan=${geserBulan(tahun, bulan, 1)}`}
+            className="flex h-full w-8 items-center justify-center rounded-r-md border-l border-slate-200 text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
+            aria-label="Bulan berikutnya"
+            title="Bulan berikutnya"
+          >
+            <ChevronRight className="size-4" />
+          </Link>
+
+          {bukaDropdown && (
+            <div
+              id={daftarDropdownId}
+              role="dialog"
+              aria-label="Pilih bulan dan tahun kalender"
+              className="jk-dropdown-in absolute left-0 top-full z-40 mt-1.5 w-64 rounded-lg border border-slate-200 bg-white p-2 shadow-lg"
+            >
+              <div className="mb-1.5 flex items-center justify-between border-b border-slate-100 pb-1.5">
+                <button
+                  type="button"
+                  onClick={() => setTahunDropdown((t) => Math.max(2000, t - 1))}
+                  aria-label="Tahun sebelumnya di daftar"
+                  className="flex size-7 items-center justify-center rounded text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                >
+                  <ChevronLeft className="size-3.5" />
+                </button>
+                <span className="text-[13px] font-semibold tabular-nums text-slate-800">{tahunDropdown}</span>
+                <button
+                  type="button"
+                  onClick={() => setTahunDropdown((t) => Math.min(2100, t + 1))}
+                  aria-label="Tahun berikutnya di daftar"
+                  className="flex size-7 items-center justify-center rounded text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                >
+                  <ChevronRight className="size-3.5" />
+                </button>
+              </div>
+              <nav aria-label={`Daftar bulan tahun ${tahunDropdown}`} className="grid grid-cols-2 gap-1">
+                {opsiBulan.map((opsi) => {
+                  const sedangAktif = tahunDropdown === tahun && opsi.bulan === bulan;
+                  const iniBulanSekarang = opsi.kode === hariIni.slice(0, 7);
+                  return (
+                    <Link
+                      key={opsi.kode}
+                      href={`/log?tampilan=kalender&bulan=${opsi.kode}`}
+                      aria-current={sedangAktif ? "page" : undefined}
+                      onClick={() => setBukaDropdown(false)}
+                      className={`flex items-center justify-between rounded-md px-2.5 py-1.5 text-[13px] transition-colors ${
+                        sedangAktif
+                          ? "bg-blue-50 font-semibold text-blue-800"
+                          : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+                      }`}
+                    >
+                      <span className="flex items-center gap-1.5 truncate">
+                        <span>{opsi.nama}</span>
+                        {iniBulanSekarang && !sedangAktif && (
+                          <span className="size-1.5 rounded-full bg-blue-600" title="Bulan berjalan" aria-hidden="true" />
+                        )}
+                      </span>
+                      {sedangAktif && <Check className="size-3.5 shrink-0 text-blue-700" aria-hidden="true" />}
+                    </Link>
+                  );
+                })}
+              </nav>
+            </div>
+          )}
+        </div>
+
         {!hariIni.startsWith(awalBulan) && (
-          <Link href="/log?tampilan=kalender" className="rounded-md border border-slate-200 px-2.5 py-1 text-[12px] text-slate-600 hover:bg-slate-50">
+          <Link
+            href="/log?tampilan=kalender"
+            className="inline-flex h-8 items-center rounded-md border border-slate-200 bg-white px-3 text-[12px] font-medium text-slate-700 transition-colors hover:bg-slate-50"
+          >
             Bulan ini
           </Link>
         )}

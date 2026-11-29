@@ -5,8 +5,16 @@ import { tautanTelegram, tautanWa } from "@/lib/kontak";
 
 const JENIS = ["Ada yang tidak berfungsi", "Hasil AI keliru", "Kredit atau pembayaran", "Usulan fitur", "Lainnya"];
 
-/** Susun laporan lalu buka CS Telegram atau WhatsApp Bisnis dengan isi yang sudah terisi (tanpa server). */
-export function FormLaporan({ telegram, wa }: { telegram?: string | null; wa: string | null }) {
+/** Susun laporan lalu buka CS Telegram, WhatsApp Bisnis, atau GitHub Issues dengan isi yang sudah terisi (tanpa server). */
+export function FormLaporan({
+  telegram,
+  wa,
+  githubIsu,
+}: {
+  telegram?: string | null;
+  wa: string | null;
+  githubIsu?: string | null;
+}) {
   const [jenis, setJenis] = useState(JENIS[0]);
   const [halaman, setHalaman] = useState("");
   const [isi, setIsi] = useState("");
@@ -14,6 +22,10 @@ export function FormLaporan({ telegram, wa }: { telegram?: string | null; wa: st
   const siap = isi.trim().length >= 10;
   const linkTelegram = tautanTelegram(telegram, teks);
   const linkWa = tautanWa(wa, teks);
+  const linkGithub =
+    githubIsu && siap
+      ? `${githubIsu}/new?title=${encodeURIComponent(`[${jenis}] ${halaman.trim() || "Laporan pengguna"}`)}&body=${encodeURIComponent(isi.trim())}`
+      : githubIsu ?? null;
 
   return (
     <form
@@ -70,10 +82,25 @@ export function FormLaporan({ telegram, wa }: { telegram?: string | null; wa: st
         >
           Kirim lewat WhatsApp
         </button>
+        {!linkTelegram && !linkWa && linkGithub && (
+          <a
+            href={linkGithub}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-disabled={!siap}
+            tabIndex={siap ? undefined : -1}
+            onClick={(e) => {
+              if (!siap) e.preventDefault();
+            }}
+            className={`rounded-md border border-slate-200 bg-white px-4 py-2 text-[14px] font-medium text-slate-700 hover:bg-slate-50 ${!siap ? "pointer-events-none opacity-50" : ""}`}
+          >
+            Buka di GitHub Issues
+          </a>
+        )}
       </div>
       {!linkTelegram && !linkWa && (
         <p className="text-[12px] text-slate-600">
-          Pengiriman belum tersedia karena CS Telegram dan WhatsApp Bisnis belum diatur.
+          CS Telegram dan WhatsApp Bisnis belum diaktifkan; gunakan tombol GitHub Issues atau kanal komunitas di atas.
         </p>
       )}
     </form>

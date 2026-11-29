@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { inputClass } from "@/components/notion/ui";
+import { usePenjagaPerubahan } from "@/components/penjaga-perubahan";
 import { BATAS_PROFIL, KOLOM_PROFIL, LABEL_PROFIL, type IsianProfil, type KolomProfil } from "@/lib/profil";
 
 const PETUNJUK: Partial<Record<KolomProfil, string>> = {
@@ -12,11 +13,21 @@ const PETUNJUK: Partial<Record<KolomProfil, string>> = {
 /** Ubah profil pegawai. Kolom kosong disimpan sebagai belum diisi. */
 export function FormProfil({ awal }: { awal: IsianProfil }) {
   const router = useRouter();
+  const [terakhirDisimpan, setTerakhirDisimpan] = useState<Record<KolomProfil, string>>(() =>
+    Object.fromEntries(KOLOM_PROFIL.map((k) => [k, awal[k] ?? ""])) as Record<KolomProfil, string>,
+  );
   const [isian, setIsian] = useState<Record<KolomProfil, string>>(() =>
     Object.fromEntries(KOLOM_PROFIL.map((k) => [k, awal[k] ?? ""])) as Record<KolomProfil, string>,
   );
   const [status, setStatus] = useState<"diam" | "sibuk" | "tersimpan">("diam");
   const [galat, setGalat] = useState<string | null>(null);
+
+  const adaPerubahan = KOLOM_PROFIL.some((k) => isian[k] !== terakhirDisimpan[k]);
+  usePenjagaPerubahan({
+    aktif: adaPerubahan,
+    judul: "Profil belum disimpan",
+    pesan: "Perubahan pada biodata profil pegawai Anda belum disimpan.",
+  });
 
   function ubah(k: KolomProfil, v: string) {
     setIsian((s) => ({ ...s, [k]: v }));
@@ -36,7 +47,9 @@ export function FormProfil({ awal }: { awal: IsianProfil }) {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.galat ?? "Gagal menyimpan profil.");
-      setIsian(Object.fromEntries(KOLOM_PROFIL.map((k) => [k, json.profil?.[k] ?? ""])) as Record<KolomProfil, string>);
+      const baru = Object.fromEntries(KOLOM_PROFIL.map((k) => [k, json.profil?.[k] ?? ""])) as Record<KolomProfil, string>;
+      setIsian(baru);
+      setTerakhirDisimpan(baru);
       setStatus("tersimpan");
       router.refresh();
     } catch (err) {

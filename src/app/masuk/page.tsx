@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { LogoJejakKinerja } from "@/components/logo";
 
 function FormMasuk() {
   const router = useRouter();
@@ -67,8 +68,10 @@ function FormMasuk() {
   return (
     <div className="w-full max-w-sm space-y-6">
       <div className="space-y-2 text-center">
-        <div className="text-[36px] select-none" aria-hidden="true">📋</div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-800">Jejak Kinerja</h1>
+        <Link href="/selamat-datang" className="inline-flex flex-col items-center gap-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40">
+          <LogoJejakKinerja ukuran="lg" denganNama={false} />
+          <h1 className="text-2xl font-bold tracking-tight text-slate-800">Jejak Kinerja</h1>
+        </Link>
         <p className="text-[14px] leading-relaxed text-slate-500">
           Ceritakan kegiatan Anda, kami susun log harian dan realisasi SKP yang siap disalin.
         </p>
@@ -166,6 +169,10 @@ function FormMasuk() {
         <span>·</span>
         <Link href="/syarat" className="hover:text-slate-600 underline">
           Syarat Layanan
+        </Link>
+        <span>·</span>
+        <Link href="/kontak" className="hover:text-slate-600 underline">
+          Kontak &amp; Bantuan
         </Link>
       </div>
 

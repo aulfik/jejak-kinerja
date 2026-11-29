@@ -1,4 +1,5 @@
 import React from "react";
+import { Loader2 } from "lucide-react";
 
 /**
  * Small Notion-style building blocks shared by every page
@@ -26,12 +27,15 @@ const BUTTON_SIZES: Record<ButtonSize, string> = {
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   size?: ButtonSize;
+  loading?: boolean;
 }
 
 /** Notion-style button supporting primary, blue, hint, red, and white variants. */
 export function Button({
   variant = "primary",
   size = "sm",
+  loading = false,
+  disabled,
   className = "",
   children,
   ...props
@@ -43,9 +47,12 @@ export function Button({
 
   return (
     <button
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
       className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-sm text-sm font-normal whitespace-nowrap select-none transition-colors hover:bg-default/5 disabled:cursor-not-allowed disabled:bg-transparent disabled:opacity-40 [&_svg]:block [&_svg]:shrink-0 ${BUTTON_VARIANTS[variant]} ${sizeClass} ${className}`}
       {...props}
     >
+      {loading && <Loader2 className="size-3.5 motion-safe:animate-spin" aria-hidden="true" />}
       {children}
     </button>
   );

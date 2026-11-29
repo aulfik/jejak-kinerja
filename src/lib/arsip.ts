@@ -158,3 +158,38 @@ export function susunRingkasanArsip(data: DataArsipTahunan): RingkasanArsipTahun
     perRhk,
   };
 }
+
+/** Susun dokumen Markdown narasi realisasi SKP per RHK dan periode untuk bundel arsip. */
+export function susunMarkdownRealisasi(data: DataArsipTahunan): string {
+  const bagian: string[] = [
+    `# Narasi Realisasi SKP Tahun ${data.tahun}`,
+    "",
+    `- **Nama:** ${data.profil?.nama || "-"}`,
+    `- **NIP:** ${data.profil?.nip || "-"}`,
+    `- **Jabatan:** ${data.profil?.jabatan || "-"}`,
+    `- **Unit Kerja:** ${data.profil?.unit_kerja || data.profil?.instansi || "-"}`,
+    `- **Dicetak pada:** ${data.tanggalCetak}`,
+    "",
+  ];
+
+  const urutanPeriode: Periode[] = ["TW1", "TW2", "TW3", "TW4", "Tahunan"];
+  for (const r of data.rhk) {
+    const daftar = data.realisasi
+      .filter((x) => x.rhk_id === r.id && x.teks.trim().length > 0)
+      .sort((a, b) => urutanPeriode.indexOf(a.periode) - urutanPeriode.indexOf(b.periode));
+    bagian.push(`## [${r.code}] ${r.short_title || r.title}`);
+    if (r.title && r.short_title && r.title !== r.short_title) {
+      bagian.push(`> ${r.title}`);
+    }
+    bagian.push("");
+    if (daftar.length === 0) {
+      bagian.push("_Belum ada narasi realisasi tersimpan._", "");
+      continue;
+    }
+    for (const item of daftar) {
+      bagian.push(`### ${item.periode}`, "", item.teks.trim(), "");
+    }
+  }
+
+  return bagian.join("\n");
+}

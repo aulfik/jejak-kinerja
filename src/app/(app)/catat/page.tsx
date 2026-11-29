@@ -1,4 +1,5 @@
 import { ambilSemuaRencanaAktifCached } from "@/lib/data";
+import { ambilStatusDrive } from "@/lib/drive-server";
 import { ambilKreditCached, ambilUserCached, serverSupabase } from "@/lib/sesi-server";
 import type { DrafLog } from "@/lib/ai/log";
 import { Chat, type PesanChat } from "./chat";
@@ -48,7 +49,7 @@ export default async function HalamanCatat({
   const rhkPerTahun: Record<number, ReturnType<typeof keRhkPilihan>[]> = {};
   for (const r of [rencanaLalu, rencanaIni]) if (r) rhkPerTahun[r.tahun] = r.rhk.map(keRhkPilihan);
 
-  const [{ data }, kredit, persona] = await Promise.all([
+  const [{ data }, kredit, persona, statusDrive] = await Promise.all([
     supabase
       .from("chat_messages")
       .select("id, role, content, draf, created_at")
@@ -56,6 +57,7 @@ export default async function HalamanCatat({
       .limit(20),
     ambilKreditCached(),
     user ? ambilPersona(supabase, user.id).catch(() => null) : null,
+    user ? ambilStatusDrive(supabase, user.id) : null,
   ]);
 
   const awal: PesanChat[] = (data ?? []).reverse().map((m) => ({
@@ -80,6 +82,7 @@ export default async function HalamanCatat({
         waAdmin={bacaKontakAdmin().wa}
         telegramAdmin={bacaKontakAdmin().telegram}
         kredit={kredit?.saldo ?? null}
+        driveTerhubung={Boolean(statusDrive?.terhubung)}
       />
     </>
   );
