@@ -194,6 +194,39 @@ const aksi = {
     return r;
   },
 
+  async imporLog({ sumber, perbaruiId, baris }) {
+    const r = await api("/api/ekstensi/impor/log", {
+      method: "POST",
+      body: JSON.stringify({ sumber, perbaruiId, baris }),
+    });
+    if (r.ok && (await baca("sesi"))) {
+      await chrome.storage.local.remove("cache");
+    }
+    return r;
+  },
+
+  async imporRhk({ tahun, pegawai, rhk }) {
+    const r = await api("/api/ekstensi/impor/rhk", {
+      method: "POST",
+      body: JSON.stringify({ tahun, pegawai, rhk }),
+    });
+    if (r.ok && (await baca("sesi"))) {
+      await chrome.storage.local.remove("cache");
+    }
+    return r;
+  },
+
+  async imporRealisasi({ tahun, periode, items }) {
+    const r = await api("/api/ekstensi/impor/realisasi", {
+      method: "POST",
+      body: JSON.stringify({ tahun, periode, items }),
+    });
+    if (r.ok && (await baca("sesi"))) {
+      await chrome.storage.local.remove("cache");
+    }
+    return r;
+  },
+
   async keluar() {
     const sesi = await baca("sesi");
     if (sesi?.akses) await auth("logout", {}, sesi.akses).catch(() => null);

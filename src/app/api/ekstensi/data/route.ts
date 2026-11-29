@@ -40,7 +40,7 @@ export async function GET(request: Request) {
   const folderUtama = profil?.folder_drive_utama ?? null;
   const petaRhk = new Map(daftarRhk.map((r) => [r.id, r]));
 
-  const [{ data: logs }, { data: realisasi }] = await Promise.all([
+  const [{ data: logs }, { data: ringkasTahun }, { data: realisasi }] = await Promise.all([
     supabase
       .from("logs")
       .select("id, tanggal, rhk_id, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung, link_bukti, is_holiday, diinput_portal_at")
@@ -48,6 +48,13 @@ export async function GET(request: Request) {
       .lte("tanggal", batas)
       .order("tanggal")
       .order("created_at"),
+    supabase
+      .from("logs")
+      .select("id, tanggal, nama_aktivitas, rhk_id, is_holiday, diinput_portal_at")
+      .gte("tanggal", `${rencana.tahun}-01-01`)
+      .lte("tanggal", `${rencana.tahun}-12-31`)
+      .order("tanggal")
+      .limit(1500),
     ids.length
       ? supabase.from("realisasi").select("rhk_id, teks").in("rhk_id", ids).eq("periode", tw).eq("tahun", rencana.tahun)
       : Promise.resolve({ data: [] as { rhk_id: string; teks: string }[] }),
@@ -80,6 +87,14 @@ export async function GET(request: Request) {
         diinputPortalAt: l.diinput_portal_at,
       };
     }),
+    logRingkasTahun: (ringkasTahun ?? []).map((l) => ({
+      id: l.id,
+      tanggal: l.tanggal,
+      namaAktivitas: l.nama_aktivitas,
+      rhkId: l.rhk_id,
+      isHoliday: l.is_holiday,
+      diinputPortalAt: l.diinput_portal_at,
+    })),
     realisasi: (realisasi ?? [])
       .filter((x) => x.teks.trim())
       .map((x) => {

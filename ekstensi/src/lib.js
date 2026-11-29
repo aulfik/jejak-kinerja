@@ -108,6 +108,15 @@
     return i === -1 ? 0 : i;
   }
 
+  /** Indeks log pada tanggal tertentu (utamakan yang belum masuk portal), atau -1 bila tidak ada. */
+  function indeksUntukTanggal(logs, tanggal) {
+    const tgl = normalisasiTanggal(tanggal);
+    if (!tgl || !Array.isArray(logs)) return -1;
+    const belum = logs.findIndex((l) => l.tanggal === tgl && !l.diinputPortalAt);
+    if (belum !== -1) return belum;
+    return logs.findIndex((l) => l.tanggal === tgl);
+  }
+
   /** Teks biasa → HTML aman untuk editor Summernote di portal. */
   function teksKeHtml(s) {
     return String(s || "")
@@ -118,10 +127,442 @@
       .replace(/\n/g, "<br>");
   }
 
+  /** HTML Summernote/portal → teks polos aman untuk pratinjau & penyimpanan. */
+  function htmlKeTeks(html) {
+    return String(html || "")
+      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/(p|div|li|tr|h[1-6])>/gi, "\n")
+      .replace(/<[^>]*>/g, "")
+      .replace(/&nbsp;/gi, " ")
+      .replace(/&amp;/gi, "&")
+      .replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">")
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;/gi, "'")
+      .replace(/[ \t]+\n/g, "\n")
+      .replace(/\n[ \t]+/g, "\n")
+      .replace(/[ \t]{2,}/g, " ")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  }
+
+  function isoSah(y, m, d) {
+    if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) return null;
+    if (y < 2000 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return null;
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+    return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  }
+
+  /** Normalisasi YYYY-MM-DD, YYYY/M/D, atau DD/MM/YYYY → YYYY-MM-DD (atau null). */
+  function normalisasiTanggal(str) {
+    const s = String(str || "").trim();
+    if (!s) return null;
+    let m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(s);
+    if (m) return isoSah(Number(m[1]), Number(m[2]), Number(m[3]));
+    m = /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/.exec(s);
+    if (m) return isoSah(Number(m[3]), Number(m[2]), Number(m[1]));
+    return null;
+  }
+
   function twDari(tanggal) {
     const b = Number(String(tanggal).slice(5, 7));
     return "TW" + Math.ceil(b / 3);
   }
 
-  globalThis.JKLib = { normal, mirip, cocokkanOpsiRhk, cocokkanRhkRealisasi, indeksBerikutnya, indeksAwal, teksKeHtml, twDari };
+  function tabDariHalaman(pathname) {
+    const p = String(pathname || "");
+    if (/evalperiodik/i.test(p)) return "realisasi";
+    if (/logharian/i.test(p)) return "log";
+    return null;
+  }
+
+  function twDariHalaman(pathname) {
+    const p = String(pathname || "").toLowerCase();
+    if (p.includes("tri_satu")) return "TW1";
+    if (p.includes("tri_dua")) return "TW2";
+    if (p.includes("tri_tiga")) return "TW3";
+    if (p.includes("tri_empat")) return "TW4";
+    return null;
+  }
+
+  /** Cocokkan teks opsi dropdown portal kembali ke objek RHK Jejak Kinerja. */
+  function cocokkanRhkDariTeks(teksOpsi, daftarRhk) {
+    const nt = normal(teksOpsi);
+    if (!nt || nt === "silakan pilih" || !Array.isArray(daftarRhk) || !daftarRhk.length) return null;
+    for (const r of daftarRhk) {
+      const acuan = [].concat(r.indikator || [], r.title ? [r.title] : []).filter(Boolean);
+      if (acuan.some((a) => normal(a) === nt)) return r;
+    }
+    if (nt.length >= 20) {
+      const memuat = daftarRhk.filter((r) => {
+        const acuan = [].concat(r.indikator || [], r.title ? [r.title] : []).filter(Boolean);
+        return acuan.some((a) => {
+          const na = normal(a);
+          return na.length >= 20 && (na.includes(nt) || nt.includes(na));
+        });
+      });
+      if (memuat.length === 1) return memuat[0];
+    }
+    let terbaik = null;
+    let skor = 0;
+    let seri = false;
+    for (const r of daftarRhk) {
+      const acuan = [].concat(r.indikator || [], r.title ? [r.title] : []).filter(Boolean);
+      const s = Math.max(0, ...acuan.map((a) => mirip(a, teksOpsi)));
+      if (s > skor + 1e-9) {
+        terbaik = r;
+        skor = s;
+        seri = false;
+      } else if (Math.abs(s - skor) < 1e-9 && s > 0) {
+        seri = true;
+      }
+    }
+    return terbaik && skor >= 0.6 && !seri ? terbaik : null;
+  }
+
+  function kataPanjang(s) {
+    return new Set(normal(s).split(" ").filter((k) => k.length >= 3));
+  }
+
+  /** Selaras dengan adaDuplikat di backend: sama persis atau ≥ 70% kata (≥ 3 huruf) sama. */
+  function samaAktivitas(a, b) {
+    const na = normal(a);
+    const nb = normal(b);
+    if (!na || !nb) return false;
+    if (na === nb) return true;
+    const ka = kataPanjang(a);
+    const kb = kataPanjang(b);
+    if (!ka.size || !kb.size) return false;
+    let sama = 0;
+    ka.forEach((k) => {
+      if (kb.has(k)) sama++;
+    });
+    return sama / Math.max(ka.size, kb.size) >= 0.7;
+  }
+
+  function cariDuplikatLog(tanggal, namaAktivitas, logsJk) {
+    const tgl = normalisasiTanggal(tanggal);
+    if (!tgl || !Array.isArray(logsJk)) return null;
+    return logsJk.find((l) => l && l.tanggal === tgl && samaAktivitas(l.namaAktivitas, namaAktivitas)) || null;
+  }
+
+  /** Bandingkan satu log Jejak Kinerja dengan isian formulir #modalTambah / #modalUbah portal. */
+  function bandingkanLog(logJk, formPortal, daftarRhk) {
+    if (!logJk || !formPortal) return [];
+    const diffs = [];
+    const tglPortal = normalisasiTanggal(formPortal.tanggal) || "";
+    if (tglPortal && tglPortal !== logJk.tanggal) {
+      diffs.push({ field: "tanggal", label: "Tanggal", portal: tglPortal, jk: logJk.tanggal });
+    }
+    const aktPortal = String(formPortal.namaAktivitas || "").trim();
+    if (normal(aktPortal) !== normal(logJk.namaAktivitas)) {
+      diffs.push({ field: "namaAktivitas", label: "Nama Aktivitas", portal: aktPortal || "(kosong)", jk: logJk.namaAktivitas });
+    }
+    const deskPortal = htmlKeTeks(formPortal.deskripsiHtml || formPortal.deskripsiTeks || "");
+    if (normal(deskPortal) !== normal(logJk.deskripsi)) {
+      diffs.push({ field: "deskripsi", label: "Deskripsi", portal: deskPortal || "(kosong)", jk: logJk.deskripsi });
+    }
+    const libur = Boolean(logJk.isHoliday || !logJk.rhkId);
+    const rhkPortal = formPortal.indikatorValue ? cocokkanRhkDariTeks(formPortal.indikatorText, daftarRhk) : null;
+    if (libur) {
+      if (formPortal.indikatorValue) {
+        diffs.push({ field: "rhkId", label: "SKP/RHK", portal: formPortal.indikatorText || formPortal.indikatorValue, jk: "Non-SKP / Libur" });
+      }
+    } else if (!rhkPortal || rhkPortal.id !== logJk.rhkId) {
+      const rhkJk = (daftarRhk || []).find((r) => r.id === logJk.rhkId);
+      diffs.push({
+        field: "rhkId",
+        label: "SKP/RHK",
+        portal: formPortal.indikatorText || "(belum dipilih)",
+        jk: rhkJk ? rhkJk.code : logJk.rhkCode || "(RHK)",
+      });
+    }
+    const qPortal = formPortal.kuantitas !== undefined && formPortal.kuantitas !== null && String(formPortal.kuantitas).trim() !== ""
+      ? Number(formPortal.kuantitas)
+      : null;
+    const qJk = libur || logJk.kuantitas == null ? null : Number(logJk.kuantitas);
+    if (qPortal !== qJk && !(Number.isNaN(qPortal) && qJk === null)) {
+      diffs.push({ field: "kuantitas", label: "Kuantitas", portal: qPortal == null ? "(kosong)" : String(qPortal), jk: qJk == null ? "(kosong)" : String(qJk) });
+    }
+    const satPortal = String(formPortal.satuan || "").trim();
+    const satJk = libur ? "" : String(logJk.satuan || "").trim();
+    if (normal(satPortal) !== normal(satJk)) {
+      diffs.push({ field: "satuan", label: "Satuan", portal: satPortal || "(kosong)", jk: satJk || "(kosong)" });
+    }
+    const linkPortal = String(formPortal.linkBukti || "").trim();
+    const linkJk = libur ? "" : String(logJk.tautanBukti || "").trim();
+    if (linkPortal !== linkJk) {
+      diffs.push({ field: "linkBukti", label: "Link Bukti", portal: linkPortal || "(kosong)", jk: linkJk || "(kosong)" });
+    }
+    return diffs;
+  }
+
+  /** Saring event EvoCalendar portal menjadi calon log siap pratinjau impor. */
+  function saringEventKalender(events, logsJk, opsi) {
+    const bulanFilter = opsi && opsi.bulan ? String(opsi.bulan).padStart(2, "0") : null;
+    const hasil = [];
+    const unik = new Set();
+    for (const ev of events || []) {
+      if (!ev) continue;
+      const id = String(ev.id || "");
+      const tipe = String(ev.type || "").toLowerCase();
+      if (id.startsWith("kosong_") || tipe === "warning") continue;
+      const tanggal = normalisasiTanggal(ev.date);
+      if (!tanggal) continue;
+      if (bulanFilter && tanggal.slice(5, 7) !== bulanFilter) continue;
+      const namaAktivitas = htmlKeTeks(ev.name || "").replace(/\s+/g, " ").trim().slice(0, 300);
+      if (!namaAktivitas || /^belum terisi$/i.test(namaAktivitas)) continue;
+      const deskripsi = (htmlKeTeks(ev.description || "") || namaAktivitas).slice(0, 2000);
+      const isHoliday = tipe === "holiday" || id.startsWith("weekend_") || /^(libur|cuti)\b/i.test(namaAktivitas);
+      const kunci = `${tanggal}::${normal(namaAktivitas)}`;
+      if (unik.has(kunci)) continue;
+      unik.add(kunci);
+      const duplikat = cariDuplikatLog(tanggal, namaAktivitas, logsJk);
+      hasil.push({
+        portalId: id || null,
+        tanggal,
+        namaAktivitas,
+        deskripsi,
+        isHoliday,
+        sudahAda: Boolean(duplikat),
+        duplikatId: duplikat ? duplikat.id : null,
+      });
+    }
+    hasil.sort((a, b) => a.tanggal.localeCompare(b.tanggal) || a.namaAktivitas.localeCompare(b.namaAktivitas));
+    return hasil;
+  }
+
+  /** Bersihkan teks RHK/indikator dari tombol portal seperti "[Hapus]" dan ekstrak "(Penugasan dari ...)". */
+  function bersihkanTeksRhkPortal(teks) {
+    const bersih = String(teks || "")
+      .replace(/\[hapus\]/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    const penugasanDari = [];
+    const re = /\(Penugasan\s+dari\s+([^)]+)\)/gi;
+    let m;
+    while ((m = re.exec(bersih)) !== null) {
+      const p = m[1].trim();
+      if (p) penugasanDari.push(p);
+    }
+    return { title: bersih, penugasanDari };
+  }
+
+  /** Ekstrak daftar RHK & realisasi TW dari baris-baris terstruktur tabel "HASIL KERJA" portal OSDM. */
+  function ekstrakRhkDanRealisasiDariBaris(rows) {
+    const hasil = [];
+    let jenis = "Utama";
+    let noUtama = 0;
+    let noTambahan = 0;
+    let kini = null;
+
+    for (const row of rows || []) {
+      const cells = row?.cells || [];
+      if (!cells.length) continue;
+      const gabungan = cells.map((c) => String(c.text || "").trim()).join(" ");
+      if (/^A\.\s*Utama\b/i.test(gabungan)) {
+        jenis = "Utama";
+        kini = null;
+        continue;
+      }
+      if (/^B\.\s*Tambahan\b/i.test(gabungan)) {
+        jenis = "Tambahan";
+        kini = null;
+        continue;
+      }
+
+      const sel0 = String(cells[0]?.text || "").trim();
+      if (/^\d+\.?$/.test(sel0) && cells[1]) {
+        const { title, penugasanDari } = bersihkanTeksRhkPortal(cells[1].text);
+        if (!title) continue;
+        if (jenis === "Utama") noUtama++;
+        else noTambahan++;
+        const code = (jenis === "Utama" ? "U-" : "T-") + (jenis === "Utama" ? noUtama : noTambahan);
+
+        let realisasiText = "";
+        let linkBukti = null;
+        const selReal = cells.slice(2).find((c) => /^Realisasi\s*:/i.test(String(c.text || "").trim()));
+        if (selReal) {
+          const butir = (selReal.liTexts || [])
+            .map((t) => String(t || "").replace(/\s+/g, " ").trim())
+            .filter(Boolean);
+          if (butir.length) {
+            realisasiText = butir.join("; ");
+          } else {
+            realisasiText = String(selReal.text || "")
+              .replace(/^Realisasi\s*:\s*/i, "")
+              .replace(/Bukti\s+Dukung.*$/i, "")
+              .replace(/\s+/g, " ")
+              .trim();
+          }
+          const tautan = (selReal.links || []).find((h) => /^https:\/\//i.test(String(h || "")));
+          if (tautan) linkBukti = tautan;
+        }
+
+        let hasilKerjaId = null;
+        for (const c of cells) {
+          const m = /form_isi_realisasi\(['"]?(\d+)['"]?\)/.exec(String(c.onclick || ""));
+          if (m) {
+            hasilKerjaId = m[1];
+            break;
+          }
+        }
+
+        kini = {
+          code,
+          jenis,
+          title,
+          shortTitle: title.replace(/\s*\(Penugasan\s+dari[^)]*\)\s*/gi, "").trim().slice(0, 60),
+          penugasanDari,
+          indikator: [],
+          realisasiText,
+          linkBukti,
+          hasilKerjaId,
+        };
+        hasil.push(kini);
+        continue;
+      }
+
+      if (kini) {
+        for (const c of cells) {
+          if (/^Realisasi\s*:/i.test(String(c.text || "").trim())) continue;
+          for (const li of c.liTexts || []) {
+            const teksInd = bersihkanTeksRhkPortal(li).title;
+            if (teksInd && !/^Ukuran\s+keberhasilan/i.test(teksInd) && !kini.indikator.includes(teksInd)) {
+              kini.indikator.push(teksInd);
+            }
+          }
+        }
+      }
+    }
+    return hasil;
+  }
+
+  /** Ringkasan sinkronisasi Database Jejak Kinerja vs Portal OSDM untuk tab Log Harian. */
+  function statusSinkronLog({ logsTw, logRingkasTahun, calendarEvents, tw, tahun }) {
+    const dbLogs = Array.isArray(logsTw) ? logsTw : [];
+    const totalDb = dbLogs.length;
+    const sudahDiPortalDb = dbLogs.filter((l) => Boolean(l.diinputPortalAt)).length;
+    const belumDiPortalDb = totalDb - sudahDiPortalDb;
+
+    const acuanLogs = Array.isArray(logRingkasTahun) && logRingkasTahun.length ? logRingkasTahun : dbLogs;
+    const eventsTahunTw = (calendarEvents || []).filter((ev) => {
+      const tgl = normalisasiTanggal(ev?.date);
+      if (!tgl) return false;
+      if (tahun && Number(tgl.slice(0, 4)) !== Number(tahun)) return false;
+      if (tw && twDari(tgl) !== tw) return false;
+      return true;
+    });
+    const portalTw = saringEventKalender(eventsTahunTw, acuanLogs);
+    const adaPortal = Array.isArray(calendarEvents) && calendarEvents.length > 0;
+    const totalPortalTw = portalTw.length;
+    const adaDiDbPortal = portalTw.filter((e) => e.sudahAda).length;
+    const belumDiDbPortal = totalPortalTw - adaDiDbPortal;
+    const sinkron = adaPortal
+      ? belumDiPortalDb === 0 && belumDiDbPortal === 0
+      : totalDb > 0 && belumDiPortalDb === 0;
+
+    return {
+      adaPortal,
+      sinkron,
+      totalDb,
+      sudahDiPortalDb,
+      belumDiPortalDb,
+      totalPortalTw,
+      adaDiDbPortal,
+      belumDiDbPortal,
+    };
+  }
+
+  /** Ringkasan sinkronisasi Database Jejak Kinerja vs Tabel Portal OSDM untuk tab Realisasi TW. */
+  function statusSinkronRealisasi({ portalItems, daftarRhk, realisasiDb }) {
+    const petaDb = new Map((realisasiDb || []).map((r) => [r.rhkId, String(r.teks || "").trim()]));
+    const cocokDbTerpakai = new Set();
+    const items = [];
+    let sesuai = 0;
+    let beda = 0;
+    let hanyaPortal = 0;
+    let hanyaDb = 0;
+
+    for (const p of portalItems || []) {
+      const rhk = cocokkanRhkRealisasi(p.title, daftarRhk || []);
+      const teksPortal = String(p.realisasiText || "").trim();
+      const teksDb = rhk ? petaDb.get(rhk.id) || "" : "";
+      if (rhk) cocokDbTerpakai.add(rhk.id);
+
+      let status = "kosong";
+      if (teksPortal && teksDb) {
+        status = normal(teksPortal) === normal(teksDb) ? "sesuai" : "beda";
+      } else if (teksPortal && !teksDb) {
+        status = "hanyaPortal";
+      } else if (!teksPortal && teksDb) {
+        status = "hanyaDb";
+      }
+
+      if (status === "sesuai") sesuai++;
+      else if (status === "beda") beda++;
+      else if (status === "hanyaPortal") hanyaPortal++;
+      else if (status === "hanyaDb") hanyaDb++;
+
+      items.push({
+        portalCode: p.code,
+        portalTitle: p.title,
+        rhkId: rhk ? rhk.id : null,
+        rhkCode: rhk ? rhk.code : null,
+        teksPortal,
+        teksDb,
+        status,
+      });
+    }
+
+    for (const r of daftarRhk || []) {
+      if (cocokDbTerpakai.has(r.id)) continue;
+      const teksDb = petaDb.get(r.id) || "";
+      if (!teksDb) continue;
+      hanyaDb++;
+      items.push({
+        portalCode: null,
+        portalTitle: r.title,
+        rhkId: r.id,
+        rhkCode: r.code,
+        teksPortal: "",
+        teksDb,
+        status: "hanyaDb",
+      });
+    }
+
+    const sinkron = Boolean((portalItems || []).length) && beda === 0 && hanyaPortal === 0 && hanyaDb === 0;
+    return {
+      items,
+      ringkas: { sesuai, beda, hanyaPortal, hanyaDb, sinkron },
+    };
+  }
+
+  globalThis.JKLib = {
+    normal,
+    mirip,
+    cocokkanOpsiRhk,
+    cocokkanRhkRealisasi,
+    cocokkanRhkDariTeks,
+    indeksBerikutnya,
+    indeksAwal,
+    indeksUntukTanggal,
+    teksKeHtml,
+    htmlKeTeks,
+    normalisasiTanggal,
+    twDari,
+    tabDariHalaman,
+    twDariHalaman,
+    samaAktivitas,
+    cariDuplikatLog,
+    bandingkanLog,
+    saringEventKalender,
+    bersihkanTeksRhkPortal,
+    ekstrakRhkDanRealisasiDariBaris,
+    statusSinkronLog,
+    statusSinkronRealisasi,
+  };
 })();
