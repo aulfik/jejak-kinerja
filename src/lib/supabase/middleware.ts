@@ -5,6 +5,16 @@ import { asalPublik } from "@/lib/asal";
 // Rute yang tidak dialihkan ke /masuk. Endpoint /api memeriksa login sendiri dan menjawab 401.
 const RUTE_PUBLIK = ["/masuk", "/auth", "/api", "/privasi", "/syarat", "/selamat-datang", "/tentang", "/kontak", "/bantuan", "/fitur"];
 
+/** Rewrite internal Next.js di balik reverse proxy TLS (Caddy/Nginx) agar tidak memanggil localhost lewat HTTPS. */
+function rewriteInternal(request: NextRequest, pathname: string) {
+  const url = request.nextUrl.clone();
+  url.pathname = pathname;
+  if (url.hostname === "localhost" || url.hostname === "127.0.0.1") {
+    url.protocol = "http:";
+  }
+  return NextResponse.rewrite(url);
+}
+
 export async function updateSession(request: NextRequest) {
   const path = request.nextUrl.pathname;
   const publik = RUTE_PUBLIK.some((r) => path === r || path.startsWith(`${r}/`));
@@ -13,9 +23,7 @@ export async function updateSession(request: NextRequest) {
   const adaCookieSesi = request.cookies.getAll().some((c) => c.name.startsWith("sb-"));
   if (!adaCookieSesi) {
     if (path === "/") {
-      const url = request.nextUrl.clone();
-      url.pathname = "/selamat-datang";
-      return NextResponse.rewrite(url);
+      return rewriteInternal(request, "/selamat-datang");
     }
     if (!publik) {
       return NextResponse.redirect(new URL("/masuk", asalPublik(request)));
@@ -56,9 +64,7 @@ export async function updateSession(request: NextRequest) {
   // Pengunjung pada rute terlindungi lainnya tetap dialihkan ke /masuk.
   if (!user) {
     if (path === "/") {
-      const url = request.nextUrl.clone();
-      url.pathname = "/selamat-datang";
-      return NextResponse.rewrite(url);
+      return rewriteInternal(request, "/selamat-datang");
     }
     if (!publik) {
       return NextResponse.redirect(new URL("/masuk", asalPublik(request)));
@@ -74,9 +80,7 @@ export async function updateSession(request: NextRequest) {
     const emailOk = !!user.email && (allowlist.length === 0 || allowlist.includes(user.email.toLowerCase()));
     const { data: admin } = emailOk ? await supabase.rpc("adalah_admin") : { data: false };
     if (admin !== true) {
-      const url = request.nextUrl.clone();
-      url.pathname = "/__tidak_ditemukan__";
-      return NextResponse.rewrite(url);
+      return rewriteInternal(request, "/__tidak_ditemukan__");
     }
   }
 
