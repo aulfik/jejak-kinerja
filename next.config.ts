@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV !== "production";
+const drivePickerAktif = Boolean(
+  process.env.NEXT_PUBLIC_GOOGLE_PICKER_API_KEY?.trim() || process.env.GOOGLE_DRIVE_CLIENT_ID?.trim(),
+);
 
 function asalUrl(nilai: string | undefined): string | null {
   if (!nilai) return null;
@@ -17,11 +20,17 @@ const connectSrc = Array.from(
     "'self'",
     "https://*.supabase.co",
     ...(supabaseOrigin && !supabaseOrigin.endsWith(".supabase.co") ? [supabaseOrigin] : []),
+    ...(drivePickerAktif ? ["https://apis.google.com", "https://*.googleapis.com"] : []),
     ...(isDev ? ["http://127.0.0.1:*", "http://localhost:*"] : []),
   ]),
 ).join(" ");
 
-const scriptSrc = isDev ? "'self' 'unsafe-inline' 'unsafe-eval'" : "'self' 'unsafe-inline'";
+const scriptSrc = [
+  "'self'",
+  "'unsafe-inline'",
+  ...(isDev ? ["'unsafe-eval'"] : []),
+  ...(drivePickerAktif ? ["https://apis.google.com", "https://www.gstatic.com"] : []),
+].join(" ");
 
 const csp = [
   "default-src 'self'",
@@ -30,6 +39,7 @@ const csp = [
   "img-src 'self' data: https:",
   "font-src 'self'",
   `connect-src ${connectSrc}`,
+  ...(drivePickerAktif ? ["frame-src 'self' https://docs.google.com https://drive.google.com https://accounts.google.com"] : []),
   "base-uri 'self'",
   "form-action 'self'",
   "object-src 'none'",
