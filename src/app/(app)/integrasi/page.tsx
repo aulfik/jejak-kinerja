@@ -1,6 +1,6 @@
 import { PageHeader } from "@/components/notion/ui";
 import { ambilStatusDrive } from "@/lib/drive-server";
-import { bacaKontakAdmin } from "@/lib/kontak";
+import { ambilKontakAdmin } from "@/lib/kontak-server";
 import { URL_EKSTENSI } from "@/lib/portal";
 import { ambilProfilCached, ambilUserCached, serverSupabase } from "@/lib/sesi-server";
 import { konteksTahun } from "@/lib/tahun-server";
@@ -30,6 +30,7 @@ export default async function HalamanIntegrasi({
     { data: tautanTelegram },
     { data: kodeTelegram },
     driveAwal,
+    kontakAdmin,
   ] = await Promise.all([
     supabase.from("pembayaran").select("id", { count: "exact", head: true }),
     supabase
@@ -48,6 +49,7 @@ export default async function HalamanIntegrasi({
       .limit(1)
       .maybeSingle(),
     user ? ambilStatusDrive(supabase, user.id) : null,
+    ambilKontakAdmin(),
   ]);
 
   const pesanDriveAwal = params.drive_galat
@@ -74,7 +76,7 @@ export default async function HalamanIntegrasi({
         jumlahLogPortal={jumlahLogPortal ?? 0}
         pernahBeli={(jumlahBayar ?? 0) > 0}
         urlEkstensi={URL_EKSTENSI || null}
-        telegramAdmin={bacaKontakAdmin().telegram}
+        telegramAdmin={kontakAdmin.telegram}
         telegramAwal={{
           botUsername: process.env.TELEGRAM_BOT_USERNAME?.trim() || null,
           terhubung: Boolean(tautanTelegram?.aktif),

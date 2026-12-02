@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { bacaKontakAdmin } from "@/lib/kontak";
+import { ambilKontakAdmin } from "@/lib/kontak-server";
 import { PageHeader } from "@/components/notion/ui";
 import type { RhkPilihan } from "@/lib/petakan-log";
 import { ImporLog } from "./impor-log";
@@ -8,11 +8,14 @@ export const metadata = { title: "Impor Log · Jejak Kinerja" };
 
 export default async function HalamanImporLog() {
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("rhk")
-    .select("id, code, title, short_title, default_satuan, urutan, rencana_skp!inner(tahun, status)")
-    .eq("rencana_skp.status", "aktif")
-    .order("urutan");
+  const [{ data }, kontakAdmin] = await Promise.all([
+    supabase
+      .from("rhk")
+      .select("id, code, title, short_title, default_satuan, urutan, rencana_skp!inner(tahun, status)")
+      .eq("rencana_skp.status", "aktif")
+      .order("urutan"),
+    ambilKontakAdmin(),
+  ]);
   const rhkPerTahun: Record<number, RhkPilihan[]> = {};
   for (const r of data ?? []) {
     const tahun = (r.rencana_skp as unknown as { tahun: number }).tahun;
@@ -33,8 +36,8 @@ export default async function HalamanImporLog() {
       />
       <ImporLog
         rhkPerTahun={rhkPerTahun}
-        waAdmin={bacaKontakAdmin().wa}
-        telegramAdmin={bacaKontakAdmin().telegram}
+        waAdmin={kontakAdmin.wa}
+        telegramAdmin={kontakAdmin.telegram}
       />
     </div>
   );

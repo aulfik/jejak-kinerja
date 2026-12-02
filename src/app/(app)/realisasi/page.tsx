@@ -2,7 +2,7 @@ import { ambilRencanaAktifCached } from "@/lib/data";
 import { PERIODE, periodeBerjalan, rentangPeriode, triwulanDari, type Periode } from "@/lib/periode";
 import { konteksTahun } from "@/lib/tahun-server";
 import { tahunDari } from "@/lib/tahun";
-import { bacaKontakAdmin } from "@/lib/kontak";
+import { ambilKontakAdmin } from "@/lib/kontak-server";
 import { RencanaBelumAda } from "@/components/rencana-belum-ada";
 import { ambilKreditCached, serverSupabase } from "@/lib/sesi-server";
 import { Realisasi, type LogRingkasRealisasi } from "./realisasi";
@@ -40,7 +40,7 @@ export default async function HalamanRealisasi({
   const { mulai, akhir } = rentangPeriode(periode, rencana.tahun);
   const batasAkhir = periodeBerjalan(periode, rencana.tahun, hariIni) ? hariIni : akhir;
 
-  const [{ data: tersimpan }, { data: logs }, { count: menungguCount }, kredit] = await Promise.all([
+  const [{ data: tersimpan }, { data: logs }, { count: menungguCount }, kredit, kontakAdmin] = await Promise.all([
     supabase
       .from("realisasi")
       .select("rhk_id, teks, updated_at")
@@ -62,6 +62,7 @@ export default async function HalamanRealisasi({
       .gte("tanggal", mulai)
       .lte("tanggal", batasAkhir),
     ambilKreditCached(),
+    ambilKontakAdmin(),
   ]);
 
   const logsByRhk: Record<string, LogRingkasRealisasi[]> = {};
@@ -98,8 +99,8 @@ export default async function HalamanRealisasi({
         tersimpan={Object.fromEntries((tersimpan ?? []).map((t) => [t.rhk_id, t.teks]))}
         logsByRhk={logsByRhk}
         jumlahMenungguRhk={menungguCount ?? 0}
-        waAdmin={bacaKontakAdmin().wa}
-        telegramAdmin={bacaKontakAdmin().telegram}
+        waAdmin={kontakAdmin.wa}
+        telegramAdmin={kontakAdmin.telegram}
         kredit={kredit?.saldo ?? null}
       />
     </>

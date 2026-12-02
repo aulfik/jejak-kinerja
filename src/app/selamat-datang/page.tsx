@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Sparkles, CheckCircle2, ShieldCheck, HelpCircle, MessageSquare } from "lucide-react";
-import { bacaKontakAdmin, tautanTelegram, tautanWa } from "@/lib/kontak";
+import { tautanTelegram, tautanWa } from "@/lib/kontak";
+import { ambilKontakAdmin } from "@/lib/kontak-server";
 import { KREDIT_AWAL, PAKET_KREDIT, rupiah } from "@/lib/kredit";
 import { TombolTema } from "@/components/pilih-tema";
 import { LogoJejakKinerja } from "@/components/logo";
@@ -21,8 +22,10 @@ export const metadata = {
   },
 };
 
-export default function HalamanSelamatDatang() {
-  const { telegram: telegramAdmin, wa: waAdmin } = bacaKontakAdmin();
+export const revalidate = 60;
+
+export default async function HalamanSelamatDatang() {
+  const { telegram: telegramAdmin, wa: waAdmin } = await ambilKontakAdmin();
   const pesanTanya = "Halo CS Jejak Kinerja, saya ingin bertanya tentang aplikasi ini:";
   const linkTelegram = tautanTelegram(telegramAdmin, pesanTanya);
   const linkWa = tautanWa(waAdmin, pesanTanya);

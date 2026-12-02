@@ -3,7 +3,7 @@ import { PageHeader } from "@/components/notion/ui";
 import { ambilKredit } from "@/lib/kredit-server";
 import { LABEL_FITUR, LABEL_MUTASI, rupiah } from "@/lib/kredit";
 import { DaftarPaket } from "@/components/kredit-habis";
-import { bacaKontakAdmin } from "@/lib/kontak";
+import { ambilKontakAdmin } from "@/lib/kontak-server";
 import { FileDown } from "lucide-react";
 import { NavPengaturan } from "../pengaturan/nav-pengaturan";
 
@@ -14,7 +14,7 @@ const waktu = (t: string) =>
 
 export default async function HalamanLangganan() {
   const supabase = await createClient();
-  const [kredit, { data: mutasi }, { data: bayar }] = await Promise.all([
+  const [kredit, { data: mutasi }, { data: bayar }, kontakAdmin] = await Promise.all([
     ambilKredit(supabase),
     supabase
       .from("kredit_mutasi")
@@ -25,6 +25,7 @@ export default async function HalamanLangganan() {
       .from("pembayaran")
       .select("id, nomor, paket, kredit, nominal, created_at")
       .order("created_at", { ascending: false }),
+    ambilKontakAdmin(),
   ]);
   const saldo = kredit?.saldo ?? 0;
 
@@ -53,7 +54,7 @@ export default async function HalamanLangganan() {
           Perkiraan pemakaian: satu catatan 1–3 kredit, realisasi satu RHK ±8 kredit, impor Rencana SKP ±18 kredit. Melihat,
           mengubah, mengekspor, dan menghapus data tidak memakai kredit.
         </p>
-        <DaftarPaket waAdmin={bacaKontakAdmin().wa} telegramAdmin={bacaKontakAdmin().telegram} />
+        <DaftarPaket waAdmin={kontakAdmin.wa} telegramAdmin={kontakAdmin.telegram} />
         <p className="text-[12px] text-slate-600">
           Setelah pembayaran diterima, admin menambahkan kredit ke akun Anda dan kuitansinya muncul di bawah.
         </p>

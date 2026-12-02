@@ -1,4 +1,5 @@
 import "server-only";
+import crypto from "node:crypto";
 import { skillDariSystem, systemBlok } from "./skill";
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
@@ -12,27 +13,38 @@ import { BATAS_SPASI_MACET, spasiUjung } from "./macet";
 import { redaksiNip } from "@/lib/privasi";
 import { MODEL_BAWAAN_OPENAI, type KunciAiAktif } from "@/lib/kunci-ai";
 import { ambilKunciAiAktif } from "@/lib/kunci-ai-server";
+import { BASE_URL_BAWAAN, MODEL_BAWAAN_PENYEDIA, sedangProduksi } from "@/lib/ai-penyedia";
+import {
+  ambilDariCacheKlien,
+  ambilResolusiPenyediaAdmin,
+  catatStatusRuntimePenyedia,
+  type PenyediaTerpecahkan,
+} from "@/lib/ai-penyedia-server";
 
 export type Fitur = "log" | "impor" | "realisasi";
 /** Pesan perbaikan lewat chat dan pemetaan log; dicatat dengan nama fitur sendiri di ai_usage. */
 export type FiturRevisi = "revisi_rencana" | "revisi_log" | "revisi_realisasi" | "petakan_log" | "impor_log";
 
 /**
- * Penyedia AI dipilih lewat env AI_PROVIDER:
- * - "anthropic" (bawaan): Claude lewat ANTHROPIC_API_KEY.
+ * Penyedia AI dipilih dari konfigurasi admin (admin_penyedia_ai + ai_konfig_global)
+ * dengan fallback ke env AI_PROVIDER:
+ * - "anthropic": Claude lewat ANTHROPIC_API_KEY.
  * - "river": model terbuka di River AI (API kompatibel OpenAI) lewat RIVER_API_KEY.
- * - "palsu": keluaran tetap tanpa jaringan, dilarang bila VERCEL aktif.
+ * - "openai_kompatibel": penyedia kompatibel OpenAI dengan Base URL kustom.
+ * - "palsu": keluaran tetap tanpa jaringan, dilarang di lingkungan produksi.
  */
-export type Penyedia = "anthropic" | "river" | "palsu";
+export type Penyedia = "anthropic" | "river" | "openai_kompatibel" | "palsu";
 
 export function penyedia(): Penyedia {
   if (process.env.AI_PROVIDER === "palsu") {
-    if (process.env.VERCEL) {
-      throw new GalatAI("Penyedia AI palsu dilarang di lingkungan produksi Vercel.");
+    if (sedangProduksi()) {
+      throw new GalatAI("Penyedia AI palsu dilarang di lingkungan produksi.");
     }
     return "palsu";
   }
-  return process.env.AI_PROVIDER === "river" ? "river" : "anthropic";
+  if (process.env.AI_PROVIDER === "river") return "river";
+  if (process.env.AI_PROVIDER === "openai_kompatibel") return "openai_kompatibel";
+  return "anthropic";
 }
 
 // Model per fitur (keputusan P10): model murah untuk draf log, model kelas atas untuk impor dan realisasi.
@@ -42,37 +54,44 @@ const MODEL_ANTHROPIC: Record<Fitur, string> = {
   realisasi: "claude-sonnet-5-5",
 };
 
-function modelRiver(fitur: Fitur): string {
-  const bawaan = "deepseek-ai/DeepSeek-V4.1-Flash";
-  return fitur === "log"
-    ? (process.env.RIVER_MODEL_LOG ?? bawaan)
-    : (process.env.RIVER_MODEL_BERAT ?? bawaan);
-}
-
 export class GalatAI extends Error {}
 
-let klienAnthropic: Anthropic | null = null;
-function anthropic(): Anthropic {
-  if (!process.env.ANTHROPIC_API_KEY) {
-    console.error("Kunci API Anthropic belum diatur di server (ANTHROPIC_API_KEY).");
-    throw new GalatAI("Layanan AI belum dapat digunakan. Silakan hubungi admin.");
+class GalatFailover extends Error {
+  galatAsli: GalatAI;
+  constructor(pesanTeknis: string, galatAsli: GalatAI) {
+    super(pesanTeknis);
+    this.galatAsli = galatAsli;
   }
-  klienAnthropic ??= new Anthropic();
-  return klienAnthropic;
 }
 
-let klienRiver: OpenAI | null = null;
-function river(): OpenAI {
-  if (!process.env.RIVER_API_KEY) {
-    console.error("Kunci API River belum diatur di server (RIVER_API_KEY).");
-    throw new GalatAI("Layanan AI belum dapat digunakan. Silakan hubungi admin.");
-  }
-  klienRiver ??= new OpenAI({
-    apiKey: process.env.RIVER_API_KEY,
-    baseURL: process.env.RIVER_BASE_URL ?? "https://api.river.ai/v1",
-    timeout: 10 * 60 * 1000,
-  });
-  return klienRiver;
+function hashKunciCache(kunci: string): string {
+  return crypto.createHash("sha256").update(kunci).digest("hex").slice(0, 16);
+}
+
+function klienAnthropicDari(baseUrl: string | null, apiKey: string): Anthropic {
+  const urlNormal = baseUrl && baseUrl !== BASE_URL_BAWAAN.anthropic ? baseUrl : undefined;
+  const cacheKey = `anthropic|${urlNormal ?? BASE_URL_BAWAAN.anthropic}|${hashKunciCache(apiKey)}`;
+  return ambilDariCacheKlien(
+    cacheKey,
+    () =>
+      new Anthropic({
+        apiKey,
+        ...(urlNormal ? { baseURL: urlNormal } : {}),
+      }),
+  );
+}
+
+function klienOpenAiDari(baseUrl: string, apiKey: string): OpenAI {
+  const cacheKey = `openai|${baseUrl}|${hashKunciCache(apiKey)}`;
+  return ambilDariCacheKlien(
+    cacheKey,
+    () =>
+      new OpenAI({
+        apiKey,
+        baseURL: baseUrl,
+        timeout: 10 * 60 * 1000,
+      }),
+  );
 }
 
 type Opsi<S extends z.ZodType> = {
@@ -137,6 +156,81 @@ async function catatPemakaianAi<S extends z.ZodType>(
   throw new GalatAI("Pemakaian kredit gagal dicatat. Silakan muat ulang dan coba lagi.");
 }
 
+function kandidatEnvFallback(preferensi?: "river" | "anthropic" | "openai_kompatibel" | null): PenyediaTerpecahkan {
+  const p = preferensi ?? (process.env.AI_PROVIDER === "river" ? "river" : "anthropic");
+  if (p === "river" || p === "openai_kompatibel") {
+    const apiKey = process.env.RIVER_API_KEY?.trim();
+    if (!apiKey) {
+      console.error("Kunci API River belum diatur di server (RIVER_API_KEY).");
+      throw new GalatAI("Layanan AI belum dapat digunakan. Silakan hubungi admin.");
+    }
+    return {
+      id: null,
+      sumber: "env",
+      peran: "utama",
+      label: "Env River AI",
+      penyedia: "river",
+      baseUrl: process.env.RIVER_BASE_URL ?? BASE_URL_BAWAAN.river,
+      apiKey,
+      modelLog: process.env.RIVER_MODEL_LOG ?? null,
+      modelBerat: process.env.RIVER_MODEL_BERAT ?? null,
+      reasoningEffort: (process.env.RIVER_REASONING_EFFORT as "low" | "high" | undefined) ?? null,
+    };
+  }
+  const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
+  if (!apiKey) {
+    console.error("Kunci API Anthropic belum diatur di server (ANTHROPIC_API_KEY).");
+    throw new GalatAI("Layanan AI belum dapat digunakan. Silakan hubungi admin.");
+  }
+  return {
+    id: null,
+    sumber: "env",
+    peran: "utama",
+    label: "Env Anthropic",
+    penyedia: "anthropic",
+    baseUrl: BASE_URL_BAWAAN.anthropic,
+    apiKey,
+    modelLog: null,
+    modelBerat: null,
+    reasoningEffort: null,
+  };
+}
+
+async function susunKandidatSistem(supabase: SupabaseClient): Promise<
+  | { mode: "palsu" }
+  | { mode: "kandidat"; daftar: PenyediaTerpecahkan[] }
+> {
+  if (process.env.AI_PROVIDER === "palsu") {
+    if (sedangProduksi()) {
+      throw new GalatAI("Penyedia AI palsu dilarang di lingkungan produksi.");
+    }
+    return { mode: "palsu" };
+  }
+
+  const { global, daftar } = await ambilResolusiPenyediaAdmin(supabase);
+
+  if (global.penyediaAktif === "palsu") {
+    if (sedangProduksi()) {
+      throw new GalatAI("Penyedia AI palsu dilarang di lingkungan produksi.");
+    }
+    return { mode: "palsu" };
+  }
+
+  if (daftar.length > 0) {
+    let terurut = daftar;
+    if (global.penyediaAktif && daftar.some((d) => d.penyedia === global.penyediaAktif)) {
+      const cocok = daftar.filter((d) => d.penyedia === global.penyediaAktif);
+      const sisa = daftar.filter((d) => d.penyedia !== global.penyediaAktif);
+      terurut = [...cocok, ...sisa];
+    }
+    // Maksimal 1 utama + 2 cadangan agar masih dalam batas durasi permintaan.
+    const batas = global.failoverAktif ? terurut.slice(0, 3) : terurut.slice(0, 1);
+    return { mode: "kandidat", daftar: batas };
+  }
+
+  return { mode: "kandidat", daftar: [kandidatEnvFallback(global.penyediaAktif)] };
+}
+
 /**
  * Panggil model dan kembalikan keluaran yang sudah divalidasi skema zod.
  * System prompt dibuat stabil supaya ter-cache; data pengguna diletakkan di pesan.
@@ -199,14 +293,13 @@ async function sekali<S extends z.ZodType>(
   alasanUlang: string | null,
   kunciAktif: KunciAiAktif | null,
 ): Promise<{ keluaran: z.infer<S>; pemakaian: Pemakaian; rekaman: Rekaman }> {
-  const p = penyedia();
-  const penyediaEfektif: Penyedia | "openai" = p === "palsu" ? "palsu" : kunciAktif ? kunciAktif.penyedia : p;
+  const pAwal = kunciAktif ? kunciAktif.penyedia : penyedia();
   const rekaman = rekamanBaru({
     permintaanId: opsi.permintaanId,
     userId: opsi.userId,
     fitur: opsi.fiturCatat ?? opsi.fitur,
     periode: opsi.periode ?? null,
-    penyedia: penyediaEfektif,
+    penyedia: pAwal,
     system: opsi.system,
     percobaan,
     alasanUlang,
@@ -218,7 +311,7 @@ async function sekali<S extends z.ZodType>(
   });
   const mulai = Date.now();
   try {
-    const { keluaran, pemakaian } = await sekaliInti(opsi, penyediaEfektif, rekaman, kunciAktif);
+    const { keluaran, pemakaian } = await sekaliDenganFailover(opsi, rekaman, kunciAktif);
     rekaman.hasil = keluaran;
     rekaman.durasiMs = Date.now() - mulai;
     return { keluaran, pemakaian, rekaman };
@@ -230,21 +323,75 @@ async function sekali<S extends z.ZodType>(
   }
 }
 
-async function sekaliInti<S extends z.ZodType>(
+async function sekaliDenganFailover<S extends z.ZodType>(
   opsi: Opsi<S> & { permintaanId: string },
-  p: Penyedia | "openai",
   rekaman: Rekaman,
   kunciAktif: KunciAiAktif | null,
 ): Promise<{ keluaran: z.infer<S>; pemakaian: Pemakaian }> {
   const opsiAman = { ...opsi, konten: redaksiKonten(opsi.konten) };
-  const { hasil, pemakaian } =
-    p === "palsu"
-      ? await lewatPalsu(opsiAman, rekaman, kunciAktif)
-      : p === "river"
-        ? await lewatRiver(opsiAman, rekaman)
-        : p === "openai"
-          ? await lewatOpenAi(opsiAman, rekaman, kunciAktif!)
-          : await lewatAnthropic(opsiAman, rekaman, kunciAktif);
+
+  // BYOK pribadi pengguna (atau env palsu) tidak melewati jalur failover admin.
+  if (kunciAktif) {
+    if (process.env.AI_PROVIDER === "palsu") {
+      if (sedangProduksi()) throw new GalatAI("Penyedia AI palsu dilarang di lingkungan produksi.");
+      const { hasil, pemakaian } = await lewatPalsu(opsiAman, rekaman, kunciAktif);
+      return validasiHasil(opsi, hasil, pemakaian, rekaman);
+    }
+    try {
+      const { hasil, pemakaian } =
+        kunciAktif.penyedia === "openai"
+          ? await lewatOpenAiByok(opsiAman, rekaman, kunciAktif)
+          : await lewatAnthropic(opsiAman, rekaman, kunciAktif, null);
+      return validasiHasil(opsi, hasil, pemakaian, rekaman);
+    } catch (e) {
+      if (e instanceof GalatFailover) throw e.galatAsli;
+      throw e;
+    }
+  }
+
+  const resolusi = await susunKandidatSistem(opsi.supabase);
+  if (resolusi.mode === "palsu") {
+    rekaman.penyedia = "palsu";
+    const { hasil, pemakaian } = await lewatPalsu(opsiAman, rekaman, null);
+    return validasiHasil(opsi, hasil, pemakaian, rekaman);
+  }
+
+  const { daftar } = resolusi;
+  for (let i = 0; i < daftar.length; i++) {
+    const k = daftar[i];
+    const masihAdaCadangan = i < daftar.length - 1;
+    rekaman.penyedia = k.penyedia;
+
+    try {
+      const { hasil, pemakaian } =
+        k.penyedia === "anthropic"
+          ? await lewatAnthropic(opsiAman, rekaman, null, k)
+          : await lewatOpenAiKompatibel(opsiAman, rekaman, k);
+      const tervalidasi = await validasiHasil(opsi, hasil, pemakaian, rekaman);
+      void catatStatusRuntimePenyedia(k.id, "sukses", null);
+      return tervalidasi;
+    } catch (e) {
+      if (e instanceof GalatFailover) {
+        void catatStatusRuntimePenyedia(k.id, "gagal", e.message);
+        if (masihAdaCadangan) {
+          console.warn(`AI ${opsi.fitur} gagal di ${k.label} (${e.message}), failover ke cadangan berikutnya.`);
+          continue;
+        }
+        throw e.galatAsli;
+      }
+      throw e;
+    }
+  }
+
+  throw new GalatAI("Layanan AI belum dapat digunakan. Silakan hubungi admin.");
+}
+
+async function validasiHasil<S extends z.ZodType>(
+  opsi: Opsi<S> & { permintaanId: string },
+  hasil: () => z.infer<S>,
+  pemakaian: Pemakaian,
+  rekaman: Rekaman,
+): Promise<{ keluaran: z.infer<S>; pemakaian: Pemakaian }> {
   rekaman.model = pemakaian.model;
   rekaman.token = { input: pemakaian.input, output: pemakaian.output, cache: pemakaian.cache };
 
@@ -280,8 +427,8 @@ async function lewatPalsu<S extends z.ZodType>(
   rekaman: Rekaman,
   kunciAktif: KunciAiAktif | null = null,
 ) {
-  if (process.env.VERCEL) {
-    throw new GalatAI("Penyedia AI palsu dilarang di lingkungan produksi Vercel.");
+  if (sedangProduksi()) {
+    throw new GalatAI("Penyedia AI palsu dilarang di lingkungan produksi.");
   }
   rekaman.masukan = ringkasKonten(opsi.konten);
   const data = await buatKeluaranPalsu(opsi.fiturCatat ?? opsi.fitur, opsi.konten);
@@ -309,9 +456,18 @@ async function lewatAnthropic<S extends z.ZodType>(
   opsi: Opsi<S>,
   rekaman: Rekaman,
   kunciAktif: KunciAiAktif | null = null,
+  penyediaAdmin: PenyediaTerpecahkan | null = null,
 ) {
-  const model = (kunciAktif?.penyedia === "anthropic" && kunciAktif.model) || MODEL_ANTHROPIC[opsi.fitur];
-  const klien = kunciAktif?.penyedia === "anthropic" ? new Anthropic({ apiKey: kunciAktif.apiKey }) : anthropic();
+  const modelAdmin = penyediaAdmin ? (opsi.fitur === "log" ? penyediaAdmin.modelLog : penyediaAdmin.modelBerat) : null;
+  const model =
+    (kunciAktif?.penyedia === "anthropic" && kunciAktif.model) ||
+    modelAdmin ||
+    MODEL_ANTHROPIC[opsi.fitur];
+  const klien =
+    kunciAktif?.penyedia === "anthropic"
+      ? new Anthropic({ apiKey: kunciAktif.apiKey })
+      : klienAnthropicDari(penyediaAdmin?.baseUrl ?? null, penyediaAdmin!.apiKey);
+
   rekaman.model = model;
   rekaman.masukan = ringkasKonten(opsi.konten);
   rekaman.maxTokens = opsi.maxTokens ?? 16000;
@@ -339,14 +495,24 @@ async function lewatAnthropic<S extends z.ZodType>(
       .finalMessage();
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) {
-      throw new GalatAI("Layanan AI sedang sibuk. Coba lagi sebentar lagi.");
+      throw new GalatFailover("Rate limit 429", new GalatAI("Layanan AI sedang sibuk. Coba lagi sebentar lagi."));
+    }
+    if (e instanceof Anthropic.APIConnectionError || e instanceof Anthropic.APIConnectionTimeoutError) {
+      throw new GalatFailover(
+        e.message || "Koneksi Anthropic gagal",
+        new GalatAI("Layanan AI sedang tidak dapat dijangkau. Coba lagi sebentar lagi."),
+      );
     }
     if (e instanceof Anthropic.APIError) {
       if (kunciAktif && (e.status === 401 || e.status === 403)) {
         throw new GalatAI("Kunci API pribadi Anda ditolak penyedia. Periksa kembali kunci di Pengaturan → Asisten.");
       }
       console.error(`AI ${opsi.fitur} ditolak (${e.status}):`, e.message);
-      throw new GalatAI(`Layanan AI menolak permintaan (${e.status}). Coba lagi.`);
+      const galatUser = new GalatAI(`Layanan AI menolak permintaan (${e.status}). Coba lagi.`);
+      if (e.status === 401 || e.status === 403 || e.status === 429 || (e.status ?? 0) >= 500) {
+        throw new GalatFailover(`HTTP ${e.status}: ${e.message}`, galatUser);
+      }
+      throw galatUser;
     }
     throw e;
   }
@@ -377,11 +543,16 @@ async function lewatAnthropic<S extends z.ZodType>(
   return { hasil, pemakaian };
 }
 
-async function lewatRiver<S extends z.ZodType>(opsi: Opsi<S>, rekaman: Rekaman) {
-  const model = modelRiver(opsi.fitur);
+async function lewatOpenAiKompatibel<S extends z.ZodType>(
+  opsi: Opsi<S>,
+  rekaman: Rekaman,
+  konfig: PenyediaTerpecahkan,
+) {
+  const bawaan = MODEL_BAWAAN_PENYEDIA[konfig.penyedia];
+  const model = (opsi.fitur === "log" ? konfig.modelLog : konfig.modelBerat) || bawaan[opsi.fitur === "log" ? "log" : "berat"];
   rekaman.model = model;
 
-  // River tidak menerima PDF langsung: teks PDF diekstrak di server; gambar dikirim sebagai image_url.
+  // API kompatibel OpenAI tidak menerima PDF langsung: teks PDF diekstrak di server; gambar dikirim sebagai image_url.
   let kontenPengguna: string | BagianKontenOpenAi[];
   try {
     kontenPengguna = redaksiParts(await kontenKeOpenAiParts(opsi.konten));
@@ -391,27 +562,22 @@ async function lewatRiver<S extends z.ZodType>(opsi: Opsi<S>, rekaman: Rekaman) 
   }
   rekaman.masukan = typeof kontenPengguna === "string" ? kontenPengguna : ringkasKonten(opsi.konten);
 
-  // Impor dan realisasi butuh penalaran (DeepSeek bawaannya mati); draf log memakai bawaan model.
-  // Impor memakai "high". Realisasi per RHK memakai "low": "high" bisa >2 menit dan menghabiskan >32.000 token
-  // pada RHK dengan puluhan log; ketepatan angka dibantu ringkasan hitungan dari server.
-  // DeepSeek di River hanya menerima "low" dan "high".
   const effort =
     opsi.effort ??
     (opsi.fitur === "log"
       ? undefined
-      : ((process.env.RIVER_REASONING_EFFORT as OpenAI.ReasoningEffort | undefined) ??
-        (opsi.fitur === "realisasi" ? "low" : "high")));
+      : (konfig.reasoningEffort ??
+        (konfig.penyedia === "river" ? (opsi.fitur === "realisasi" ? "low" : "high") : undefined)));
 
-  // Untuk model reasoning di River, token penalaran dihitung ke dalam completion_tokens.
-  // Impor PDF butuh hingga 64.000 token, realisasi per RHK dengan penalaran 32.000, draf log 16.000.
-  const batasMinimum = { impor: 64000, realisasi: 32000, log: 0 }[opsi.fitur];
+  const batasMinimum = konfig.penyedia === "river" ? { impor: 64000, realisasi: 32000, log: 0 }[opsi.fitur] : 0;
   const maxTokens = Math.max(opsi.maxTokens ?? 16000, batasMinimum);
   rekaman.effort = effort ?? null;
   rekaman.maxTokens = maxTokens;
 
+  const pakaiMaxCompletion = model.startsWith("o") || model.startsWith("gpt-5");
   const permintaan: OpenAI.ChatCompletionCreateParamsStreaming = {
     model,
-    max_tokens: maxTokens,
+    ...(pakaiMaxCompletion ? { max_completion_tokens: maxTokens } : { max_tokens: maxTokens }),
     stream: true,
     stream_options: { include_usage: true },
     ...(effort ? { reasoning_effort: effort } : {}),
@@ -429,11 +595,13 @@ async function lewatRiver<S extends z.ZodType>(opsi: Opsi<S>, rekaman: Rekaman) 
     },
   };
 
+  const klien = klienOpenAiDari(konfig.baseUrl, konfig.apiKey);
+
   // Keluaran DeepSeek kadang macet mengulang spasi (lihat macet.ts); dibaca bertahap, dihentikan, lalu diulang sekali.
-  let respons = await bacaRiver(permintaan, opsi.fitur);
+  let respons = await bacaOpenAiKompatibel(klien, permintaan, opsi.fitur, konfig.label);
   if (respons.macet) {
-    console.warn(`AI ${opsi.fitur} (River ${model}) macet mengulang spasi, diulang sekali.`);
-    respons = await bacaRiver(permintaan, opsi.fitur);
+    console.warn(`AI ${opsi.fitur} (${konfig.label} / ${model}) macet mengulang spasi, diulang sekali.`);
+    respons = await bacaOpenAiKompatibel(klien, permintaan, opsi.fitur, konfig.label);
   }
   const pemakaian: Pemakaian = {
     model: respons.model,
@@ -459,7 +627,7 @@ async function lewatRiver<S extends z.ZodType>(opsi: Opsi<S>, rekaman: Rekaman) 
     // Model terbuka tidak selalu patuh skema; validasi ulang dengan zod.
     const terurai = opsi.skema.safeParse(uraiJson(respons.isi));
     if (!terurai.success) {
-      console.error(`AI ${opsi.fitur} (River ${model}) keluar dari skema:`, terurai.error.issues.slice(0, 3));
+      console.error(`AI ${opsi.fitur} (${konfig.label} / ${model}) keluar dari skema:`, terurai.error.issues.slice(0, 3));
       rekaman.galatSkema = terurai.error.issues.slice(0, 20);
       throw new GalatAI("Jawaban AI tidak sesuai format. Coba lagi.");
     }
@@ -469,7 +637,7 @@ async function lewatRiver<S extends z.ZodType>(opsi: Opsi<S>, rekaman: Rekaman) 
   return { hasil, pemakaian };
 }
 
-type HasilRiver = {
+type HasilStream = {
   isi: string;
   penalaran: string;
   finish: string | null;
@@ -481,9 +649,14 @@ type HasilRiver = {
   cache: number;
 };
 
-/** Satu panggilan River secara streaming; berhenti lebih awal bila keluaran macet mengulang spasi. */
-async function bacaRiver(permintaan: OpenAI.ChatCompletionCreateParamsStreaming, fitur: Fitur): Promise<HasilRiver> {
-  const h: HasilRiver = {
+/** Satu panggilan API kompatibel OpenAI secara streaming; berhenti lebih awal bila keluaran macet mengulang spasi. */
+async function bacaOpenAiKompatibel(
+  klien: OpenAI,
+  permintaan: OpenAI.ChatCompletionCreateParamsStreaming,
+  fitur: Fitur,
+  labelPenyedia: string,
+): Promise<HasilStream> {
+  const h: HasilStream = {
     isi: "",
     penalaran: "",
     finish: null,
@@ -496,7 +669,7 @@ async function bacaRiver(permintaan: OpenAI.ChatCompletionCreateParamsStreaming,
   };
   let spasi = 0;
   try {
-    const stream = await river().chat.completions.create(permintaan);
+    const stream = await klien.chat.completions.create(permintaan);
     for await (const bagian of stream) {
       if (bagian.model) h.model = bagian.model;
       if (bagian.usage) {
@@ -507,7 +680,6 @@ async function bacaRiver(permintaan: OpenAI.ChatCompletionCreateParamsStreaming,
       const pilihan = bagian.choices[0];
       if (!pilihan) continue;
       if (pilihan.finish_reason) h.finish = pilihan.finish_reason;
-      // DeepSeek di API kompatibel OpenAI mengirim penalaran di field tambahan (namanya beda antarpenyedia).
       const delta = pilihan.delta as {
         content?: string | null;
         refusal?: string | null;
@@ -528,11 +700,21 @@ async function bacaRiver(permintaan: OpenAI.ChatCompletionCreateParamsStreaming,
     }
   } catch (e) {
     if (e instanceof OpenAI.RateLimitError) {
-      throw new GalatAI("Layanan AI sedang sibuk. Coba lagi sebentar lagi.");
+      throw new GalatFailover("Rate limit 429", new GalatAI("Layanan AI sedang sibuk. Coba lagi sebentar lagi."));
+    }
+    if (e instanceof OpenAI.APIConnectionError || e instanceof OpenAI.APIConnectionTimeoutError) {
+      throw new GalatFailover(
+        e.message || "Koneksi ke penyedia AI gagal",
+        new GalatAI("Layanan AI sedang tidak dapat dijangkau. Coba lagi sebentar lagi."),
+      );
     }
     if (e instanceof OpenAI.APIError) {
-      console.error(`AI ${fitur} (River ${permintaan.model}) ditolak (${e.status}):`, e.message);
-      throw new GalatAI(`Layanan AI menolak permintaan (${e.status}). Coba lagi.`);
+      console.error(`AI ${fitur} (${labelPenyedia} / ${permintaan.model}) ditolak (${e.status}):`, e.message);
+      const galatUser = new GalatAI(`Layanan AI menolak permintaan (${e.status}). Coba lagi.`);
+      if (e.status === 401 || e.status === 403 || e.status === 429 || (e.status ?? 0) >= 500) {
+        throw new GalatFailover(`HTTP ${e.status}: ${e.message}`, galatUser);
+      }
+      throw galatUser;
     }
     throw e;
   }
@@ -544,7 +726,7 @@ async function bacaRiver(permintaan: OpenAI.ChatCompletionCreateParamsStreaming,
   return h;
 }
 
-async function lewatOpenAi<S extends z.ZodType>(
+async function lewatOpenAiByok<S extends z.ZodType>(
   opsi: Opsi<S>,
   rekaman: Rekaman,
   kunciAktif: KunciAiAktif,

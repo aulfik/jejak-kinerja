@@ -2,7 +2,8 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { HalamanPublik } from "@/components/halaman-publik";
 import { TautanSosial } from "@/components/tautan-sosial";
-import { bacaKontakAdmin, tautanTelegram, tautanWa } from "@/lib/kontak";
+import { tautanTelegram, tautanWa } from "@/lib/kontak";
+import { ambilKontakAdmin } from "@/lib/kontak-server";
 import { bacaTautanSosial, tautanGithubIsu } from "@/lib/sosial";
 import { FormLaporan } from "./form-laporan";
 
@@ -11,8 +12,10 @@ export const metadata = {
   description: "Hubungi CS Telegram, WhatsApp Bisnis, GitHub, atau media sosial Jejak Kinerja untuk pertanyaan, masukan, atau laporan masalah.",
 };
 
-export default function HalamanKontak() {
-  const { telegram, wa } = bacaKontakAdmin();
+export const revalidate = 60;
+
+export default async function HalamanKontak() {
+  const { telegram, wa } = await ambilKontakAdmin();
   const sosial = bacaTautanSosial();
   const githubIsu = tautanGithubIsu(sosial);
   const sapaan = "Halo CS Jejak Kinerja, saya ingin bertanya:";

@@ -7,7 +7,7 @@ import { tanggalPanjang } from "@/lib/kalender";
 import { hariIniJakarta } from "@/lib/periode";
 import { ambilPersona } from "@/lib/persona-server";
 import { tahunDari } from "@/lib/tahun";
-import { bacaKontakAdmin } from "@/lib/kontak";
+import { ambilKontakAdmin } from "@/lib/kontak-server";
 import { RencanaBelumAda } from "@/components/rencana-belum-ada";
 import { KiatHalaman } from "@/components/onboarding";
 
@@ -51,7 +51,7 @@ export default async function HalamanCatat({
   const rhkPerTahun: Record<number, ReturnType<typeof keRhkPilihan>[]> = {};
   for (const r of [rencanaLalu, rencanaIni]) if (r) rhkPerTahun[r.tahun] = r.rhk.map(keRhkPilihan);
 
-  const [{ data }, kredit, persona, statusDrive] = await Promise.all([
+  const [{ data }, kredit, persona, statusDrive, kontakAdmin] = await Promise.all([
     supabase
       .from("chat_messages")
       .select("id, role, content, draf, created_at")
@@ -60,6 +60,7 @@ export default async function HalamanCatat({
     ambilKreditCached(),
     user ? ambilPersona(supabase, user.id).catch(() => null) : null,
     user ? ambilStatusDrive(supabase, user.id) : null,
+    ambilKontakAdmin(),
   ]);
 
   const awal: PesanChat[] = (data ?? []).reverse().map((m) => ({
@@ -81,8 +82,8 @@ export default async function HalamanCatat({
         namaAsisten={persona?.namaAsisten ?? "Jejak"}
         rhkPerTahun={rhkPerTahun}
         hariIni={hariIni}
-        waAdmin={bacaKontakAdmin().wa}
-        telegramAdmin={bacaKontakAdmin().telegram}
+        waAdmin={kontakAdmin.wa}
+        telegramAdmin={kontakAdmin.telegram}
         kredit={kredit?.saldo ?? null}
         driveTerhubung={Boolean(statusDrive?.terhubung)}
       />
