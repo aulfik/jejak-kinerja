@@ -11,7 +11,7 @@ describe("impor kalender .ics (RFC 5545)", () => {
       "DTSTART:20261201T013000Z",
       "DTEND:20261201T030000Z",
       "SUMMARY:Rapat Koordinasi\\, Evaluasi",
-      " setengah tahun",
+      "  setengah tahun",
       "LOCATION:Ruang Rapat Lantai 2",
       "DESCRIPTION:Membahas progres\\n target triwulan",
       "END:VEVENT",
