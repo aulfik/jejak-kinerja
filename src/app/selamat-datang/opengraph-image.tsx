@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "Jejak Kinerja — Asisten AI Log Harian & Realisasi SKP Dosen ASN";
+export const alt = "Jejak Kinerja — Asisten AI Log Harian & Realisasi SKP ASN dan Dosen";
 export const size = {
   width: 1200,
   height: 630,
@@ -69,7 +69,7 @@ export default function OgImage() {
               maxWidth: "960px",
             }}
           >
-            Asisten cerdas dosen ASN: merapikan cerita menjadi entri log baku dan narasi realisasi per RHK tanpa mengarang angka atau bukti.
+            Asisten cerdas ASN &amp; dosen: merapikan cerita menjadi entri log baku dan narasi realisasi per RHK tanpa mengarang angka atau bukti.
           </div>
         </div>
 

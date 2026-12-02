@@ -25,11 +25,11 @@ export const FITUR: Fitur[] = [
     ],
     sebelum: {
       label: "Cerita Anda",
-      isi: "tadi pagi ngajar Pengantar Statistika kelas B 2 sks, pertemuan 5, materinya uji hipotesis. siangnya rapat prodi soal kurikulum",
+      isi: "ASN Umum: tadi pagi menyelesaikan 2 telaahan staf tata kelola layanan dan siangnya rapat koordinasi SOP.\nDosen: tadi pagi ngajar Pengantar Statistika kelas B 2 SKS pertemuan 5, lalu rapat prodi.",
     },
     sesudah: {
       label: "Draf log",
-      isi: "U-1 · Melaksanakan perkuliahan Pengantar Statistika kelas B pertemuan ke-5 (uji hipotesis) · 2 SKS · Bukti: presensi, BAP\nT-1 · Mengikuti rapat program studi pembahasan kurikulum · 1 Kegiatan · Bukti: undangan, notulen",
+      isi: "U-1 · Menyusun telaahan staf peningkatan tata kelola layanan · 2 Dokumen · Bukti: naskah telaahan, nota dinas\nT-1 · Rapat koordinasi pemutakhiran SOP layanan unit · 1 Kegiatan · Bukti: daftar hadir, notula",
     },
     catatan: ["AI bertanya bila informasi kurang; tidak mengarang angka atau bukti.", "Perintah ingat: menyimpan fakta yang sering dipakai, tanpa kredit."],
     bantuan: "03-mencatat-kegiatan",
@@ -44,10 +44,13 @@ export const FITUR: Fitur[] = [
       "Tekan Susun dengan AI; narasi tersusun per RHK.",
       "Perbaiki lewat chat bila perlu, simpan, lalu salin ke portal.",
     ],
-    sebelum: { label: "Log TW3 untuk U-1", isi: "12 log perkuliahan Pengantar Statistika dan Metodologi Penelitian, 24 pertemuan, BAP dan presensi tercatat." },
+    sebelum: {
+      label: "Log TW3 untuk U-1",
+      isi: "14 log layanan analisis kebijakan dan verifikasi berkas tata kelola, total 18 dokumen selesai dan terdokumentasi di nota dinas.",
+    },
     sesudah: {
       label: "Narasi realisasi",
-      isi: "Telah dilaksanakan perkuliahan Pengantar Statistika (kelas A dan B) dan Metodologi Penelitian sebanyak 24 pertemuan sesuai RPS, dibuktikan dengan BAP dan presensi perkuliahan.",
+      isi: "Telah diselesaikan 18 dokumen telaahan staf dan verifikasi layanan tata kelola unit sesuai standar waktu pelayanan, dibuktikan dengan naskah telaahan dan nota dinas tercatat.",
     },
     catatan: ["RHK tanpa log tidak memakai kredit.", "Periode berjalan menghasilkan draf sementara sampai hari ini."],
     bantuan: "05-realisasi",

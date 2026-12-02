@@ -60,7 +60,7 @@ export async function buatKuitansiPdf(d: DataKuitansi): Promise<Uint8Array> {
   hal.drawText("KUITANSI", { x: kiri, y, size: 20, font: tebal, color: hitam });
   hal.drawText(aman(d.nomor), { x: 595.28 - 40 - tebal.widthOfTextAtSize(aman(d.nomor), 11), y: y + 4, size: 11, font: tebal, color: hitam });
   y -= 18;
-  hal.drawText("Jejak Kinerja - asisten log SKP dan realisasi dosen ASN", { x: kiri, y, size: 9, font: biasa, color: abu });
+  hal.drawText("Jejak Kinerja - asisten log SKP dan realisasi ASN", { x: kiri, y, size: 9, font: biasa, color: abu });
   y -= 14;
   hal.drawLine({ start: { x: kiri, y }, end: { x: 555, y }, thickness: 0.8, color: rgb(0.85, 0.85, 0.83) });
   y -= 26;

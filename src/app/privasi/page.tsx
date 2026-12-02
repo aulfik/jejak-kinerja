@@ -17,9 +17,9 @@ export default function HalamanPrivasi() {
           <h2 className="text-lg font-semibold text-slate-900">1. Tentang Proyek &amp; Pengelola</h2>
           <p>
             <strong>Jejak Kinerja</strong> adalah proyek perangkat lunak sumber terbuka (<em>open-source</em>, lisensi{" "}
-            <strong>AGPL-3.0</strong>) yang dikelola secara independen tanpa badan usaha untuk membantu dosen ASN
-            menyusun log harian dan draf narasi realisasi SKP. Jejak Kinerja tidak berafiliasi dengan BKN,
-            KemenPANRB, Kemdiktisaintek, atau perguruan tinggi mana pun.
+            <strong>AGPL-3.0</strong>) yang dikelola secara independen tanpa badan usaha untuk membantu ASN (pelaksana,
+            pejabat fungsional, maupun dosen) menyusun log harian dan draf narasi realisasi SKP. Jejak Kinerja tidak
+            berafiliasi dengan BKN, KemenPANRB, Kemdiktisaintek, atau instansi mana pun.
           </p>
           <p>
             Jejak Kinerja dapat dijalankan dengan dua cara: (1){" "}

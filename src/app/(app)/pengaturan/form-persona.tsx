@@ -121,7 +121,7 @@ export function FormPersona(props: { admin: IsianPersona; awal: IsianPersona }) 
           onChange={(e) => ubah("instruksi", e.target.value)}
           maxLength={BATAS_INSTRUKSI}
           rows={3}
-          placeholder="Mis. pakai istilah bidang ilmu saya; kalau saya salah ketik nama mata kuliah, koreksi saja tanpa bertanya."
+          placeholder="Mis. pakai istilah bidang kerja saya; kalau saya menyebut nama SOP, proyek, atau mata kuliah singkat, rapikan otomatis tanpa bertanya."
           className="mt-1 w-full rounded-md border border-slate-200 bg-slate-50/60 px-2.5 py-2 text-[14px] text-slate-800 placeholder:text-slate-400"
         />
         <span className="text-[11px] text-slate-500">

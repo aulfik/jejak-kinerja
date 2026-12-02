@@ -248,7 +248,7 @@ export function buatServerMcp(konteks: {
     "jejak://ingatan",
     {
       title: "Ingatan Pengguna",
-      description: "Daftar fakta dan kebiasaan kerja aktif milik dosen untuk konsistensi log.",
+      description: "Daftar fakta dan kebiasaan kerja aktif milik pengguna ASN untuk konsistensi log.",
       mimeType: "application/json",
     },
     async (uri) => {
@@ -1254,7 +1254,7 @@ export function buatServerMcp(konteks: {
     "catat-kegiatan-harian",
     {
       title: "Catat Kegiatan Harian",
-      description: "Template cepat menyusun draf log SKP dari cerita kegiatan dosen sesuai SOUL.md & SKILL.md.",
+      description: "Template cepat menyusun draf log SKP dari cerita kegiatan ASN sesuai SOUL.md & SKILL.md.",
       argsSchema: {
         cerita: z.string().describe("Ringkasan kegiatan hari ini atau beberapa hari terakhir"),
         tanggal: z.string().optional().describe("Tanggal opsional format YYYY-MM-DD"),
@@ -1329,7 +1329,7 @@ export function buatServerMcp(konteks: {
             type: "text" as const,
             text: [
               "Baca `jejak://soul`, `jejak://skill/log-harian`, dan `ambil_rencana_skp`.",
-              "Ubah daftar commit/progres kerja berikut menjadi draf log harian SKP dosen (pilih RHK penelitian, pengajaran, atau penunjang yang paling cocok):",
+              "Ubah daftar commit/progres kerja berikut menjadi draf log harian SKP ASN (pilih RHK penelitian, pengajaran, sistem TI, atau layanan yang paling cocok):",
               tanggal ? `Tanggal: ${tanggal}` : "",
               ringkasanCommit,
               "",

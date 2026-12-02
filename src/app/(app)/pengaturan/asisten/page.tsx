@@ -77,8 +77,8 @@ export default async function HalamanAsisten() {
       <section aria-labelledby="judul-ingatan" className="rounded-lg border border-slate-200 bg-white p-5 space-y-2">
         <h2 id="judul-ingatan" className="text-[15px] font-semibold text-slate-800">Ingatan Asisten</h2>
         <p className="text-[13px] text-slate-600">
-          Hal yang perlu diingat asisten di setiap chat: mata kuliah dan kelas, mahasiswa bimbingan, SK penugasan,
-          atau kebiasaan pencatatan Anda. Dipakai untuk melengkapi draf; cerita Anda tetap yang utama.
+          Hal yang perlu diingat asisten di setiap chat: tugas unit kerja, aplikasi yang dikelola, mata kuliah dan kelas,
+          SK penugasan, atau kebiasaan pencatatan Anda. Dipakai untuk melengkapi draf; cerita Anda tetap yang utama.
         </p>
         <FormIngatan
           awal={ingatan}

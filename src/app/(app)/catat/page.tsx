@@ -1,10 +1,11 @@
 import { ambilSemuaRencanaAktifCached } from "@/lib/data";
 import { ambilStatusDrive } from "@/lib/drive-server";
-import { ambilKreditCached, ambilUserCached, serverSupabase } from "@/lib/sesi-server";
+import { ambilKreditCached, ambilProfilCached, ambilUserCached, serverSupabase } from "@/lib/sesi-server";
 import type { DrafLog } from "@/lib/ai/log";
 import { Chat, type PesanChat } from "./chat";
 import { tanggalPanjang } from "@/lib/kalender";
 import { hariIniJakarta } from "@/lib/periode";
+import { deteksiRumpunPeran } from "@/lib/peran-pengguna";
 import { ambilPersona } from "@/lib/persona-server";
 import { tahunDari } from "@/lib/tahun";
 import { ambilKontakAdmin } from "@/lib/kontak-server";
@@ -53,17 +54,20 @@ export default async function HalamanCatat({
   const rhkPerTahun: Record<number, ReturnType<typeof keRhkPilihan>[]> = {};
   for (const r of [rencanaLalu, rencanaIni]) if (r) rhkPerTahun[r.tahun] = r.rhk.map(keRhkPilihan);
 
-  const [{ data }, kredit, persona, statusDrive, kontakAdmin] = await Promise.all([
+  const [{ data }, kredit, profil, persona, statusDrive, kontakAdmin] = await Promise.all([
     supabase
       .from("chat_messages")
       .select("id, role, content, draf, created_at")
       .order("created_at", { ascending: false })
       .limit(20),
     ambilKreditCached(),
+    ambilProfilCached(),
     user ? ambilPersona(supabase, user.id).catch(() => null) : null,
     user ? ambilStatusDrive(supabase, user.id) : null,
     ambilKontakAdmin(),
   ]);
+
+  const rumpun = deteksiRumpunPeran(profil?.jabatan, profil?.unit_kerja);
 
   const awal: PesanChat[] = (data ?? []).reverse().map((m) => ({
     id: m.id,
@@ -76,11 +80,18 @@ export default async function HalamanCatat({
     <>
       <KiatHalaman kunci="kiat:catat" judul="Cara mencatat">
         <p>Ceritakan kegiatan seperti mengirim pesan, boleh beberapa sekaligus dan boleh menyebut tanggal. Periksa kartu draf, ubah bila perlu, lalu tekan <strong>Setujui</strong>.</p>
-        <p>Ketik <code>ingat: …</code> untuk menyimpan fakta yang sering dipakai, misalnya mata kuliah yang Anda ampu.</p>
+        <p>
+          Ketik <code>ingat: …</code> untuk menyimpan fakta yang sering dipakai, misalnya{" "}
+          {rumpun === "dosen"
+            ? "mata kuliah atau kelas yang Anda ampu"
+            : "nama layanan, proyek sistem, atau nomor SK penugasan"}
+          .
+        </p>
       </KiatHalaman>
       <Chat
         awal={awal}
         isianAwal={isianAwal}
+        rumpunPeran={rumpun}
         namaAsisten={persona?.namaAsisten ?? "Jejak"}
         rhkPerTahun={rhkPerTahun}
         hariIni={hariIni}

@@ -5,7 +5,7 @@ import { bacaTautanSosial } from "@/lib/sosial";
 
 export const metadata = {
   title: "Tentang · Jejak Kinerja",
-  description: "Tujuan, prinsip, dan batasan Jejak Kinerja, asisten log SKP dan realisasi untuk dosen ASN.",
+  description: "Tujuan, prinsip, dan batasan Jejak Kinerja, asisten log SKP dan realisasi untuk ASN dan dosen.",
 };
 
 const PRINSIP = [
@@ -22,9 +22,10 @@ export default function HalamanTentang() {
       <h1 className="text-3xl font-bold tracking-tight text-slate-900">Tentang Jejak Kinerja</h1>
       <div className="mt-6 space-y-4 text-[15px] leading-relaxed text-slate-700">
         <p>
-          Jejak Kinerja dibuat untuk dosen ASN (PNS dan PPPK) yang setiap hari harus mencatat kegiatan di e-Kinerja dan
-          setiap triwulan menyusun narasi realisasi SKP. Pekerjaan administratif itu menyita waktu yang seharusnya
-          dipakai untuk mengajar, meneliti, dan mengabdi.
+          Jejak Kinerja dibuat untuk ASN (PNS, PPPK, pelaksana, pejabat fungsional, tenaga kependidikan, hingga dosen)
+          yang setiap hari perlu mencatat kegiatan di e-Kinerja dan setiap triwulan menyusun narasi realisasi SKP.
+          Pekerjaan administratif itu sering menyita waktu yang seharusnya dipakai untuk pelayanan publik, kajian teknis,
+          mengajar, meneliti, dan mengabdi.
         </p>
         <p>
           Cukup ceritakan kegiatan dengan bahasa sehari-hari. Jejak Kinerja menyusunnya menjadi log per RHK, mengingat

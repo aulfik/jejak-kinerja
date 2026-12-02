@@ -6,13 +6,14 @@ import { KREDIT_AWAL, PAKET_KREDIT, rupiah } from "@/lib/kredit";
 import { TombolTema } from "@/components/pilih-tema";
 import { LogoJejakKinerja } from "@/components/logo";
 import { KakiPublik } from "@/components/halaman-publik";
+import { ContohPeranPublik } from "./contoh-peran";
 
 export const metadata = {
-  title: "Jejak Kinerja · Asisten Log SKP & Realisasi Dosen ASN",
+  title: "Jejak Kinerja · Asisten Log SKP & Realisasi ASN dan Dosen",
   description:
-    "Ceritakan kegiatan harian seperti mengetik pesan santai. AI menyusun log harian SKP dan draf narasi realisasi per RHK yang siap disalin ke portal e-SKP.",
+    "Ceritakan kegiatan harian seperti mengetik pesan santai. AI menyusun log harian SKP dan draf narasi realisasi per RHK yang siap disalin ke portal e-Kinerja.",
   openGraph: {
-    title: "Jejak Kinerja · Asisten Log SKP & Realisasi Dosen ASN",
+    title: "Jejak Kinerja · Asisten Log SKP & Realisasi ASN dan Dosen",
     description:
       "Ceritakan kegiatan harian, AI susun log SKP dan narasi realisasi per RHK tanpa mengarang angka atau bukti.",
     url: "https://jejakkinerja.id",
@@ -75,7 +76,7 @@ export default async function HalamanSelamatDatang() {
         <div className="mx-auto max-w-3xl space-y-6">
           <div className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3.5 py-1 text-[12px] font-medium text-blue-800">
             <Sparkles className="size-3.5 text-blue-600" />
-            <span>Asisten dosen ASN (PNS &amp; PPPK)</span>
+            <span>Asisten ASN (PNS, PPPK, Fungsional &amp; Dosen)</span>
           </div>
 
           <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl sm:leading-[1.15]">
@@ -137,48 +138,7 @@ export default async function HalamanSelamatDatang() {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-            {/* Sebelum */}
-            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
-              <span className="inline-block rounded-md bg-amber-100 px-2.5 py-0.5 text-[12px] font-semibold text-amber-800">
-                Yang Anda ketik (chat santai)
-              </span>
-              <div className="rounded-lg bg-slate-50 p-4 font-mono text-[13px] leading-relaxed text-slate-700 border border-slate-200/80">
-                &ldquo;tadi pagi mengajar Pengantar Statistika kelas B, terus siang rapat tim akreditasi bahas perbaikan LED kriteria 4&rdquo;
-              </div>
-              <p className="text-[12px] text-slate-500">
-                Anda hanya perlu bercerita apa adanya lewat ponsel saat kegiatan selesai.
-              </p>
-            </div>
-
-            {/* Sesudah */}
-            <div className="rounded-xl border border-blue-200 bg-blue-50/40 p-5 shadow-xs space-y-3">
-              <span className="inline-block rounded-md bg-blue-600 px-2.5 py-0.5 text-[12px] font-semibold text-white">
-                Hasil susunan AI
-              </span>
-              <div className="space-y-2.5 text-[12px]">
-                <div className="rounded-md border border-slate-200 bg-white p-3">
-                  <div className="font-semibold text-blue-900">[U-1] Pembelajaran Mata Kuliah</div>
-                  <div className="text-slate-700 mt-1">
-                    <strong>Aktivitas:</strong> Melaksanakan perkuliahan tatap muka Pengantar Statistika Kelas B
-                  </div>
-                  <div className="text-slate-500 text-[11px] mt-0.5">
-                    Volume: 1 Pertemuan · Bukti: Presensi &amp; BAP di sistem akademik
-                  </div>
-                </div>
-
-                <div className="rounded-md border border-slate-200 bg-white p-3">
-                  <div className="font-semibold text-blue-900">[T-1] Tim Task Force Akreditasi</div>
-                  <div className="text-slate-700 mt-1">
-                    <strong>Aktivitas:</strong> Rapat Tim Akreditasi: pemutakhiran data LED Kriteria 4
-                  </div>
-                  <div className="text-slate-500 text-[11px] mt-0.5">
-                    Volume: 1 Dokumen Draf · Bukti: Notula Rapat &amp; Draf LED
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+          <ContohPeranPublik />
         </div>
       </section>
 
@@ -190,7 +150,7 @@ export default async function HalamanSelamatDatang() {
               Alur kerja dalam 4 langkah
             </h2>
             <p className="text-[14px] text-slate-600 max-w-xl mx-auto">
-              Dari awal semester hingga penyusunan realisasi triwulan.
+              Dari penyusunan Rencana SKP tahunan hingga realisasi triwulan dan tahunan.
             </p>
           </div>
 
@@ -300,7 +260,7 @@ export default async function HalamanSelamatDatang() {
                   <ul className="space-y-2.5 text-[13px] text-slate-700">
                     <li className="flex items-center gap-2">
                       <CheckCircle2 className="size-4 text-blue-600 shrink-0" />
-                      <span>Setara ±{Math.floor(p.kredit / 850)} tahun pemakaian dosen biasa</span>
+                      <span>Setara ±{Math.floor(p.kredit / 850)} tahun pemakaian pegawai ASN biasa</span>
                     </li>
                     <li className="flex items-center gap-2">
                       <CheckCircle2 className="size-4 text-blue-600 shrink-0" />
@@ -362,7 +322,7 @@ export default async function HalamanSelamatDatang() {
                 <span>Apakah Jejak Kinerja ini aplikasi resmi pemerintah?</span>
               </h3>
               <p className="text-[13px] leading-relaxed text-slate-600 pl-6">
-                <strong>Bukan.</strong> Jejak Kinerja adalah alat bantu produktivitas independen karya akademisi untuk mempermudah dosen ASN. Aplikasi ini tidak berafiliasi resmi dengan BKN, KemenPANRB, Kemdiktisaintek, maupun kampus mana pun. Pelaporan resmi tetap Anda salin dan kirimkan ke portal e-Kinerja BKN / sistem internal instansi Anda.
+                <strong>Bukan.</strong> Jejak Kinerja adalah alat bantu produktivitas independen untuk mempermudah ASN (pelaksana, fungsional, tenaga kependidikan, maupun dosen). Aplikasi ini tidak berafiliasi resmi dengan BKN, KemenPANRB, Kemdiktisaintek, maupun instansi/kampus mana pun. Pelaporan resmi tetap Anda salin dan kirimkan ke portal e-Kinerja BKN / sistem internal instansi Anda.
               </p>
             </div>
 
@@ -372,7 +332,7 @@ export default async function HalamanSelamatDatang() {
                 <span>Apakah AI bisa salah dalam menyusun narasi?</span>
               </h3>
               <p className="text-[13px] leading-relaxed text-slate-600 pl-6">
-                Bisa. Sistem kami dirancang dengan aturan ketat untuk <em>tidak pernah mengarang</em> fakta atau angka di luar catatan log Anda. Namun, sebagai dosen pemilik kinerja, Anda tetap memiliki kewajiban memeriksa kembali draf narasi sebelum menyalinnya ke portal e-SKP resmi.
+                Bisa. Sistem kami dirancang dengan aturan ketat untuk <em>tidak pernah mengarang</em> fakta atau angka di luar catatan log Anda. Namun, sebagai pegawai pemilik kinerja, Anda tetap memiliki kewajiban memeriksa kembali draf narasi sebelum menyalinnya ke portal e-Kinerja resmi.
               </p>
             </div>
           </div>

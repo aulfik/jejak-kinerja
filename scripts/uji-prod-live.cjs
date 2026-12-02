@@ -10,6 +10,7 @@ const CEK_SEMUA = process.argv.includes("--semua");
 const CEK_JALUR_A = CEK_SEMUA || process.argv.includes("--dengan-jalur-a");
 const CEK_JALUR_B = CEK_SEMUA || process.argv.includes("--dengan-jalur-b");
 const CEK_JALUR_C = CEK_SEMUA || process.argv.includes("--dengan-jalur-c");
+const CEK_JALUR_D = CEK_SEMUA || process.argv.includes("--dengan-jalur-d");
 
 const hasil = [];
 
@@ -47,9 +48,24 @@ async function utama() {
 
   await cek("GET /selamat-datang & /masuk -> 200", async () => {
     const [r1, r2] = await Promise.all([fetch(`${TARGET}/selamat-datang`), fetch(`${TARGET}/masuk`)]);
+    const teksSelamatDatang = await r1.text();
     wajib(r1.status === 200, `/selamat-datang status ${r1.status}`);
     wajib(r2.status === 200, `/masuk status ${r2.status}`);
+    if (CEK_JALUR_D) {
+      wajib(teksSelamatDatang.includes("ASN Fungsional"), "/selamat-datang belum memuat contoh ASN Fungsional");
+    }
   });
+
+  if (CEK_JALUR_D) {
+    await cek("GET /fitur/catat, /bantuan, /tentang, /privasi, /syarat -> 200", async () => {
+      const daftar = await Promise.all(
+        ["/fitur/catat", "/bantuan", "/tentang", "/privasi", "/syarat"].map((p) => fetch(`${TARGET}${p}`)),
+      );
+      for (const r of daftar) {
+        wajib(r.status === 200, `Halaman publik ${r.url} status ${r.status}`);
+      }
+    });
+  }
 
   await cek("GET /llms.txt -> 200 Markdown dokumentasi MCP", async () => {
     const res = await fetch(`${TARGET}/llms.txt`);

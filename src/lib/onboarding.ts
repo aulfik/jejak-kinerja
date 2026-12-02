@@ -64,6 +64,6 @@ export function susunDaftarMulai(d: {
 export const ARTI_ISTILAH = {
   RHK: "Rencana Hasil Kerja: hasil kerja yang Anda janjikan di Rencana SKP. U = utama, T = tambahan.",
   TW: "Triwulan: TW1 Jan–Mar, TW2 Apr–Jun, TW3 Jul–Sep, TW4 Okt–Des. Realisasi disusun per triwulan dan tahunan.",
-  indikator: "Ukuran keberhasilan RHK beserta targetnya, mis. 12 SKS per semester.",
-  satuan: "Satuan jumlah di log, mis. Pertemuan, Dokumen, Kegiatan. Satuan bawaan diambil dari RHK.",
+  indikator: "Ukuran keberhasilan RHK beserta targetnya, mis. 12 dokumen kajian atau 12 SKS per semester.",
+  satuan: "Satuan jumlah di log, mis. Dokumen, Layanan, Pertemuan, Kegiatan. Satuan bawaan diambil dari RHK.",
 } as const;

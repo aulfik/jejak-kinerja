@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Jejak Kinerja",
     short_name: "Jejak Kinerja",
     description:
-      "Asisten AI untuk dosen ASN: ceritakan kegiatan, dapatkan log harian dan realisasi SKP siap salin.",
+      "Asisten AI untuk ASN dan dosen: ceritakan kegiatan harian, dapatkan log SKP dan narasi realisasi siap salin.",
     start_url: "/",
     display: "standalone",
     background_color: "#ffffff",

@@ -45,7 +45,7 @@ export const DAFTAR_ISTILAH: IstilahKinerja[] = [
     ringkas: "Ekspektasi kinerja tahunan yang disepakati pegawai ASN dan Pejabat Penilai.",
     penjelasan:
       "Sasaran Kinerja Pegawai adalah rencana hasil kerja beserta indikator dan target yang menjadi acuan pelaksanaan serta evaluasi kinerja ASN selama satu tahun anggaran.",
-    contoh: "Dosen ASN menyusun SKP tahun 2026 berisi tugas tridarma dan penugasan tambahan dari pimpinan unit.",
+    contoh: "ASN Fungsional/Pelaksana atau Dosen menyusun SKP tahun 2026 berisi tugas pokok jabatan dan penugasan tambahan dari pimpinan unit.",
     rujukan: "PermenPANRB 6/2022",
   },
   {
@@ -66,7 +66,7 @@ export const DAFTAR_ISTILAH: IstilahKinerja[] = [
     ringkas: "Hasil kerja yang Anda janjikan di Rencana SKP (kode U untuk utama, T untuk tambahan).",
     penjelasan:
       "Butir hasil kerja spesifik yang harus dicapai pada periode penilaian. Setiap log harian yang dicatat di Jejak Kinerja ditautkan ke satu RHK agar realisasi triwulan tersusun otomatis.",
-    contoh: "U-1 Pembelajaran Mata Kuliah; U-2 Bimbingan Tugas Akhir; T-1 Tim Task Force Akreditasi.",
+    contoh: "U-1 Layanan Analis & Tata Kelola; U-1 Pembelajaran Mata Kuliah; T-1 Tim Task Force Unit.",
     rujukan: "PermenPANRB 6/2022",
   },
   {
@@ -75,18 +75,18 @@ export const DAFTAR_ISTILAH: IstilahKinerja[] = [
     kategori: "perencanaan",
     ringkas: "Pembagian tugas inti jabatan (U-1, U-2, …) dan penugasan di luar tugas pokok (T-1, T-2, …).",
     penjelasan:
-      "RHK Utama mencerminkan kinerja utama dosen seperti pengajaran, penelitian, dan pengabdian. RHK Tambahan berasal dari penugasan insidental atau kepanitiaan berdasarkan surat tugas.",
-    contoh: "Menjadi anggota panitia seminar atau tim akreditasi fakultas dicatat pada kelompok RHK Tambahan.",
+      "RHK Utama mencerminkan tugas pokok jabatan (mis. pelayanan publik, telaahan staf, pengelolaan sistem, pengajaran, atau penelitian). RHK Tambahan berasal dari penugasan insidental atau kepanitiaan berdasarkan surat tugas.",
+    contoh: "Menjadi anggota tim kerja SOP, panitia pengadaan, atau tim akreditasi dicatat pada kelompok RHK Tambahan.",
   },
   {
     id: "indikator",
     istilah: "Indikator Kinerja Individu",
     singkatan: "IKI",
     kategori: "perencanaan",
-    ringkas: "Ukuran keberhasilan pencapaian RHK, misalnya jumlah SKS, pertemuan, atau dokumen.",
+    ringkas: "Ukuran keberhasilan pencapaian RHK, misalnya jumlah dokumen, layanan, pertemuan, atau SKS.",
     penjelasan:
       "Tolok ukur kuantitas, kualitas, atau waktu yang menyertai setiap RHK. Realisasi periodik harus menjawab indikator yang tercantum agar selaras saat dinilai.",
-    contoh: "Indikator kuantitas: 12 SKS per semester; indikator kualitas: terlaksana sesuai RPS dan standar mutu.",
+    contoh: "Indikator kuantitas: 24 dokumen telaahan per tahun atau 12 SKS per semester; indikator kualitas: sesuai SOP/standar mutu.",
   },
   {
     id: "target",
@@ -95,7 +95,7 @@ export const DAFTAR_ISTILAH: IstilahKinerja[] = [
     ringkas: "Besaran atau nilai capaian yang diharapkan dari setiap indikator RHK.",
     penjelasan:
       "Angka atau kondisi akhir yang ditetapkan di awal tahun atau periode sebagai pembanding dengan realisasi yang dilaporkan pegawai.",
-    contoh: "Target tahunan 2 artikel ilmiah atau minimal 1 laporan pengabdian kepada masyarakat per tahun.",
+    contoh: "Target tahunan 24 laporan layanan atau minimal 1 laporan pengabdian kepada masyarakat per tahun.",
   },
   {
     id: "pejabat-penilai",
@@ -104,7 +104,7 @@ export const DAFTAR_ISTILAH: IstilahKinerja[] = [
     ringkas: "Atasan langsung yang memberikan ekspektasi dan menetapkan predikat kinerja.",
     penjelasan:
       "Atasan yang berwenang melakukan pembinaan, pemantauan bukti dukung, serta menetapkan umpan balik dan predikat kinerja pegawai. AI tidak pernah menetapkan nilai atau predikat kinerja.",
-    contoh: "Ketua Jurusan, Dekan, atau Pimpinan Unit Kerja yang tercantum pada bagian persetujuan Rencana SKP.",
+    contoh: "Kepala Bidang, Kepala Dinas/Unit Kerja, Ketua Jurusan, atau Dekan yang tercantum pada persetujuan Rencana SKP.",
     rujukan: "PermenPANRB 6/2022",
   },
   {
@@ -125,7 +125,7 @@ export const DAFTAR_ISTILAH: IstilahKinerja[] = [
     ringkas: "Narasi pencapaian setiap RHK pada periode tertentu beserta sumber bukti dukungnya.",
     penjelasan:
       "Ringkasan hasil kerja aktual yang disusun dari kumpulan log harian dalam satu triwulan atau sepanjang tahun. Formatnya memuat hasil, angka capaian, rincian, dan sumber data.",
-    contoh: "Terlaksana 16 pertemuan perkuliahan Pengantar Statistika sesuai jadwal; Sumber data: Presensi dan BAP.",
+    contoh: "Telah diselesaikan 18 dokumen telaahan staf sesuai standar waktu; Sumber data: Nota Dinas & Arsip Unit (atau Berita Acara Perkuliahan untuk dosen).",
   },
   {
     id: "predikat-kinerja",
@@ -144,16 +144,16 @@ export const DAFTAR_ISTILAH: IstilahKinerja[] = [
     ringkas: "Catatan aktivitas kerja harian bertanggal yang menjadi bahan penyusunan realisasi.",
     penjelasan:
       "Rekaman kegiatan sehari-hari lengkap dengan tanggal, RHK terkait, uraian hasil, volume, satuan, dan tautan bukti. Semakin rapi log harian dicatat, semakin mudah menyusun realisasi triwulanan.",
-    contoh: "2026-09-16 · U-1 · Melaksanakan kuliah Pengantar Statistika kelas B pertemuan ke-6 · 1 Pertemuan.",
+    contoh: "2026-09-16 · U-1 · Menyusun telaahan staf peningkatan SOP layanan · 1 Dokumen.",
   },
   {
     id: "satuan",
     istilah: "Satuan Kuantitas",
     kategori: "log",
-    ringkas: "Unit pengukuran jumlah pada entri log, mis. Pertemuan, Dokumen, Mahasiswa, atau Kegiatan.",
+    ringkas: "Unit pengukuran jumlah pada entri log, mis. Dokumen, Layanan, Berkas, Pertemuan, atau Kegiatan.",
     penjelasan:
       "Unit penghitungan keluaran agar log dalam satu RHK dapat dijumlahkan secara konsisten di halaman Pohon Kinerja dan Realisasi. Satuan bawaan diambil otomatis dari RHK.",
-    contoh: "Perkuliahan memakai satuan Pertemuan; penyusunan RPS memakai Dokumen; bimbingan memakai Mahasiswa.",
+    contoh: "Penyusunan kajian memakai Dokumen; layanan administrasi memakai Layanan/Berkas; perkuliahan memakai Pertemuan.",
   },
   {
     id: "bukti-dukung",
@@ -161,8 +161,8 @@ export const DAFTAR_ISTILAH: IstilahKinerja[] = [
     kategori: "log",
     ringkas: "Dokumen atau tautan nyata yang membuktikan keluaran hasil kerja benar terjadi.",
     penjelasan:
-      "Arsip resmi yang mencerminkan hasil kerja seperti Berita Acara Perkuliahan, daftar hadir, surat tugas, SK Dekan, notula rapat, artikel terbit, atau sertifikat.",
-    contoh: "Presensi mahasiswa dan BAP di sistem akademik, atau tautan berkas PDF di penyimpanan awan instansi.",
+      "Arsip resmi yang mencerminkan hasil kerja seperti nota dinas, berita acara, surat tugas, tanda terima layanan, daftar hadir, notula rapat, atau sertifikat.",
+    contoh: "Tanda terima layanan/nota dinas pada sistem instansi, berita acara di repositori unit, atau tautan berkas PDF di penyimpanan awan.",
   },
   {
     id: "menunggu-rhk",
@@ -180,17 +180,17 @@ export const DAFTAR_ISTILAH: IstilahKinerja[] = [
     ringkas: "Gaya kalimat SKP yang menonjolkan produk atau pencapaian kerja, bukan proses semata.",
     penjelasan:
       "Sesuai panduan e-SKP, deskripsi kinerja menggunakan kata kerja pencapaian seperti Terlaksana, Tersusun, Termutakhirkan, atau Diselesaikan alih-alih sekadar 'mengikuti' atau 'membuat'.",
-    contoh: "Alih-alih 'Mengikuti rapat kurikulum', tulis 'Tersusun draf pemutakhiran RPS program studi hasil rapat tim'.",
+    contoh: "Alih-alih 'Mengikuti rapat SOP', tulis 'Tersusun draf pemutakhiran SOP layanan unit hasil rapat koordinasi tim'.",
     rujukan: "Panduan e-SKP",
   },
   {
     id: "ingatan-asisten",
     istilah: "Ingatan Asisten & Perintah ingat:",
     kategori: "aplikasi",
-    ringkas: "Fakta tetap yang Anda simpan (mata kuliah, kelas, nomor SK) agar asisten tidak bertanya berulang.",
+    ringkas: "Fakta tetap yang Anda simpan (nama layanan, unit kerja, mata kuliah, nomor SK) agar asisten tidak bertanya berulang.",
     penjelasan:
       "Anda dapat mengetik perintah `ingat: ...` di halaman Catat tanpa memotong kredit, atau menyetujui usulan ingatan yang muncul setelah AI merespons. Data dapat disunting kapan saja di Pengaturan → Asisten.",
-    contoh: "`ingat: saya mengampu Pengantar Statistika kelas A dan B setiap hari Selasa`.",
+    contoh: "`ingat: setiap Senin pagi saya verifikasi berkas mutasi di aplikasi kepegawaian (BKPSDM)`.",
   },
   {
     id: "kredit-ai",

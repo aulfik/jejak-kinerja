@@ -13,15 +13,15 @@ function PratinjauFitur({ slug }: { slug: string }) {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <Tag color="blue">U-1</Tag>
-              <span className="text-[13px] font-semibold text-slate-900">Pembelajaran Mata Kuliah</span>
+              <span className="text-[13px] font-semibold text-slate-900">Layanan Analis &amp; Tata Kelola</span>
             </div>
-            <span className="text-[12px] font-medium text-slate-600">2 SKS · 1 Pertemuan</span>
+            <span className="text-[12px] font-medium text-slate-600">2 Dokumen · Nota Dinas</span>
           </div>
           <p className="text-[13px] text-slate-800">
-            <strong>Hasil:</strong> Terlaksana perkuliahan Pengantar Statistika kelas B pertemuan ke-5 (uji hipotesis) sesuai RPS.
+            <strong>Hasil:</strong> Tersusun 2 dokumen telaahan staf usulan pemutakhiran SOP layanan unit sesuai arahan pimpinan.
           </p>
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-[12px] text-slate-600">
-            <span>Bukti: Presensi &amp; BAP di sistem akademik</span>
+            <span>Bukti: Naskah Telaahan &amp; Nota Dinas (menyesuaikan RHK ASN/Dosen Anda)</span>
             <span className="rounded-md bg-blue-600 px-2.5 py-1 font-medium text-white">Setujui &amp; Simpan</span>
           </div>
         </div>
@@ -36,16 +36,16 @@ function PratinjauFitur({ slug }: { slug: string }) {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <Tag color="purple">TW3</Tag>
-              <span className="text-[13px] font-semibold text-slate-900">U-1 Pembelajaran Mata Kuliah</span>
+              <span className="text-[13px] font-semibold text-slate-900">U-1 Penyusunan Kajian &amp; Layanan Unit</span>
             </div>
             <Tag color="green">Lengkap</Tag>
           </div>
           <p className="text-[13px] leading-relaxed text-slate-700">
-            Terlaksana 24 pertemuan perkuliahan Pengantar Statistika dan Metodologi Penelitian sesuai jadwal dan RPS;
-            Sumber data: Presensi Dosen/Mahasiswa serta Berita Acara Perkuliahan pada sistem akademik;
+            Telah diselesaikan 18 dokumen telaahan staf, verifikasi layanan administrasi, dan pemutakhiran SOP unit sesuai target waktu;
+            Sumber data: Naskah Telaahan, Nota Dinas, dan Arsip Persetujuan pada folder unit.
           </p>
           <div className="flex flex-wrap items-center gap-2 text-[12px] text-slate-600">
-            <span>Dasar: 12 log harian</span>
+            <span>Dasar: 14 log harian</span>
             <span>·</span>
             <span>Siap disalin ke e-Kinerja</span>
           </div>

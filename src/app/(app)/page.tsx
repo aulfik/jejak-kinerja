@@ -205,7 +205,7 @@ export default async function Beranda() {
           <div className="min-w-0">
             <span className="text-slate-500 block text-[11px] uppercase tracking-wider">Jabatan</span>
             <span className="font-medium text-slate-700 truncate block">
-              {profile?.jabatan || "Tenaga Pendidik / Dosen"}
+              {profile?.jabatan || "Pegawai ASN / Fungsional"}
             </span>
           </div>
         </div>

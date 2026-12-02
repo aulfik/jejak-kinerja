@@ -20,6 +20,8 @@ import {
   MAKS_UKURAN_BERKAS_CATAT,
 } from "@/lib/lampiran-catat";
 import { mundurHari } from "@/lib/periode";
+import { ambilContohCatat } from "@/lib/contoh-catat";
+import type { RumpunPeran } from "@/lib/peran-pengguna";
 import { tahunDari } from "@/lib/tahun";
 import type { UsulanLog } from "@/lib/usulan-log";
 
@@ -61,13 +63,6 @@ interface SpeechRecognitionLike {
 }
 
 
-const CONTOH = [
-  "Tadi pagi mengajar Pengantar Statistika kelas B pertemuan ke-5, presensi dan BAP sudah diisi di sistem akademik",
-  "Kemarin membimbing 2 mahasiswa tugas akhir, bab 3 disetujui",
-  "Rekap minggu ini: rapat tim akreditasi Senin membahas LED kriteria 4, ada notulanya",
-  "Jumat ikut webinar penulisan artikel ilmiah, dapat sertifikat",
-];
-
 /** RHK per tahun Rencana SKP; tahun tanpa daftar = Rencana SKP belum ada → log "menunggu RHK". */
 type RhkPerTahun = Record<number, RhkPilihan[]>;
 
@@ -81,9 +76,11 @@ export function Chat(props: {
   /** Saldo kredit saat halaman dimuat; diperbarui lewat router.refresh() setelah setiap langkah AI. */
   kredit?: number | null;
   isianAwal?: string;
+  rumpunPeran?: RumpunPeran;
   namaAsisten?: string;
   driveTerhubung?: boolean;
 }) {
+  const daftarContoh = ambilContohCatat(props.rumpunPeran ?? "netral");
   const [pesan, setPesan] = useState<PesanChat[]>(props.awal);
   const [teks, setTeks] = useState(props.isianAwal ?? "");
   const [lampiran, setLampiran] = useState<{ file: File; pratinjauUrl: string | null }[]>([]);
@@ -620,10 +617,10 @@ export function Chat(props: {
           <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/50 p-5">
             <p className="text-[13px] text-slate-700">
               Ceritakan kegiatan Anda seperti mengetik pesan biasa. Sebutkan buktinya bila ada
-              (presensi, notula, sertifikat). Contoh, klik untuk mencoba:
+              (nota dinas, presensi, notula, sertifikat). Contoh, klik untuk mencoba:
             </p>
             <div className="flex flex-col gap-2">
-              {CONTOH.map((c) => (
+              {daftarContoh.map((c) => (
                 <button
                   key={c}
                   type="button"

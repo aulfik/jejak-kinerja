@@ -115,7 +115,7 @@ function FormMasuk() {
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="nama@kampus.ac.id"
+            placeholder="nama@instansi.go.id"
             className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-[14px] outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
           />
           <button

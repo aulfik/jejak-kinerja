@@ -17,8 +17,8 @@ export default function HalamanSyarat() {
           <h2 className="text-lg font-semibold text-slate-900">1. Ketentuan Umum &amp; Batasan Produk</h2>
           <p>
             <strong>Jejak Kinerja</strong> adalah perangkat lunak sumber terbuka (<em>open-source</em>) independen
-            untuk membantu dosen ASN (PNS maupun PPPK) dalam mencatat kegiatan harian dan menyusun draf narasi capaian
-            kinerja SKP.
+            untuk membantu ASN (PNS, PPPK, pelaksana, pejabat fungsional, dan dosen) dalam mencatat kegiatan harian serta
+            menyusun draf narasi capaian kinerja SKP.
           </p>
           <div className="rounded-md border border-slate-200 bg-slate-50 p-3 text-[13px] text-slate-700">
             <strong>Pemberitahuan Penting:</strong> Jejak Kinerja <strong>bukan aplikasi resmi pemerintah</strong> dan
@@ -69,7 +69,7 @@ export default function HalamanSyarat() {
           <h2 className="text-lg font-semibold text-slate-900">4. Tanggung Jawab Keakuratan Data</h2>
           <p>
             AI hanya bertindak sebagai asisten penyusun draf berdasarkan catatan dan dokumen Anda.{" "}
-            <strong>Anda sebagai dosen dan pemilik SKP bertanggung jawab penuh</strong> untuk:
+            <strong>Anda sebagai pegawai ASN dan pemilik SKP bertanggung jawab penuh</strong> untuk:
           </p>
           <ul className="list-disc pl-5 space-y-1">
             <li>

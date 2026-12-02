@@ -98,9 +98,9 @@ export function AppSidebar({ profile, tahun, logCount, kredit, isAdmin = false }
     if (isMobile) setOpenMobile(false);
   };
 
-  const displayName = profile?.nama || "Dosen ASN";
-  const displayTitle = profile?.jabatan || "Tenaga Pendidik";
-  const displayUnit = profile?.unit_kerja || profile?.instansi || "Universitas";
+  const displayName = profile?.nama || "Pegawai ASN";
+  const displayTitle = profile?.jabatan || "ASN / Fungsional";
+  const displayUnit = profile?.unit_kerja || profile?.instansi || "Instansi";
   const initials = getInitials(profile?.nama);
 
   return (

@@ -50,7 +50,7 @@ export function KakiPublik() {
             <Link href="/" className="inline-flex items-center">
               <LogoJejakKinerja ukuran="sm" />
             </Link>
-            <p className="text-[12px] text-slate-500">Asisten log harian SKP &amp; realisasi untuk dosen ASN.</p>
+            <p className="text-[12px] text-slate-500">Asisten log harian SKP &amp; realisasi untuk ASN dan dosen.</p>
           </div>
           <TautanSosial items={sosial} varian="ringkas" />
         </div>

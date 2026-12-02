@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(process.env.APP_URL || "http://localhost:3000"),
   title: "Jejak Kinerja",
   description:
-    "Asisten AI untuk dosen ASN: ceritakan kegiatan, dapatkan log harian dan realisasi SKP siap salin.",
+    "Asisten AI untuk ASN dan dosen: ceritakan kegiatan harian, dapatkan log SKP dan narasi realisasi siap salin.",
 };
 
 export const viewport: Viewport = {
