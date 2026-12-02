@@ -16,15 +16,17 @@ export const metadata = { title: "Catat · Jejak Kinerja" };
 export default async function HalamanCatat({
   searchParams,
 }: {
-  searchParams: Promise<{ tanggal?: string }>;
+  searchParams: Promise<{ tanggal?: string; isian?: string }>;
 }) {
-  const { tanggal } = await searchParams;
-  // Dari Kalender: isi awal cerita dengan tanggal yang dipilih (bisa diubah pengguna).
+  const { tanggal, isian } = await searchParams;
+  // Dari Kalender (.ics) atau sel tanggal Kalender: isi awal cerita.
   const hariIni = hariIniJakarta();
+  const isianDariQuery = isian?.trim() ? isian.trim().slice(0, 3500) : undefined;
   const isianAwal =
-    tanggal && /^\d{4}-\d{2}-\d{2}$/.test(tanggal) && tanggal <= hariIni
+    isianDariQuery ??
+    (tanggal && /^\d{4}-\d{2}-\d{2}$/.test(tanggal) && tanggal <= hariIni
       ? `Pada ${tanggalPanjang(tanggal)}: `
-      : undefined;
+      : undefined);
   const tahunIni = tahunDari(hariIni);
 
   const [supabase, user, semuaRencana] = await Promise.all([

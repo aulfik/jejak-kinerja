@@ -3,13 +3,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CalendarArrowDown, Check, Copy, ExternalLink, FolderCheck, Link2Off, Puzzle, Send } from "lucide-react";
+import { CalendarArrowDown, CalendarPlus, Check, Copy, ExternalLink, FolderCheck, Link2Off, Puzzle, Send } from "lucide-react";
 import { Button, Tag, inputClass, selectClass } from "@/components/notion/ui";
 import { usePenjagaPerubahan } from "@/components/penjaga-perubahan";
 import { TombolPickerDrive } from "@/components/tombol-picker-drive";
 import type { PilihanDrive, StatusDrive } from "@/lib/drive";
 import { resetCacheStatusDriveKlien } from "@/lib/drive-picker-client";
-import { LABEL_PERIODE, PERIODE } from "@/lib/periode";
+import { susunCeritaDariAcara, uraiIcal, type AcaraKalenderIcs } from "@/lib/ical-impor";
+import { hariIniJakarta, LABEL_PERIODE, PERIODE } from "@/lib/periode";
 
 const PERIODE_TW = PERIODE.filter((p) => p !== "Tahunan");
 
@@ -80,6 +81,46 @@ export function KartuIntegrasi({
   const [tahunIcal, setTahunIcal] = useState(String(tahunAktif));
   const [periodeIcal, setPeriodeIcal] = useState("semua");
   const [sertakanLibur, setSertakanLibur] = useState(true);
+  const [acaraIcal, setAcaraIcal] = useState<AcaraKalenderIcs[]>([]);
+  const [pilihIcal, setPilihIcal] = useState<Record<string, boolean>>({});
+  const [hanyaLewatIcal, setHanyaLewatIcal] = useState(true);
+  const [galatIcalImpor, setGalatIcalImpor] = useState<string | null>(null);
+  const [namaFileIcal, setNamaFileIcal] = useState<string | null>(null);
+
+  async function bacaFileIcal(file: File | undefined) {
+    if (!file) return;
+    setGalatIcalImpor(null);
+    if (file.size > 5 * 1024 * 1024) {
+      setGalatIcalImpor("Ukuran berkas kalender maksimal 5 MB.");
+      return;
+    }
+    try {
+      const isi = await file.text();
+      const daftar = uraiIcal(isi, hariIniJakarta(), { maksAcara: 150 });
+      setNamaFileIcal(file.name);
+      setAcaraIcal(daftar);
+      const awalDipilih: Record<string, boolean> = {};
+      daftar
+        .filter((a) => a.sudahLewat)
+        .slice(0, 5)
+        .forEach((a) => {
+          awalDipilih[a.uid] = true;
+        });
+      setPilihIcal(awalDipilih);
+      if (daftar.length === 0) {
+        setGalatIcalImpor("Tidak ada agenda VEVENT yang terbaca dari berkas .ics tersebut.");
+      }
+    } catch {
+      setGalatIcalImpor("Berkas kalender .ics tidak dapat dibaca.");
+    }
+  }
+
+  function kirimAcaraKeCatat() {
+    const dipilih = acaraIcal.filter((a) => pilihIcal[a.uid]).slice(0, 10);
+    const cerita = susunCeritaDariAcara(dipilih);
+    if (!cerita) return;
+    router.push(`/catat?isian=${encodeURIComponent(cerita)}`);
+  }
 
   const [telegram, setTelegram] = useState<StatusTelegramIntegrasi>(telegramAwal);
   const [sibukTelegram, setSibukTelegram] = useState(false);
@@ -317,7 +358,7 @@ export function KartuIntegrasi({
           <div className="flex min-w-0 items-center gap-2">
             <CalendarArrowDown className="size-4 text-blue-600 shrink-0" aria-hidden="true" />
             <h2 id="judul-ical" className="text-[15px] font-semibold text-slate-900">
-              Ekspor Kalender (iCal .ics)
+              Kalender iCal (.ics): Ekspor &amp; Saran Log
             </h2>
           </div>
           <Tag color="blue" className="shrink-0">
@@ -379,6 +420,107 @@ export function KartuIntegrasi({
             <CalendarArrowDown className="size-3.5" aria-hidden="true" />
             <span>Unduh berkas .ics</span>
           </a>
+        </div>
+
+        <div className="border-t border-slate-200 pt-3 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-[13px] font-semibold text-slate-800">Impor jadwal .ics menjadi saran draf log</h3>
+              <p className="text-[11px] text-slate-500">
+                Berkas dibaca langsung di browser Anda (tidak diunggah ke server). Pilih agenda yang sudah terlaksana
+                untuk dijadikan draf di Catat.
+              </p>
+            </div>
+            <label className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[5px] border border-slate-200 bg-white px-2.5 text-[12px] font-medium text-slate-700 hover:bg-slate-50">
+              <CalendarPlus className="size-3.5 text-blue-600" aria-hidden="true" />
+              <span>{namaFileIcal ? "Ganti berkas .ics" : "Pilih berkas .ics"}</span>
+              <input
+                type="file"
+                accept=".ics,text/calendar"
+                aria-label="Impor berkas kalender .ics"
+                className="hidden"
+                onChange={(e) => {
+                  void bacaFileIcal(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+          </div>
+
+          {galatIcalImpor && (
+            <p role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-1.5 text-[12px] text-red-800">
+              {galatIcalImpor}
+            </p>
+          )}
+
+          {acaraIcal.length > 0 && (() => {
+            const daftarTampil = acaraIcal.filter((a) => !hanyaLewatIcal || a.sudahLewat);
+            const jumlahDipilih = acaraIcal.filter((a) => pilihIcal[a.uid]).length;
+            return (
+              <div className="space-y-2 rounded-md border border-slate-200 bg-slate-50/70 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                  <span className="font-medium text-slate-700">
+                    {namaFileIcal} · {daftarTampil.length} agenda ditampilkan ({jumlahDipilih} dipilih, maks. 10)
+                  </span>
+                  <label className="flex items-center gap-1.5 text-slate-600 select-none">
+                    <input
+                      type="checkbox"
+                      checked={hanyaLewatIcal}
+                      onChange={(e) => setHanyaLewatIcal(e.target.checked)}
+                      className="size-3.5 rounded border-slate-300"
+                    />
+                    <span>Hanya acara s.d. hari ini</span>
+                  </label>
+                </div>
+
+                {daftarTampil.length === 0 ? (
+                  <p className="text-[12px] text-slate-500">Tidak ada agenda sesuai filter tanggal.</p>
+                ) : (
+                  <div className="max-h-48 space-y-1 overflow-y-auto rounded border border-slate-200 bg-white p-2">
+                    {daftarTampil.slice(0, 40).map((a) => {
+                      const dicentang = Boolean(pilihIcal[a.uid]);
+                      return (
+                        <label
+                          key={a.uid}
+                          className="flex cursor-pointer items-start gap-2 rounded px-2 py-1 text-[12px] hover:bg-slate-50"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={dicentang}
+                            disabled={!dicentang && jumlahDipilih >= 10}
+                            onChange={(e) =>
+                              setPilihIcal((prev) => ({ ...prev, [a.uid]: e.target.checked }))
+                            }
+                            className="mt-0.5 size-3.5 rounded border-slate-300"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <span className="font-medium text-slate-800">{a.judul}</span>
+                            <span className="block text-[11px] text-slate-500">
+                              {a.tanggal}
+                              {a.jamMulai ? ` · ${a.jamMulai}${a.jamSelesai ? `-${a.jamSelesai}` : ""}` : ""}
+                              {a.lokasi ? ` · ${a.lokasi}` : ""}
+                            </span>
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="blue"
+                    size="xs"
+                    disabled={jumlahDipilih === 0}
+                    onClick={kirimAcaraKeCatat}
+                  >
+                    Susun draf di Catat ({jumlahDipilih})
+                  </Button>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       </section>
 

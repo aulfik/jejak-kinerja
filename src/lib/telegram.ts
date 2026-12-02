@@ -139,6 +139,24 @@ export const SkemaWebhookTelegram = z.object({
         })
         .optional(),
       text: z.string().max(4000).optional(),
+      caption: z.string().max(4000).optional(),
+      voice: z
+        .object({
+          file_id: z.string().min(1),
+          duration: z.number().optional(),
+          mime_type: z.string().optional(),
+          file_size: z.number().optional(),
+        })
+        .optional(),
+      audio: z
+        .object({
+          file_id: z.string().min(1),
+          duration: z.number().optional(),
+          mime_type: z.string().optional(),
+          file_name: z.string().optional(),
+          file_size: z.number().optional(),
+        })
+        .optional(),
     })
     .optional(),
   callback_query: z

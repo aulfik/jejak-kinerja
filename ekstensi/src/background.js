@@ -4,7 +4,7 @@
 importScripts("config.js");
 const K = globalThis.JK_KONFIG;
 const MASA_CACHE_MS = 5 * 60 * 1000;
-const AKSI_POPUP = new Set(["kirimKode", "verifikasi", "masukGoogle", "keluar"]);
+const AKSI_POPUP = new Set(["kirimKode", "verifikasi", "masukGoogle", "keluar", "catatCepat", "setujuiDraf"]);
 
 function base64Url(bytes) {
   let biner = "";
@@ -220,6 +220,24 @@ const aksi = {
     const r = await api("/api/ekstensi/impor/realisasi", {
       method: "POST",
       body: JSON.stringify({ tahun, periode, items }),
+    });
+    if (r.ok && (await baca("sesi"))) {
+      await chrome.storage.local.remove("cache");
+    }
+    return r;
+  },
+
+  async catatCepat({ pesan }) {
+    return api("/api/ekstensi/catat", {
+      method: "POST",
+      body: JSON.stringify({ pesan }),
+    });
+  },
+
+  async setujuiDraf({ pesanId, indeks }) {
+    const r = await api("/api/ekstensi/catat/setujui", {
+      method: "POST",
+      body: JSON.stringify({ pesanId, indeks }),
     });
     if (r.ok && (await baca("sesi"))) {
       await chrome.storage.local.remove("cache");

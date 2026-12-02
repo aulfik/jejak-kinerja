@@ -204,7 +204,11 @@ Pemetaan tidak lagi dibatasi pada aplikasi kinerja dosen, melainkan dibandingkan
 2. **Tahap 2 — Kontrol Operasional `/admin`:** Implementasi konfigurasi Penyedia AI + API Key & Base URL (Utama + Cadangan + Uji Koneksi + Failover) serta edit CS Telegram & WhatsApp Bisnis CS di `/admin/pengaturan`.
 3. **Tahap 3 — Dashboard Token River AI:** Perluas `ai_usage` (`x-river-request-id`, `biaya_usd`), tambah `tarif_model` & `ledger_penyedia`, dan bangun `/admin/token`.
 4. **Tahap 4 — Server MCP (`/api/mcp`):** Bangun autentikasi `mcp_token`, resources (`SOUL.md` + `SKILL.md`), dan tools ber-RLS untuk AI harness.
-5. **Tahap 5: Pengerasan Layanan AI & MCP**
+5. **Tahap 5: Pengerasan Layanan AI & MCP (Selesai)**
    - **5A (Keamanan & Audit MCP):** *rate limiter* + batas konkurensi per user/token, validasi `Origin` + CORS `OPTIONS` + batas payload `/api/mcp`, tabel & UI `mcp_audit_log`, dan *idempotency key* pada `simpan_log_terverifikasi`.
    - **5B (Observabilitas, Privasi & BYOK):** kolom `ai_usage.saluran` + breakdown di `/admin/token`, endpoint `/api/health`, peringatan Telegram admin ber-cooldown, `redaksiSensitif()` (NIP, NIK, nomor HP, token/API key), serta tombol Uji Koneksi dan dukungan penyedia `openai_kompatibel` (Base URL kustom) pada BYOK.
    - **5C (Ekosistem & UX AI):** OAuth 2.1 + PKCE untuk konektor MCP, `/llms.txt`, perluasan tool MCP simetris dengan `outputSchema`, *streaming* progres `/catat` dengan pembatalan `AbortSignal`, serta pemisahan profil peran non-dosen di `SOUL.md`.
+6. **Tahap 6 Jalur A: Kecepatan Input & Retensi Pengguna (Selesai)**
+   - **A1 (Voice-to-Log):** tombol dikte suara (`SpeechRecognition` `id-ID` + fallback rekam audio `MediaRecorder` ke `/api/catat/transkrip`) pada `/catat`, modul transkripsi OpenAI-kompatibel `transkripAudioServer`, dan dukungan *voice note*/audio di webhook Bot Telegram.
+   - **A2 (Impor Kalender `.ics` → Saran Draf Log):** parser RFC 5545 lokal di browser (`src/lib/ical-impor.ts`), checklist agenda di `/integrasi`, dan penerusan saran cerita ke `/catat?isian=...`.
+   - **A3 (Quick Capture Ekstensi Chrome):** endpoint `/api/ekstensi/catat` (`saluran: "ekstensi"`) & `/api/ekstensi/catat/setujui`, serta blok **Catat Cepat (AI)** di popup ekstensi Chrome dengan persetujuan pengguna per entri.

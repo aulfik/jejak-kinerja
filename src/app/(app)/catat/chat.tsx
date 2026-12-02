@@ -7,7 +7,7 @@ import { usePenjagaPerubahan } from "@/components/penjaga-perubahan";
 import { tautanTelegram, tautanWa } from "@/lib/kontak";
 import type { DrafLog, EntriLog } from "@/lib/ai/log";
 import { PageHeader, Callout, Tag, inputClass, selectClass } from "@/components/notion/ui";
-import { Check, FileText, Loader2, Paperclip, X } from "lucide-react";
+import { Check, FileText, Loader2, Mic, Paperclip, Square, X } from "lucide-react";
 import { IndikatorAi } from "@/components/indikator-ai";
 import { useToast } from "@/components/toast";
 import { rapikanDrafLog } from "@/lib/draf-log";
@@ -33,6 +33,32 @@ export type PesanChat = {
 };
 
 type RhkPilihan = { id: string; code: string; shortTitle: string; defaultSatuan: string | null };
+
+interface SpeechRecognitionResultAlternativeLike {
+  transcript: string;
+}
+
+interface SpeechRecognitionResultLike {
+  isFinal: boolean;
+  length: number;
+  0?: SpeechRecognitionResultAlternativeLike;
+}
+
+interface SpeechRecognitionEventLike {
+  resultIndex: number;
+  results: ArrayLike<SpeechRecognitionResultLike>;
+}
+
+interface SpeechRecognitionLike {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: { error?: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
 
 
 const CONTOH = [
@@ -64,6 +90,8 @@ export function Chat(props: {
   const [simpanDrive, setSimpanDrive] = useState(Boolean(props.driveTerhubung));
   const [seretAktif, setSeretAktif] = useState(false);
   const [sibuk, setSibuk] = useState(false);
+  const [merekamSuara, setMerekamSuara] = useState(false);
+  const [mentranskrip, setMentranskrip] = useState(false);
   const [tahapProses, setTahapProses] = useState<string | null>(null);
   const [galat, setGalat] = useState<string | null>(null);
   const [kreditHabis, setKreditHabis] = useState<string | null>(null);
@@ -73,6 +101,9 @@ export function Chat(props: {
   const akhir = useRef<HTMLDivElement>(null);
   const inputFileRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const speechRef = useRef<SpeechRecognitionLike | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
   const lampiranRef = useRef(lampiran);
   lampiranRef.current = lampiran;
   const pesanAwalIdsRef = useRef<Set<string>>(new Set(props.awal.map((m) => m.id)));
@@ -103,8 +134,128 @@ export function Chat(props: {
       lampiranRef.current.forEach((l) => {
         if (l.pratinjauUrl) URL.revokeObjectURL(l.pratinjauUrl);
       });
+      speechRef.current?.stop();
+      if (recorderRef.current && recorderRef.current.state !== "inactive") {
+        recorderRef.current.stop();
+      }
     };
   }, []);
+
+  function tempelTeksSuara(potongan: string) {
+    const bersih = potongan.trim();
+    if (!bersih) return;
+    setTeks((lama) => {
+      const rapih = lama.trimEnd();
+      return rapih ? `${rapih} ${bersih}` : bersih;
+    });
+  }
+
+  async function unggahAudioTranskrip(blob: Blob) {
+    setMentranskrip(true);
+    setGalat(null);
+    try {
+      const form = new FormData();
+      const tipe = blob.type || "audio/webm";
+      const ext = tipe.includes("ogg") ? "ogg" : tipe.includes("mp4") ? "m4a" : "webm";
+      form.append("audio", blob, `rekaman.${ext}`);
+      const res = await fetch("/api/catat/transkrip", { method: "POST", body: form });
+      const json = (await res.json().catch(() => ({}))) as { teks?: string; galat?: string };
+      if (!res.ok || !json.teks) {
+        setGalat(json.galat ?? "Gagal mengubah suara menjadi teks.");
+        return;
+      }
+      tempelTeksSuara(json.teks);
+      tampilToast("Rekaman suara berhasil ditranskrip.");
+    } catch {
+      setGalat("Gangguan jaringan saat mentranskrip rekaman suara.");
+    } finally {
+      setMentranskrip(false);
+    }
+  }
+
+  async function toggleRekamSuara() {
+    if (merekamSuara) {
+      if (speechRef.current) {
+        speechRef.current.stop();
+        speechRef.current = null;
+      }
+      if (recorderRef.current && recorderRef.current.state !== "inactive") {
+        recorderRef.current.stop();
+      }
+      setMerekamSuara(false);
+      return;
+    }
+
+    setGalat(null);
+    const w = window as unknown as {
+      SpeechRecognition?: new () => SpeechRecognitionLike;
+      webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+    };
+    const SpeechCtor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+
+    if (SpeechCtor) {
+      try {
+        const rec = new SpeechCtor();
+        rec.lang = "id-ID";
+        rec.continuous = true;
+        rec.interimResults = false;
+        rec.onresult = (ev) => {
+          const bagian: string[] = [];
+          for (let i = ev.resultIndex; i < ev.results.length; i++) {
+            const item = ev.results[i];
+            if (item?.isFinal && item[0]?.transcript) {
+              bagian.push(item[0].transcript);
+            }
+          }
+          if (bagian.length) tempelTeksSuara(bagian.join(" "));
+        };
+        rec.onerror = (ev) => {
+          setMerekamSuara(false);
+          speechRef.current = null;
+          if (ev.error && ev.error !== "aborted" && ev.error !== "no-speech") {
+            setGalat("Dikte suara terhenti atau izin mikrofon ditolak.");
+          }
+        };
+        rec.onend = () => {
+          setMerekamSuara(false);
+          speechRef.current = null;
+        };
+        speechRef.current = rec;
+        rec.start();
+        setMerekamSuara(true);
+        return;
+      } catch {
+        speechRef.current = null;
+      }
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setGalat("Browser ini tidak mendukung perekaman suara atau dikte langsung.");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const rec = new MediaRecorder(stream);
+      chunksRef.current = [];
+      rec.ondataavailable = (e) => {
+        if (e.data.size > 0) chunksRef.current.push(e.data);
+      };
+      rec.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunksRef.current, { type: rec.mimeType || "audio/webm" });
+        chunksRef.current = [];
+        recorderRef.current = null;
+        setMerekamSuara(false);
+        if (blob.size > 0) void unggahAudioTranskrip(blob);
+      };
+      recorderRef.current = rec;
+      rec.start();
+      setMerekamSuara(true);
+    } catch {
+      setGalat("Izin mikrofon ditolak atau tidak tersedia pada perangkat ini.");
+    }
+  }
 
   function tambahLampiran(files: FileList | File[]) {
     const masuk = Array.from(files);
@@ -612,6 +763,31 @@ export function Chat(props: {
             className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors disabled:opacity-50"
           >
             <Paperclip className="size-4" />
+          </button>
+          <button
+            type="button"
+            disabled={sibuk || mentranskrip}
+            onClick={() => void toggleRekamSuara()}
+            aria-label={merekamSuara ? "Hentikan rekaman suara" : "Rekam suara untuk cerita kegiatan"}
+            aria-pressed={merekamSuara}
+            title={
+              merekamSuara
+                ? "Klik untuk menghentikan rekaman suara"
+                : "Dikte atau rekam suara menjadi teks cerita"
+            }
+            className={`flex size-10 shrink-0 items-center justify-center rounded-lg border transition-colors disabled:opacity-50 ${
+              merekamSuara
+                ? "border-red-300 bg-red-50 text-red-700 hover:bg-red-100"
+                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            {mentranskrip ? (
+              <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+            ) : merekamSuara ? (
+              <Square className="size-3.5 fill-current" aria-hidden="true" />
+            ) : (
+              <Mic className="size-4" aria-hidden="true" />
+            )}
           </button>
           <textarea
             value={teks}

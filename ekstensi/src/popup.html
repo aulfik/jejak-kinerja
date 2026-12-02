@@ -47,6 +47,19 @@
         <button type="button" id="tombol-sinkron">Sinkronkan</button>
         <button type="button" class="kedua" id="tombol-app">Buka Jejak Kinerja</button>
       </div>
+      <form id="form-catat-cepat" class="kotak-catat">
+        <label for="input-catat-cepat">Catat Cepat (AI)</label>
+        <textarea
+          id="input-catat-cepat"
+          rows="2"
+          maxlength="4000"
+          placeholder="Ceritakan kegiatan singkat hari ini..."
+        ></textarea>
+        <div class="baris">
+          <button type="submit" id="tombol-catat-cepat">Susun draf</button>
+        </div>
+        <div id="hasil-catat-cepat" hidden></div>
+      </form>
       <button type="button" class="tautan" id="tombol-keluar">Keluar</button>
     </section>
 

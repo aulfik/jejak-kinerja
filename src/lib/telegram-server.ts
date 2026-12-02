@@ -78,3 +78,39 @@ export async function perbaruiTombolTelegram(p: {
     // Abaikan jika pesan terlalu lama atau tombol sudah dihapus.
   }
 }
+
+export async function unduhBerkasTelegram(fileId: string): Promise<
+  | { ok: true; buffer: Buffer; namaBerkas: string }
+  | { ok: false; galat: string }
+> {
+  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
+  if (!token) return { ok: false, galat: "Token Bot Telegram belum dikonfigurasi." };
+
+  try {
+    const infoRes = await fetch(
+      `https://api.telegram.org/bot${token}/getFile?file_id=${encodeURIComponent(fileId)}`,
+    );
+    const infoJson = (await infoRes.json().catch(() => null)) as {
+      ok?: boolean;
+      result?: { file_path?: string; file_size?: number };
+    } | null;
+
+    const filePath = infoJson?.result?.file_path;
+    if (!infoRes.ok || !infoJson?.ok || !filePath) {
+      return { ok: false, galat: "Gagal mengambil info berkas suara dari Telegram." };
+    }
+    if ((infoJson.result?.file_size ?? 0) > 10 * 1024 * 1024) {
+      return { ok: false, galat: "Ukuran voice note terlalu besar (maksimal 10 MB)." };
+    }
+
+    const fileRes = await fetch(`https://api.telegram.org/file/bot${token}/${filePath}`);
+    if (!fileRes.ok) {
+      return { ok: false, galat: "Gagal mengunduh berkas suara dari Telegram." };
+    }
+    const ab = await fileRes.arrayBuffer();
+    const namaBerkas = filePath.split("/").pop() || "voice.ogg";
+    return { ok: true, buffer: Buffer.from(ab), namaBerkas };
+  } catch {
+    return { ok: false, galat: "Gangguan jaringan saat mengunduh voice note Telegram." };
+  }
+}

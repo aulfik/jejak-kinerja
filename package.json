@@ -17,6 +17,7 @@
     "uji:ai": "node scripts/uji-ai.cjs",
     "uji:e2e": "playwright test",
     "uji:e2e:prod": "node scripts/uji-e2e-prod.cjs",
+    "uji:prod": "node scripts/uji-prod-live.cjs",
     "biaya": "node scripts/biaya.cjs",
     "ekstensi:bangun": "node scripts/bangun-ekstensi.cjs",
     "pantau": "node scripts/pantau/server.cjs",

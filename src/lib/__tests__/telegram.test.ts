@@ -98,4 +98,37 @@ describe("bot telegram (T3)", () => {
     });
     expect(parsedCb.success).toBe(true);
   });
+
+  it("menerima payload webhook telegram berisi voice note dan audio", () => {
+    const parsedVoice = SkemaWebhookTelegram.safeParse({
+      update_id: 100,
+      message: {
+        message_id: 77,
+        chat: { id: 12345, type: "private" },
+        voice: {
+          file_id: "AwACAgIAAxkBAAIB",
+          duration: 12,
+          mime_type: "audio/ogg",
+          file_size: 24500,
+        },
+      },
+    });
+    expect(parsedVoice.success).toBe(true);
+
+    const parsedAudio = SkemaWebhookTelegram.safeParse({
+      update_id: 101,
+      message: {
+        message_id: 78,
+        chat: { id: 12345 },
+        caption: "Catatan rapat pagi",
+        audio: {
+          file_id: "CQACAgIAAxkBAAIC",
+          file_name: "rapat.m4a",
+          mime_type: "audio/mp4",
+          file_size: 40000,
+        },
+      },
+    });
+    expect(parsedAudio.success).toBe(true);
+  });
 });
