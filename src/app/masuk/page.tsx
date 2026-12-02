@@ -4,10 +4,12 @@ import Link from "next/link";
 import { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { LogoJejakKinerja } from "@/components/logo";
+import { tujuanNextAman } from "@/lib/mcp-oauth";
 
 function FormMasuk() {
   const router = useRouter();
   const params = useSearchParams();
+  const nextAman = tujuanNextAman(params.get("next"));
 
   const [email, setEmail] = useState("");
   const [kode, setKode] = useState("");
@@ -19,7 +21,11 @@ function FormMasuk() {
 
   async function masukGoogle() {
     setPesan(null);
-    const res = await fetch("/api/auth/google", { method: "POST" }).catch(() => null);
+    const res = await fetch("/api/auth/google", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ next: nextAman }),
+    }).catch(() => null);
     const json = await res?.json().catch(() => null);
     if (!res?.ok || !json?.url) {
       setPesan(json?.galat ?? "Masuk dengan Google belum tersedia. Gunakan kode email di bawah.");
@@ -61,7 +67,7 @@ function FormMasuk() {
       setPesan(json?.galat ?? "Kode salah atau sudah kedaluwarsa.");
       return;
     }
-    router.replace("/");
+    router.replace(nextAman);
     router.refresh();
   }
 

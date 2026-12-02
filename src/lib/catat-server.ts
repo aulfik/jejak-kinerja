@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { GalatAI, panggilTerstruktur, type SaluranAi } from "@/lib/ai/klien";
+import { GalatAI, GalatDibatalkan, panggilTerstruktur, type SaluranAi } from "@/lib/ai/klien";
 import type { BlokKonten } from "@/lib/ai/konversi";
 import { SkemaDrafLog, SYSTEM_LOG, type DrafLog } from "@/lib/ai/log";
 import { ambilRencanaAktif, mundurHari, namaHari } from "@/lib/data";
@@ -92,7 +92,15 @@ async function simpanPerintahIngat(
 
 export type HasilCatat =
   | { ok: true; pesanId?: string; draf: DrafLog; pesanTersimpan?: string; tanpaKuota?: boolean }
-  | { ok: false; status: number; galat: string; kreditHabis?: boolean; saldo?: number; perkiraan?: number };
+  | {
+      ok: false;
+      status: number;
+      galat: string;
+      dibatalkan?: boolean;
+      kreditHabis?: boolean;
+      saldo?: number;
+      perkiraan?: number;
+    };
 
 export async function jalankanCatat(p: {
   supabase: SupabaseClient;
@@ -103,6 +111,8 @@ export async function jalankanCatat(p: {
   gambarLampiran?: BlokKonten[];
   gunakanServiceScope?: boolean;
   saluran?: SaluranAi;
+  signal?: AbortSignal;
+  onTahap?: (tahap: string, pesan: string) => void;
 }): Promise<HasilCatat> {
   const {
     supabase,
@@ -113,7 +123,13 @@ export async function jalankanCatat(p: {
     gambarLampiran = [],
     gunakanServiceScope = false,
     saluran = "web",
+    signal,
+    onTahap,
   } = p;
+
+  if (signal?.aborted) {
+    return { ok: false, status: 499, galat: "Penyusunan draf dibatalkan.", dibatalkan: true };
+  }
 
   // "ingat: …" disimpan langsung ke ingatan, tanpa AI dan tanpa kredit (hanya pesan teks murni).
   if (namaLampiran.length === 0) {
@@ -136,6 +152,7 @@ export async function jalankanCatat(p: {
     return { ok: false, status: 400, galat: "Masukkan Rencana SKP dulu sebelum mencatat kegiatan." };
   }
 
+  onTahap?.("kredit", "Memeriksa Rencana SKP dan saldo kredit…");
   const permintaanId = crypto.randomUUID();
   const tolak = await tahanKreditAtauTolak(supabase, "log", permintaanId, uidFilter);
   if (tolak) {
@@ -155,6 +172,11 @@ export async function jalankanCatat(p: {
     };
   }
 
+  if (signal?.aborted) {
+    return { ok: false, status: 499, galat: "Penyusunan draf dibatalkan.", dibatalkan: true };
+  }
+
+  onTahap?.("konteks", "Membaca konteks log dan RHK aktif…");
   const ceritaUntukCari = pesan || namaLampiran.join(" ");
   const [{ data: logs }, { data: riwayat }, pengguna, { data: logLama }] = await Promise.all([
     supabase
@@ -244,11 +266,13 @@ export async function jalankanCatat(p: {
 
   const kontenAi: BlokKonten[] = [{ type: "text", text: konteks }, ...gambarLampiran];
 
+  onTahap?.("ai", "Menyusun draf log dari cerita Anda…");
   try {
     let draf = await panggilTerstruktur({
       permintaanId,
       fitur: "log",
       saluran,
+      signal,
       system: SYSTEM_LOG,
       konten: kontenAi,
       skema: SkemaDrafLog,
@@ -258,6 +282,12 @@ export async function jalankanCatat(p: {
       userId,
     });
 
+    if (signal?.aborted) {
+      await supabase.from("chat_messages").delete().eq("id", pesanUser.id).eq("user_id", userId);
+      return { ok: false, status: 499, galat: "Penyusunan draf dibatalkan.", dibatalkan: true };
+    }
+
+    onTahap?.("simpan", "Menyiapkan pratinjau draf…");
     draf = rapikanDrafLog(buangEntriRusak(draf));
     draf = { ...draf, usulanIngatan: saringUsulan(draf.usulanIngatan, pengguna.ingatan) };
     const { data: pesanAsisten } = await supabase
@@ -268,6 +298,10 @@ export async function jalankanCatat(p: {
 
     return { ok: true, pesanId: pesanAsisten?.id, draf, pesanTersimpan };
   } catch (e) {
+    if (e instanceof GalatDibatalkan || signal?.aborted) {
+      await supabase.from("chat_messages").delete().eq("id", pesanUser.id).eq("user_id", userId);
+      return { ok: false, status: 499, galat: "Penyusunan draf dibatalkan.", dibatalkan: true };
+    }
     const pesanGalat = e instanceof GalatAI ? e.message : "Draf belum bisa disusun. Coba kirim ulang beberapa saat lagi.";
     if (!(e instanceof GalatAI)) console.error("catat gagal", e);
     return { ok: false, status: 502, galat: pesanGalat };

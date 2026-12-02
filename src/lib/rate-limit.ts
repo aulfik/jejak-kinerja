@@ -26,6 +26,13 @@ export const BATAS_UJI_KUNCI: KonfigRateLimit = {
   maksKonkurensi: 2,
 };
 
+export const BATAS_OAUTH_MCP: KonfigRateLimit = {
+  nama: "oauth_mcp",
+  maksPerJendela: 20,
+  jendelaMs: 60_000,
+  maksKonkurensi: 5,
+};
+
 export type HasilRateLimit =
   | {
       ok: true;

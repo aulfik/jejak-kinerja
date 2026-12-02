@@ -65,6 +65,18 @@ const MODEL_ANTHROPIC: Record<Fitur, string> = {
 
 export class GalatAI extends Error {}
 
+export class GalatDibatalkan extends Error {
+  constructor(pesan = "Permintaan dibatalkan oleh pengguna.") {
+    super(pesan);
+  }
+}
+
+function adalahGalatAbort(e: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return true;
+  if (e instanceof Error && (e.name === "AbortError" || e.name === "APIUserAbortError")) return true;
+  return false;
+}
+
 class GalatValidasiHasil extends GalatAI {
   statusPanggilan: StatusPanggilan;
   constructor(pesan: string, statusPanggilan: StatusPanggilan) {
@@ -130,6 +142,8 @@ type Opsi<S extends z.ZodType> = {
   fiturCatat?: FiturRevisi;
   /** Saluran asal panggilan AI untuk observabilitas dashboard token. */
   saluran?: SaluranAi;
+  /** Sinyal pembatalan dari klien/permintaan HTTP agar stream AI upstream ikut berhenti. */
+  signal?: AbortSignal;
   /** Ganti tingkat penalaran River untuk panggilan ini (mis. "low" untuk melengkapi draf). */
   effort?: "low" | "high";
   /** Hanya untuk `npm run pantau:ulang`: id rekaman asal yang diuji ulang. */
@@ -295,11 +309,13 @@ async function susunKandidatSistem(supabase: SupabaseClient): Promise<
  * Pemakaian token dicatat ke tabel ai_usage milik pengguna (fail-closed saat ditagih).
  */
 export async function panggilTerstruktur<S extends z.ZodType>(opsi: Opsi<S>): Promise<z.infer<S>> {
+  if (opsi.signal?.aborted) throw new GalatDibatalkan();
   const permintaanId = opsi.permintaanId ?? crypto.randomUUID();
   const kunciAktif = await ambilKunciAiAktif(opsi.supabase, opsi.userId);
   const harusTagih = !kunciAktif;
   const opsiDenganId = { ...opsi, permintaanId };
   const pertama = await sekali(opsiDenganId, 1, null, kunciAktif);
+  if (opsi.signal?.aborted) throw new GalatDibatalkan();
   const keluaran = pertama.keluaran;
   const masalah = opsi.periksa?.(keluaran) ?? null;
   pertama.rekaman.masalahPeriksa = masalah;
@@ -311,6 +327,7 @@ export async function panggilTerstruktur<S extends z.ZodType>(opsi: Opsi<S>): Pr
 
   // Percobaan pertama dibuang, jadi tidak memotong kredit pengguna.
   await catatPemakaianAi(opsiDenganId, { ...pertama.pemakaian, statusPanggilan: "gagal_skema" }, false);
+  if (opsi.signal?.aborted) throw new GalatDibatalkan();
 
   // Model kadang menjawab sah secara format tetapi tidak lengkap; ulangi sekali dengan umpan balik.
   console.warn(`AI ${opsi.fitur} tidak lengkap, diulang:`, masalah);
@@ -554,23 +571,29 @@ async function lewatAnthropic<S extends z.ZodType>(
   let requestId: string | null = null;
   try {
     // Streaming wajib untuk max_tokens besar (impor dan realisasi); finalMessage() tetap mengurai skema.
-    const messageStream = klien.beta.messages.stream({
-      model,
-      max_tokens: opsi.maxTokens ?? 16000,
-      ...(pakaiFallback
-        ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }
-        : {}),
-      system: systemBlok(opsi.system).map((text) => ({
-        type: "text" as const,
-        text,
-        cache_control: { type: "ephemeral" as const },
-      })),
-      messages: [{ role: "user", content: opsi.konten }],
-      output_config: { format: betaZodOutputFormat(opsi.skema) },
-    });
+    const messageStream = klien.beta.messages.stream(
+      {
+        model,
+        max_tokens: opsi.maxTokens ?? 16000,
+        ...(pakaiFallback
+          ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }
+          : {}),
+        system: systemBlok(opsi.system).map((text) => ({
+          type: "text" as const,
+          text,
+          cache_control: { type: "ephemeral" as const },
+        })),
+        messages: [{ role: "user", content: opsi.konten }],
+        output_config: { format: betaZodOutputFormat(opsi.skema) },
+      },
+      opsi.signal ? { signal: opsi.signal } : undefined,
+    );
     respons = await messageStream.finalMessage();
     requestId = messageStream.request_id ?? respons.id ?? null;
   } catch (e) {
+    if (adalahGalatAbort(e, opsi.signal)) {
+      throw new GalatDibatalkan();
+    }
     const durasiMs = Date.now() - mulai;
     const reqErrId = ekstrakRequestIdGalat(e);
     void catatPemakaianAi(
@@ -792,7 +815,9 @@ async function bacaOpenAiKompatibel<S extends z.ZodType>(
   };
   let spasi = 0;
   try {
-    const { data: stream, response, request_id } = await klien.chat.completions.create(permintaan).withResponse();
+    const { data: stream, response, request_id } = await klien.chat.completions
+      .create(permintaan, opsi.signal ? { signal: opsi.signal } : undefined)
+      .withResponse();
     h.requestId =
       response.headers.get("x-river-request-id") ??
       request_id ??
@@ -800,6 +825,10 @@ async function bacaOpenAiKompatibel<S extends z.ZodType>(
       null;
 
     for await (const bagian of stream) {
+      if (opsi.signal?.aborted) {
+        stream.controller.abort();
+        throw new GalatDibatalkan();
+      }
       if (!h.requestId && bagian.id) h.requestId = bagian.id;
       if (bagian.model) h.model = bagian.model;
       if (bagian.usage) {
@@ -829,6 +858,9 @@ async function bacaOpenAiKompatibel<S extends z.ZodType>(
       }
     }
   } catch (e) {
+    if (e instanceof GalatDibatalkan || adalahGalatAbort(e, opsi.signal)) {
+      throw new GalatDibatalkan();
+    }
     const durasiMs = Date.now() - mulai;
     const reqErrId = h.requestId ?? ekstrakRequestIdGalat(e);
     void catatPemakaianAi(
@@ -921,29 +953,36 @@ async function lewatOpenAiByok<S extends z.ZodType>(
 
   try {
     const { data: stream, response, request_id } = await klien.chat.completions
-      .create({
-        model,
-        ...(pakaiMaxCompletion ? { max_completion_tokens: maxTokens } : { max_tokens: maxTokens }),
-        stream: true,
-        stream_options: { include_usage: true },
-        messages: [
-          { role: "system", content: opsi.system },
-          { role: "user", content: kontenPengguna },
-        ],
-        response_format: {
-          type: "json_schema",
-          json_schema: {
-            name: `draf_${opsi.fiturCatat ?? opsi.fitur}`,
-            strict: true,
-            schema: z.toJSONSchema(opsi.skema, { io: "output" }) as Record<string, unknown>,
+      .create(
+        {
+          model,
+          ...(pakaiMaxCompletion ? { max_completion_tokens: maxTokens } : { max_tokens: maxTokens }),
+          stream: true,
+          stream_options: { include_usage: true },
+          messages: [
+            { role: "system", content: opsi.system },
+            { role: "user", content: kontenPengguna },
+          ],
+          response_format: {
+            type: "json_schema",
+            json_schema: {
+              name: `draf_${opsi.fiturCatat ?? opsi.fitur}`,
+              strict: true,
+              schema: z.toJSONSchema(opsi.skema, { io: "output" }) as Record<string, unknown>,
+            },
           },
         },
-      })
+        opsi.signal ? { signal: opsi.signal } : undefined,
+      )
       .withResponse();
 
     requestId = request_id ?? response.headers.get("x-request-id") ?? null;
 
     for await (const bagian of stream) {
+      if (opsi.signal?.aborted) {
+        stream.controller.abort();
+        throw new GalatDibatalkan();
+      }
       if (!requestId && bagian.id) requestId = bagian.id;
       if (bagian.model) modelAsli = bagian.model;
       if (bagian.usage) {
@@ -958,6 +997,9 @@ async function lewatOpenAiByok<S extends z.ZodType>(
       if (pilihan.delta.content) isi += pilihan.delta.content;
     }
   } catch (e) {
+    if (e instanceof GalatDibatalkan || adalahGalatAbort(e, opsi.signal)) {
+      throw new GalatDibatalkan();
+    }
     void catatPemakaianAi(
       opsi,
       {

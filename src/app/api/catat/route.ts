@@ -93,6 +93,10 @@ export async function POST(request: Request) {
     }
   }
 
+  const inginStream =
+    (request.headers.get("accept") ?? "").includes("text/event-stream") ||
+    new URL(request.url).searchParams.get("stream") === "1";
+
   const slot = ambilSlotRateLimit(BATAS_AI_PENGGUNA, user.id);
   if (!slot.ok) {
     return NextResponse.json(
@@ -101,36 +105,123 @@ export async function POST(request: Request) {
     );
   }
 
-  try {
-    const hasil = await jalankanCatat({
-      supabase,
-      userId: user.id,
-      pesan,
-      namaLampiran,
-      pdfLampiran,
-      gambarLampiran,
-      saluran: "web",
-    });
+  if (!inginStream) {
+    try {
+      const hasil = await jalankanCatat({
+        supabase,
+        userId: user.id,
+        pesan,
+        namaLampiran,
+        pdfLampiran,
+        gambarLampiran,
+        saluran: "web",
+        signal: request.signal,
+      });
 
-    if (!hasil.ok) {
-      return NextResponse.json(
-        {
-          galat: hasil.galat,
-          ...(hasil.kreditHabis !== undefined ? { kreditHabis: hasil.kreditHabis } : {}),
-          ...(hasil.saldo !== undefined ? { saldo: hasil.saldo } : {}),
-          ...(hasil.perkiraan !== undefined ? { perkiraan: hasil.perkiraan } : {}),
-        },
-        { status: hasil.status },
-      );
+      if (!hasil.ok) {
+        return NextResponse.json(
+          {
+            galat: hasil.galat,
+            ...(hasil.dibatalkan ? { dibatalkan: true } : {}),
+            ...(hasil.kreditHabis !== undefined ? { kreditHabis: hasil.kreditHabis } : {}),
+            ...(hasil.saldo !== undefined ? { saldo: hasil.saldo } : {}),
+            ...(hasil.perkiraan !== undefined ? { perkiraan: hasil.perkiraan } : {}),
+          },
+          { status: hasil.status },
+        );
+      }
+
+      return NextResponse.json({
+        pesanId: hasil.pesanId,
+        draf: hasil.draf,
+        ...(hasil.pesanTersimpan !== undefined ? { pesanTersimpan: hasil.pesanTersimpan } : {}),
+        ...(hasil.tanpaKuota ? { tanpaKuota: true } : {}),
+      });
+    } finally {
+      slot.lepas();
     }
-
-    return NextResponse.json({
-      pesanId: hasil.pesanId,
-      draf: hasil.draf,
-      ...(hasil.pesanTersimpan !== undefined ? { pesanTersimpan: hasil.pesanTersimpan } : {}),
-      ...(hasil.tanpaKuota ? { tanpaKuota: true } : {}),
-    });
-  } finally {
-    slot.lepas();
   }
+
+  const ac = new AbortController();
+  const putus = () => ac.abort();
+  if (request.signal.aborted) ac.abort();
+  else request.signal.addEventListener("abort", putus, { once: true });
+
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      let ditutup = false;
+      const kirimEvent = (event: string, data: unknown) => {
+        if (ditutup || ac.signal.aborted) return;
+        try {
+          controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+        } catch {
+          ditutup = true;
+        }
+      };
+
+      try {
+        kirimEvent("tahap", { tahap: "validasi", pesan: "Menyiapkan permintaan…" });
+        const hasil = await jalankanCatat({
+          supabase,
+          userId: user.id,
+          pesan,
+          namaLampiran,
+          pdfLampiran,
+          gambarLampiran,
+          saluran: "web",
+          signal: ac.signal,
+          onTahap: (tahap, pesanTahap) => kirimEvent("tahap", { tahap, pesan: pesanTahap }),
+        });
+
+        if (!hasil.ok) {
+          kirimEvent("galat", {
+            status: hasil.status,
+            galat: hasil.galat,
+            ...(hasil.dibatalkan ? { dibatalkan: true } : {}),
+            ...(hasil.kreditHabis !== undefined ? { kreditHabis: hasil.kreditHabis } : {}),
+            ...(hasil.saldo !== undefined ? { saldo: hasil.saldo } : {}),
+            ...(hasil.perkiraan !== undefined ? { perkiraan: hasil.perkiraan } : {}),
+          });
+        } else {
+          kirimEvent("hasil", {
+            pesanId: hasil.pesanId,
+            draf: hasil.draf,
+            ...(hasil.pesanTersimpan !== undefined ? { pesanTersimpan: hasil.pesanTersimpan } : {}),
+            ...(hasil.tanpaKuota ? { tanpaKuota: true } : {}),
+          });
+        }
+      } catch (e) {
+        if (!ac.signal.aborted) {
+          kirimEvent("galat", {
+            status: 500,
+            galat: e instanceof Error ? e.message : "Gagal menyusun draf log.",
+          });
+        }
+      } finally {
+        request.signal.removeEventListener("abort", putus);
+        slot.lepas();
+        if (!ditutup) {
+          ditutup = true;
+          try {
+            controller.close();
+          } catch {
+            // Stream sudah ditutup klien.
+          }
+        }
+      }
+    },
+    cancel() {
+      ac.abort();
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    },
+  });
 }

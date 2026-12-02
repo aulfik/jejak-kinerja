@@ -64,6 +64,7 @@ export function Chat(props: {
   const [simpanDrive, setSimpanDrive] = useState(Boolean(props.driveTerhubung));
   const [seretAktif, setSeretAktif] = useState(false);
   const [sibuk, setSibuk] = useState(false);
+  const [tahapProses, setTahapProses] = useState<string | null>(null);
   const [galat, setGalat] = useState<string | null>(null);
   const [kreditHabis, setKreditHabis] = useState<string | null>(null);
   const [dibuangSesi, setDibuangSesi] = useState<Record<string, boolean>>({});
@@ -71,6 +72,7 @@ export function Chat(props: {
   const { tampilToast } = useToast();
   const akhir = useRef<HTMLDivElement>(null);
   const inputFileRef = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
   const lampiranRef = useRef(lampiran);
   lampiranRef.current = lampiran;
   const pesanAwalIdsRef = useRef<Set<string>>(new Set(props.awal.map((m) => m.id)));
@@ -146,12 +148,83 @@ export function Chat(props: {
     });
   }
 
+  async function bacaStreamCatat(
+    res: Response,
+    onTahap: (pesanTahap: string) => void,
+  ): Promise<{
+    ok: boolean;
+    status: number;
+    pesanId?: string;
+    draf?: DrafLog;
+    galat?: string;
+    dibatalkan?: boolean;
+    kreditHabis?: boolean;
+  }> {
+    if (!res.body) return { ok: false, status: 500, galat: "Stream respons kosong." };
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let hasilAkhir: {
+      ok: boolean;
+      status: number;
+      pesanId?: string;
+      draf?: DrafLog;
+      galat?: string;
+      dibatalkan?: boolean;
+      kreditHabis?: boolean;
+    } | null = null;
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      const frames = buffer.split("\n\n");
+      buffer = frames.pop() ?? "";
+      for (const frame of frames) {
+        let namaEvent = "message";
+        const dataBaris: string[] = [];
+        for (const line of frame.split("\n")) {
+          if (line.startsWith("event:")) namaEvent = line.slice(6).trim();
+          else if (line.startsWith("data:")) dataBaris.push(line.slice(5).trim());
+        }
+        if (!dataBaris.length) continue;
+        const payload = JSON.parse(dataBaris.join("\n")) as Record<string, unknown>;
+        if (namaEvent === "tahap" && typeof payload.pesan === "string") {
+          onTahap(payload.pesan);
+        } else if (namaEvent === "hasil") {
+          hasilAkhir = {
+            ok: true,
+            status: 200,
+            pesanId: payload.pesanId as string | undefined,
+            draf: payload.draf as DrafLog,
+          };
+        } else if (namaEvent === "galat") {
+          hasilAkhir = {
+            ok: false,
+            status: Number(payload.status ?? 502),
+            galat: String(payload.galat ?? "Gagal menyusun draf."),
+            dibatalkan: Boolean(payload.dibatalkan),
+            kreditHabis: Boolean(payload.kreditHabis),
+          };
+        }
+      }
+    }
+
+    return hasilAkhir ?? { ok: false, status: 502, galat: "Koneksi penyusunan draf terputus." };
+  }
+
+  function batalkanCatat() {
+    abortRef.current?.abort();
+  }
+
   async function kirim(isi: string) {
     const bersih = isi.trim();
     const lampiranSaatIni = lampiran;
     if ((!bersih && lampiranSaatIni.length === 0) || sibuk) return;
     setGalat(null);
     setKreditHabis(null);
+    setTahapProses("Menyiapkan permintaan…");
     setSibuk(true);
     setTeks("");
     setLampiran([]);
@@ -159,6 +232,8 @@ export function Chat(props: {
     const kontenTampil = [bersih, ringkas].filter(Boolean).join("\n");
     const sementara: PesanChat = { id: `u-${Date.now()}`, role: "user", content: kontenTampil, draf: null };
     setPesan((p) => [...p, sementara]);
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
       if (lampiranSaatIni.length === 0 && niatUbahLog(bersih)) {
         await kirimRevisi(bersih);
@@ -169,24 +244,58 @@ export function Chat(props: {
         const form = new FormData();
         form.set("pesan", bersih);
         for (const item of lampiranSaatIni) form.append("files", item.file);
-        res = await fetch("/api/catat", { method: "POST", body: form });
-      } else {
-        res = await fetch("/api/catat", {
+        res = await fetch("/api/catat?stream=1", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { Accept: "text/event-stream" },
+          body: form,
+          signal: controller.signal,
+        });
+      } else {
+        res = await fetch("/api/catat?stream=1", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
           body: JSON.stringify({ pesan: bersih }),
+          signal: controller.signal,
         });
       }
-      const json = await res.json();
-      if (res.status === 402 && json.kreditHabis) {
-        setKreditHabis(json.galat);
-        setTeks(bersih);
-        setLampiran(lampiranSaatIni);
-        return;
-      }
-      if (!res.ok) throw new Error(json.galat ?? "Gagal menyusun draf.");
 
-      let drafHasil: DrafLog = json.draf;
+      const ct = (res.headers.get("content-type") ?? "").toLowerCase();
+      let pesanIdHasil: string | undefined;
+      let drafHasil: DrafLog;
+
+      if (ct.includes("text/event-stream")) {
+        const streamed = await bacaStreamCatat(res, (p) => setTahapProses(p));
+        if (!streamed.ok) {
+          if (streamed.dibatalkan) {
+            setPesan((p) => p.filter((m) => m.id !== sementara.id));
+            setTeks(bersih);
+            setLampiran(lampiranSaatIni);
+            tampilToast("Penyusunan draf dibatalkan.");
+            return;
+          }
+          if (streamed.status === 402 && streamed.kreditHabis) {
+            setKreditHabis(streamed.galat ?? "Kredit tidak mencukupi.");
+            setTeks(bersih);
+            setLampiran(lampiranSaatIni);
+            return;
+          }
+          throw new Error(streamed.galat ?? "Gagal menyusun draf.");
+        }
+        pesanIdHasil = streamed.pesanId;
+        drafHasil = streamed.draf!;
+      } else {
+        const json = await res.json();
+        if (res.status === 402 && json.kreditHabis) {
+          setKreditHabis(json.galat);
+          setTeks(bersih);
+          setLampiran(lampiranSaatIni);
+          return;
+        }
+        if (!res.ok) throw new Error(json.galat ?? "Gagal menyusun draf.");
+        pesanIdHasil = json.pesanId;
+        drafHasil = json.draf;
+      }
+
       if (lampiranSaatIni.length > 0 && props.driveTerhubung && simpanDrive) {
         try {
           const entriPertama = drafHasil.entri?.find((x) => !x.isHoliday && x.rhkCode);
@@ -227,13 +336,22 @@ export function Chat(props: {
       });
       setPesan((p) => [
         ...p,
-        { id: json.pesanId ?? `a-${Date.now()}`, role: "assistant", content: drafHasil.balasan, draf: drafHasil },
+        { id: pesanIdHasil ?? `a-${Date.now()}`, role: "assistant", content: drafHasil.balasan, draf: drafHasil },
       ]);
     } catch (err) {
+      if (controller.signal.aborted || (err instanceof DOMException && err.name === "AbortError")) {
+        setPesan((p) => p.filter((m) => m.id !== sementara.id));
+        setTeks(bersih);
+        setLampiran(lampiranSaatIni);
+        tampilToast("Penyusunan draf dibatalkan.");
+        return;
+      }
       setGalat(err instanceof Error ? err.message : "Gagal menyusun draf.");
       setTeks(bersih);
       setLampiran(lampiranSaatIni);
     } finally {
+      abortRef.current = null;
+      setTahapProses(null);
       setSibuk(false);
       router.refresh();
     }
@@ -390,7 +508,18 @@ export function Chat(props: {
           );
         })}
 
-        {sibuk && <IndikatorAi teks={`${props.namaAsisten ?? "Jejak"} sedang menyusun draf log…`} />}
+        {sibuk && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-100 bg-blue-50/50 px-3 py-2">
+            <IndikatorAi teks={tahapProses ?? `${props.namaAsisten ?? "Jejak"} sedang menyusun draf log…`} />
+            <button
+              type="button"
+              onClick={batalkanCatat}
+              className="inline-flex h-7 items-center rounded border border-slate-300 bg-white px-2.5 text-[12px] font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Batalkan
+            </button>
+          </div>
+        )}
         <div ref={akhir} />
       </div>
 

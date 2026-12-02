@@ -12,7 +12,7 @@ const POLA_KUNCI_RAHASIA =
   /\b(?:jk_mcp_[A-Za-z0-9_-]{12,}|sk-ant-[A-Za-z0-9_-]{12,}|sk-(?:proj-)?[A-Za-z0-9_-]{16,}|rv_(?:live|test)_[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{20,})\b/g;
 
 const TAG_STRUKTURAL =
-  /<((?:dokumen_pdf|dokumen|persona|ingatan|rhk_aktif|rhk|log_30_hari_terakhir|log_lama_mirip|log_tersimpan|log_menunggu|percakapan_sebelumnya|cerita_baru|permintaan|narasi_sekarang|draf_sekarang|mode_perbaikan|hari_ini|periode|tahun|soul)(?=[\s>/]))/gi;
+  /<((?:dokumen_pdf|dokumen|persona|profil_peran|ingatan|rhk_aktif|rhk|log_30_hari_terakhir|log_lama_mirip|log_tersimpan|log_menunggu|percakapan_sebelumnya|cerita_baru|permintaan|narasi_sekarang|draf_sekarang|mode_perbaikan|hari_ini|periode|tahun|soul)(?=[\s>/]))/gi;
 
 /** Ganti pola NIP/NI PPPK 18 digit (rapat, berspasi, bertanda hubung, atau bertitik) sebelum teks dikirim ke AI. */
 export function redaksiNip(teks: string): string {

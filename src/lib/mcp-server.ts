@@ -49,6 +49,13 @@ function teksJson(data: unknown) {
   };
 }
 
+function teksTerstruktur(data: Record<string, unknown>) {
+  return {
+    content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }],
+    structuredContent: data,
+  };
+}
+
 function galatTool(pesan: string, statusAudit: StatusAuditMcp = "galat") {
   return {
     isError: true as const,
@@ -108,12 +115,14 @@ export function buatServerMcp(konteks: {
       title: string;
       description: string;
       inputSchema: InputSchema;
+      outputSchema?: Record<string, z.ZodTypeAny>;
       annotations?: { readOnlyHint?: boolean };
     },
     handler: (
       args: z.infer<z.ZodObject<InputSchema>>,
     ) => Promise<{
       content: { type: "text"; text: string }[];
+      structuredContent?: Record<string, unknown>;
       isError?: boolean;
       _audit?: { status: StatusAuditMcp; ringkasan?: string };
     }>,
@@ -129,6 +138,7 @@ export function buatServerMcp(konteks: {
         void catatAudit(nama, status, durasi, ringkasan);
         return {
           content: res.content,
+          ...(!res.isError && res.structuredContent ? { structuredContent: res.structuredContent } : {}),
           ...(res.isError ? { isError: true } : {}),
         };
       } catch (e) {
@@ -261,11 +271,15 @@ export function buatServerMcp(konteks: {
       inputSchema: {
         tahun: z.number().int().min(2000).max(2100).optional(),
       },
+      outputSchema: {
+        ada: z.boolean(),
+        rencana: z.record(z.string(), z.unknown()).nullable(),
+      },
       annotations: { readOnlyHint: true },
     },
     async ({ tahun }) => {
       const rencana = await ambilRencanaAktif(supabase, tahun, userId);
-      if (!rencana) return teksJson({ ada: false, rencana: null });
+      if (!rencana) return teksTerstruktur({ ada: false, rencana: null });
 
       const rhkIds = rencana.rhk.map((r) => r.id);
       const { data: logs } = rhkIds.length
@@ -284,7 +298,7 @@ export function buatServerMcp(konteks: {
         c.totalOutput += Number(l.kuantitas || 0);
       }
 
-      return teksJson({
+      return teksTerstruktur({
         ada: true,
         rencana: {
           ...rencana,
@@ -310,6 +324,13 @@ export function buatServerMcp(konteks: {
         menungguRhk: z.boolean().optional(),
         batas: z.number().int().min(1).max(200).optional().default(50),
       },
+      outputSchema: {
+        tahun: z.number().int(),
+        rentang: z.object({ mulai: z.string(), akhir: z.string() }),
+        total: z.number().int(),
+        logs: z.array(z.record(z.string(), z.unknown())),
+        catatan: z.string().optional(),
+      },
       annotations: { readOnlyHint: true },
     },
     async ({ tahun, periode, rhkCode, kataKunci, menungguRhk, batas }) => {
@@ -322,7 +343,15 @@ export function buatServerMcp(konteks: {
 
       if (rhkCode) {
         const cocok = rencana?.rhk.find((r) => r.code.toLowerCase() === rhkCode.toLowerCase());
-        if (!cocok) return teksJson({ total: 0, logs: [], catatan: `RHK ${rhkCode} tidak ditemukan di tahun ${th}.` });
+        if (!cocok) {
+          return teksTerstruktur({
+            tahun: th,
+            rentang: { mulai, akhir },
+            total: 0,
+            logs: [],
+            catatan: `RHK ${rhkCode} tidak ditemukan di tahun ${th}.`,
+          });
+        }
         rhkIdFilter = cocok.id;
       }
 
@@ -356,7 +385,68 @@ export function buatServerMcp(konteks: {
         };
       });
 
-      return teksJson({ tahun: th, rentang: { mulai, akhir }, total: logs.length, logs });
+      return teksTerstruktur({ tahun: th, rentang: { mulai, akhir }, total: logs.length, logs });
+    },
+  );
+
+  daftarTool(
+    "ambil_realisasi",
+    {
+      title: "Ambil Narasi Realisasi",
+      description: "Membaca narasi realisasi tersimpan milik akun untuk tahun, periode, atau kode RHK tertentu.",
+      inputSchema: {
+        tahun: z.number().int().min(2000).max(2100).optional(),
+        periode: z.enum(PERIODE).optional(),
+        rhkCode: z.string().trim().max(20).optional(),
+      },
+      outputSchema: {
+        tahun: z.number().int(),
+        total: z.number().int(),
+        realisasi: z.array(z.record(z.string(), z.unknown())),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ tahun, periode, rhkCode }) => {
+      const th = tahun ?? tahunDari(hariIniJakarta());
+      const rencana = await ambilRencanaAktif(supabase, th, userId);
+      const petaRhk = new Map((rencana?.rhk ?? []).map((r) => [r.id, r]));
+
+      let targetRhkId: string | null = null;
+      if (rhkCode) {
+        const cocok = rencana?.rhk.find((r) => r.code.toLowerCase() === rhkCode.toLowerCase());
+        if (!cocok) return teksTerstruktur({ tahun: th, total: 0, realisasi: [] });
+        targetRhkId = cocok.id;
+      }
+
+      let q = supabase
+        .from("realisasi")
+        .select("id, rhk_id, periode, tahun, teks, updated_at")
+        .eq("user_id", userId)
+        .eq("tahun", th)
+        .order("updated_at", { ascending: false });
+
+      if (periode) q = q.eq("periode", periode);
+      if (targetRhkId) q = q.eq("rhk_id", targetRhkId);
+
+      const { data, error } = await q;
+      if (error) return galatTool(`Gagal membaca realisasi: ${error.message}`);
+
+      const realisasi = (data ?? []).map((row) => {
+        const r = petaRhk.get(row.rhk_id as string);
+        return {
+          id: row.id,
+          rhkId: row.rhk_id,
+          rhkCode: r?.code ?? null,
+          rhkShortTitle: r?.short_title ?? null,
+          rhkTitle: r?.title ?? null,
+          periode: row.periode,
+          tahun: row.tahun,
+          teks: row.teks,
+          updatedAt: row.updated_at,
+        };
+      });
+
+      return teksTerstruktur({ tahun: th, total: realisasi.length, realisasi });
     },
   );
 
@@ -368,6 +458,13 @@ export function buatServerMcp(konteks: {
       inputSchema: {
         tahun: z.number().int().min(2000).max(2100).optional(),
         bulan: z.number().int().min(1).max(12),
+      },
+      outputSchema: {
+        tahun: z.number().int(),
+        bulan: z.number().int(),
+        hariIni: z.string(),
+        ringkasan: z.record(z.string(), z.number()),
+        tanggalKosong: z.array(z.string()),
       },
       annotations: { readOnlyHint: true },
     },
@@ -413,7 +510,7 @@ export function buatServerMcp(konteks: {
       const ringkasan = ringkasBulan(semuaStatus.map((x) => x.status));
       const tanggalKosong = semuaStatus.filter((x) => x.status === "belum_diisi").map((x) => x.tanggal);
 
-      return teksJson({ tahun: th, bulan, hariIni, ringkasan, tanggalKosong });
+      return teksTerstruktur({ tahun: th, bulan, hariIni, ringkasan, tanggalKosong });
     },
   );
 
@@ -423,6 +520,14 @@ export function buatServerMcp(konteks: {
       title: "Cek Saldo Kredit",
       description: "Memeriksa saldo kredit tersedia, kredit sedang ditahan, dan status kunci API pribadi (BYOK).",
       inputSchema: {},
+      outputSchema: {
+        saldo: z.number(),
+        ditahan: z.number(),
+        tersedia: z.number(),
+        pernahBeli: z.boolean(),
+        memakaiByok: z.boolean(),
+        penyediaByok: z.string().nullable(),
+      },
       annotations: { readOnlyHint: true },
     },
     async () => {
@@ -434,7 +539,7 @@ export function buatServerMcp(konteks: {
 
       const saldo = Number((data as { saldo?: number }).saldo ?? 0);
       const ditahan = Number((data as { ditahan?: number }).ditahan ?? 0);
-      return teksJson({
+      return teksTerstruktur({
         saldo,
         ditahan,
         tersedia: saldo - ditahan,
@@ -453,12 +558,16 @@ export function buatServerMcp(konteks: {
       inputSchema: {
         hanyaAktif: z.boolean().optional().default(true),
       },
+      outputSchema: {
+        total: z.number().int(),
+        ingatan: z.array(z.record(z.string(), z.unknown())),
+      },
       annotations: { readOnlyHint: true },
     },
     async ({ hanyaAktif }) => {
       const semua = await ambilIngatan(supabase, userId);
       const hasil = hanyaAktif ? semua.filter((i) => i.aktif) : semua;
-      return teksJson({ total: hasil.length, ingatan: hasil });
+      return teksTerstruktur({ total: hasil.length, ingatan: hasil });
     },
   );
 
@@ -518,6 +627,10 @@ export function buatServerMcp(konteks: {
         isi: z.string().trim().min(3).max(BATAS_BUTIR),
         berlakuSampai: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
       },
+      outputSchema: {
+        ok: z.boolean(),
+        ingatan: z.record(z.string(), z.unknown()),
+      },
       annotations: { readOnlyHint: false },
     },
     async ({ isi, berlakuSampai }) => {
@@ -556,7 +669,7 @@ export function buatServerMcp(konteks: {
         .single();
 
       if (error || !data) return galatTool("Gagal menyimpan ingatan.");
-      return teksJson({ ok: true, ingatan: data });
+      return teksTerstruktur({ ok: true, ingatan: data });
     },
   );
 
@@ -802,6 +915,13 @@ export function buatServerMcp(konteks: {
         indeks: z.number().int().min(0).optional(),
         idempotencyKey: z.string().trim().min(4).max(120).optional(),
       },
+      outputSchema: {
+        ok: z.boolean(),
+        duplikat: z.boolean().optional(),
+        log: z.record(z.string(), z.unknown()).optional(),
+        logId: z.string().optional(),
+        persetujuan: z.string(),
+      },
       annotations: { readOnlyHint: false },
     },
     async (args) => {
@@ -817,7 +937,7 @@ export function buatServerMcp(konteks: {
           .maybeSingle();
         if (sudahAda) {
           return {
-            ...teksJson({ ok: true, duplikat: true, log: sudahAda, persetujuan: args.ringkasanPersetujuan }),
+            ...teksTerstruktur({ ok: true, duplikat: true, log: sudahAda, persetujuan: args.ringkasanPersetujuan }),
             _audit: { status: "duplikat" as const, ringkasan: `Idempotency: ${args.idempotencyKey}` },
           };
         }
@@ -835,7 +955,7 @@ export function buatServerMcp(konteks: {
         const idTersimpan = drafChatSebelumnya?.tersimpan?.[args.indeks];
         if (idTersimpan) {
           return {
-            ...teksJson({
+            ...teksTerstruktur({
               ok: true,
               duplikat: true,
               logId: idTersimpan,
@@ -891,7 +1011,7 @@ export function buatServerMcp(konteks: {
           .maybeSingle();
         if (ulangAda) {
           return {
-            ...teksJson({ ok: true, duplikat: true, log: ulangAda, persetujuan: args.ringkasanPersetujuan }),
+            ...teksTerstruktur({ ok: true, duplikat: true, log: ulangAda, persetujuan: args.ringkasanPersetujuan }),
             _audit: { status: "duplikat" as const, ringkasan: `Race idempotency: ${args.idempotencyKey}` },
           };
         }
@@ -911,7 +1031,111 @@ export function buatServerMcp(konteks: {
           .eq("user_id", userId);
       }
 
-      return teksJson({ ok: true, log, persetujuan: args.ringkasanPersetujuan });
+      return teksTerstruktur({ ok: true, log, persetujuan: args.ringkasanPersetujuan });
+    },
+  );
+
+  daftarTool(
+    "ubah_log_terverifikasi",
+    {
+      title: "Ubah Log Terverifikasi",
+      description: "Memperbarui satu log kegiatan tersimpan milik pengguna setelah disetujui langsung oleh pengguna (mewajibkan konfirmasiPengguna = true).",
+      inputSchema: {
+        konfirmasiPengguna: z.literal(true),
+        ringkasanPersetujuan: z.string().trim().min(3).max(300),
+        logId: z.string().uuid(),
+        tanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        rhkId: z.string().uuid().nullable().optional(),
+        rhkCode: z.string().trim().max(20).nullable().optional(),
+        namaAktivitas: z.string().trim().min(1).max(300).optional(),
+        deskripsi: z.string().trim().min(10).max(4000).optional(),
+        kuantitas: z.number().nullable().optional(),
+        satuan: z.string().trim().max(100).nullable().optional(),
+        dokumenPendukung: z.array(z.string().trim().min(1).max(300)).max(30).optional(),
+        isHoliday: z.boolean().optional(),
+      },
+      outputSchema: {
+        ok: z.boolean(),
+        log: z.record(z.string(), z.unknown()),
+        persetujuan: z.string(),
+      },
+      annotations: { readOnlyHint: false },
+    },
+    async (args) => {
+      const tolakScope = wajibScopeTulis(scope);
+      if (tolakScope) return tolakScope;
+
+      const { data: lama } = await supabase
+        .from("logs")
+        .select("id, tanggal, rhk_id, menunggu_rhk, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung, is_holiday")
+        .eq("id", args.logId)
+        .eq("user_id", userId)
+        .maybeSingle();
+
+      if (!lama) return galatTool("Log tidak ditemukan pada akun pengguna.");
+
+      const tanggalEfektif = args.tanggal ?? (lama.tanggal as string);
+      const isHolidayEfektif = args.isHoliday ?? Boolean(lama.is_holiday);
+
+      const pembaruan: Record<string, unknown> = {};
+      if (args.tanggal !== undefined) pembaruan.tanggal = args.tanggal;
+      if (args.namaAktivitas !== undefined) pembaruan.nama_aktivitas = args.namaAktivitas;
+      if (args.deskripsi !== undefined) pembaruan.deskripsi = args.deskripsi;
+      if (args.dokumenPendukung !== undefined) pembaruan.dokumen_pendukung = args.dokumenPendukung;
+      if (args.isHoliday !== undefined) pembaruan.is_holiday = args.isHoliday;
+
+      if (isHolidayEfektif) {
+        pembaruan.kuantitas = null;
+        pembaruan.satuan = null;
+      } else {
+        if (args.kuantitas !== undefined) pembaruan.kuantitas = args.kuantitas;
+        if (args.satuan !== undefined) pembaruan.satuan = args.satuan;
+      }
+
+      const ubahRhk =
+        args.rhkId !== undefined ||
+        args.rhkCode !== undefined ||
+        args.tanggal !== undefined ||
+        args.isHoliday !== undefined;
+
+      if (ubahRhk) {
+        let targetRhkId = args.rhkId !== undefined ? args.rhkId : (lama.rhk_id as string | null);
+        if (args.rhkCode !== undefined) {
+          if (args.rhkCode && !isHolidayEfektif) {
+            const rencana = await ambilRencanaAktif(supabase, tahunDari(tanggalEfektif), userId);
+            const cocok = rencana?.rhk.find((r) => r.code.toLowerCase() === args.rhkCode?.toLowerCase());
+            if (!cocok) {
+              return galatTool(`RHK ${args.rhkCode} tidak ditemukan pada Rencana SKP tahun ${tahunDari(tanggalEfektif)}.`);
+            }
+            targetRhkId = cocok.id;
+          } else {
+            targetRhkId = null;
+          }
+        }
+        const rhk = await tentukanRhkLog(
+          supabase,
+          { tanggal: tanggalEfektif, rhkId: targetRhkId, isHoliday: isHolidayEfektif },
+          userId,
+        );
+        if (!rhk.ok) return galatTool(rhk.galat);
+        pembaruan.rhk_id = rhk.rhkId;
+        pembaruan.menunggu_rhk = rhk.menunggu;
+      }
+
+      if (Object.keys(pembaruan).length === 0) {
+        return galatTool("Tidak ada perubahan kolom log yang dikirimkan.");
+      }
+
+      const { data: logBaru, error } = await supabase
+        .from("logs")
+        .update(pembaruan)
+        .eq("id", args.logId)
+        .eq("user_id", userId)
+        .select("id, tanggal, rhk_id, menunggu_rhk, nama_aktivitas, kuantitas, satuan")
+        .single();
+
+      if (error || !logBaru) return galatTool("Gagal memperbarui log di database.");
+      return teksTerstruktur({ ok: true, log: logBaru, persetujuan: args.ringkasanPersetujuan });
     },
   );
 
@@ -928,6 +1152,12 @@ export function buatServerMcp(konteks: {
         periode: z.enum(PERIODE),
         tahun: z.number().int().min(2000).max(2100),
         teks: z.string().max(10000),
+      },
+      outputSchema: {
+        ok: z.boolean(),
+        rhkId: z.string(),
+        periode: z.string(),
+        tahun: z.number().int(),
       },
       annotations: { readOnlyHint: false },
     },
@@ -963,7 +1193,7 @@ export function buatServerMcp(konteks: {
       );
 
       if (error) return galatTool("Gagal menyimpan narasi realisasi.");
-      return teksJson({ ok: true, rhkId: targetRhkId, periode: args.periode, tahun: args.tahun });
+      return teksTerstruktur({ ok: true, rhkId: targetRhkId, periode: args.periode, tahun: args.tahun });
     },
   );
 

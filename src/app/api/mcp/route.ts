@@ -1,5 +1,6 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { NextResponse } from "next/server";
+import { asalPublik } from "@/lib/asal";
 import { verifikasiTokenMcp } from "@/lib/mcp-auth";
 import { cekOriginMcp, headerCorsMcp, MAKS_BODY_MCP_BYTES } from "@/lib/mcp-http";
 import { buatServerMcp } from "@/lib/mcp-server";
@@ -99,6 +100,7 @@ async function tanganiMcp(request: Request): Promise<Response> {
 
   const auth = await verifikasiTokenMcp(request.headers.get("authorization"));
   if (!auth.ok) {
+    const resourceMeta = `${asalPublik(request)}/.well-known/oauth-protected-resource`;
     return responsJsonRpc(
       {
         jsonrpc: "2.0",
@@ -108,7 +110,7 @@ async function tanganiMcp(request: Request): Promise<Response> {
       auth.status,
       {
         ...corsHeaders,
-        "WWW-Authenticate": 'Bearer realm="jejak-kinerja-mcp"',
+        "WWW-Authenticate": `Bearer realm="jejak-kinerja-mcp", resource_metadata="${resourceMeta}"`,
       },
     );
   }

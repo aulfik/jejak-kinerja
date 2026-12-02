@@ -3,7 +3,20 @@ import { NextResponse, type NextRequest } from "next/server";
 import { asalPublik } from "@/lib/asal";
 
 // Rute yang tidak dialihkan ke /masuk. Endpoint /api memeriksa login sendiri dan menjawab 401.
-const RUTE_PUBLIK = ["/masuk", "/auth", "/api", "/privasi", "/syarat", "/selamat-datang", "/tentang", "/kontak", "/bantuan", "/fitur"];
+const RUTE_PUBLIK = [
+  "/masuk",
+  "/auth",
+  "/api",
+  "/.well-known",
+  "/llms.txt",
+  "/privasi",
+  "/syarat",
+  "/selamat-datang",
+  "/tentang",
+  "/kontak",
+  "/bantuan",
+  "/fitur",
+];
 
 /** Rewrite internal Next.js di balik reverse proxy TLS (Caddy/Nginx) agar tidak memanggil localhost lewat HTTPS. */
 function rewriteInternal(request: NextRequest, pathname: string) {
@@ -26,7 +39,10 @@ export async function updateSession(request: NextRequest) {
       return rewriteInternal(request, "/selamat-datang");
     }
     if (!publik) {
-      return NextResponse.redirect(new URL("/masuk", asalPublik(request)));
+      const target = `${path}${request.nextUrl.search}`;
+      const urlMasuk = new URL("/masuk", asalPublik(request));
+      if (target && target !== "/") urlMasuk.searchParams.set("next", target);
+      return NextResponse.redirect(urlMasuk);
     }
     return NextResponse.next({ request });
   }
@@ -67,7 +83,10 @@ export async function updateSession(request: NextRequest) {
       return rewriteInternal(request, "/selamat-datang");
     }
     if (!publik) {
-      return NextResponse.redirect(new URL("/masuk", asalPublik(request)));
+      const target = `${path}${request.nextUrl.search}`;
+      const urlMasuk = new URL("/masuk", asalPublik(request));
+      if (target && target !== "/") urlMasuk.searchParams.set("next", target);
+      return NextResponse.redirect(urlMasuk);
     }
   }
 
