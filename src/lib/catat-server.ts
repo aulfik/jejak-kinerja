@@ -265,7 +265,7 @@ export async function jalankanCatat(p: {
 
     return { ok: true, pesanId: pesanAsisten?.id, draf, pesanTersimpan };
   } catch (e) {
-    const pesanGalat = e instanceof GalatAI ? e.message : "Terjadi kesalahan saat menyusun draf.";
+    const pesanGalat = e instanceof GalatAI ? e.message : "Draf belum bisa disusun. Coba kirim ulang beberapa saat lagi.";
     if (!(e instanceof GalatAI)) console.error("catat gagal", e);
     return { ok: false, status: 502, galat: pesanGalat };
   }

@@ -14,7 +14,7 @@ function FormMasuk() {
   const [tahap, setTahap] = useState<"email" | "kode">("email");
   const [sibuk, setSibuk] = useState(false);
   const [pesan, setPesan] = useState<string | null>(
-    params.get("galat") ? "Gagal masuk. Silakan coba lagi." : null,
+    params.get("galat") ? "Tautan atau sesi masuk gagal. Minta kode baru di bawah atau masuk dengan Google." : null,
   );
 
   async function masukGoogle() {
@@ -128,7 +128,11 @@ function FormMasuk() {
           <p className="text-[13px] text-slate-600">
             Kode 6 angka sudah dikirim ke <strong>{email}</strong>.
           </p>
+          <label className="block text-[13px] font-medium text-slate-700" htmlFor="kode-otp">
+            Kode dari email
+          </label>
           <input
+            id="kode-otp"
             inputMode="numeric"
             autoComplete="one-time-code"
             required
@@ -136,7 +140,6 @@ function FormMasuk() {
             value={kode}
             onChange={(e) => setKode(e.target.value.replace(/\D/g, ""))}
             placeholder="123456"
-            aria-label="Kode dari email"
             className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-center text-xl tracking-[0.4em] outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
           />
           <button

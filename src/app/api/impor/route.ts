@@ -143,7 +143,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ draf: hasil, sumber });
   } catch (e) {
-    const pesan = e instanceof GalatAI ? e.message : "Terjadi kesalahan saat membaca dokumen.";
+    const pesan = e instanceof GalatAI ? e.message : "Dokumen belum bisa dibaca. Coba unggah ulang atau tempel teks Rencana SKP.";
     if (!(e instanceof GalatAI)) console.error("impor gagal", e);
     return NextResponse.json({ galat: pesan }, { status: 502 });
   }

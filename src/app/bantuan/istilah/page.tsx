@@ -5,7 +5,7 @@ import { DaftarIstilah } from "@/components/daftar-istilah";
 import { DAFTAR_ISTILAH } from "@/lib/istilah";
 
 export const metadata = {
-  title: "Daftar Istilah Kinerja — Jejak Kinerja",
+  title: "Daftar Istilah Kinerja · Jejak Kinerja",
   description: "Glosarium lengkap istilah SKP, RHK, IKI, triwulan, satuan, bukti dukung, dan cara kerja asisten Jejak Kinerja.",
 };
 

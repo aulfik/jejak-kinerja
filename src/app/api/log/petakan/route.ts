@@ -94,7 +94,7 @@ export async function POST(request: Request) {
     for (const u of Object.values(usulan)) u.alasan = buangIdInternal(u.alasan);
     return NextResponse.json({ usulan });
   } catch (e) {
-    const galat = e instanceof GalatAI ? e.message : "Terjadi kesalahan saat menyusun usulan.";
+    const galat = e instanceof GalatAI ? e.message : "Usulan RHK belum bisa disusun. Coba ulangi beberapa saat lagi.";
     if (!(e instanceof GalatAI)) console.error("petakan log gagal", e);
     return NextResponse.json({ galat }, { status: 502 });
   }

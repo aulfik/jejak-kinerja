@@ -109,7 +109,7 @@ export async function POST(request: Request) {
       ditolak,
     });
   } catch (e) {
-    const galat = e instanceof GalatAI ? e.message : "Terjadi kesalahan saat menyusun usulan.";
+    const galat = e instanceof GalatAI ? e.message : "Usulan perubahan log belum bisa disusun. Coba kirim ulang permintaan Anda.";
     if (!(e instanceof GalatAI)) console.error("revisi log gagal", e);
     return NextResponse.json({ galat }, { status: 502 });
   }

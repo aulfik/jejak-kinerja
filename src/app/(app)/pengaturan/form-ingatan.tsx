@@ -73,7 +73,7 @@ export function FormIngatan({
     setGalat(null);
     const res = await fetch(url, { headers: { "Content-Type": "application/json" }, ...init });
     const json = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(json.galat ?? "Gagal.");
+    if (!res.ok) throw new Error(json.galat ?? "Permintaan ingatan gagal. Periksa koneksi lalu coba lagi.");
     return json;
   }
 
@@ -100,7 +100,7 @@ export function FormIngatan({
       setIsi("");
       setBerlakuSampai("");
     } catch (e) {
-      setGalat(e instanceof Error ? e.message : "Gagal.");
+      setGalat(e instanceof Error ? e.message : "Ingatan belum tersimpan. Periksa koneksi lalu coba lagi.");
     } finally {
       setSibuk(false);
     }
@@ -112,7 +112,7 @@ export function FormIngatan({
       setDaftar((d) => d.map((x) => (x.id === id ? ingatan : x)));
       setUbahId(null);
     } catch (e) {
-      setGalat(e instanceof Error ? e.message : "Gagal.");
+      setGalat(e instanceof Error ? e.message : "Perubahan ingatan belum tersimpan. Coba lagi.");
     }
   }
 
@@ -122,7 +122,7 @@ export function FormIngatan({
       await minta(`/api/ingatan/${i.id}`, { method: "DELETE" });
       setDaftar((d) => d.filter((x) => x.id !== i.id));
     } catch (e) {
-      setGalat(e instanceof Error ? e.message : "Gagal.");
+      setGalat(e instanceof Error ? e.message : "Ingatan belum bisa dihapus. Periksa koneksi lalu coba lagi.");
     }
   }
 
@@ -133,7 +133,7 @@ export function FormIngatan({
       await tambah({ jenis: "pelajaran", isi: `#${u.kunci}`.slice(0, BATAS_BUTIR), sumber: "koreksi", aktif: false });
       setUsulan((s) => s.filter((x) => x.kunci !== u.kunci));
     } catch (e) {
-      setGalat(e instanceof Error ? e.message : "Gagal.");
+      setGalat(e instanceof Error ? e.message : "Usulan ingatan belum bisa diproses. Coba lagi.");
     }
   }
 

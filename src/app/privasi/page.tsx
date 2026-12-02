@@ -2,7 +2,7 @@ import Link from "next/link";
 import { HalamanPublik } from "@/components/halaman-publik";
 
 export const metadata = {
-  title: "Kebijakan Privasi — Jejak Kinerja",
+  title: "Kebijakan Privasi · Jejak Kinerja",
   description: "Kebijakan privasi, redaksi NIP otomatis, retensi data, dan hak pengguna pada aplikasi open-source Jejak Kinerja.",
 };
 

@@ -36,7 +36,7 @@ export function RencanaBelumAda(props: {
         </p>
         <p className="mt-1 text-slate-600">
           {baru
-            ? "Anda dapat mengunggah file PDF unduhan e-SKP BKN atau menempelkan teks Rencana SKP langsung."
+            ? "Anda dapat mengunggah berkas PDF unduhan e-SKP BKN atau menempelkan teks Rencana SKP langsung."
             : `Selama Rencana SKP ${props.tahun} belum ada, kegiatan ${props.tahun} tetap bisa dicatat dan disimpan sebagai "menunggu RHK". Setelah Rencana SKP-nya dimasukkan, pilih RHK untuk log tersebut di halaman Log Harian.`}
           {props.keterangan ? ` ${props.keterangan}` : ""}
         </p>

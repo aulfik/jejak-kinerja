@@ -6,7 +6,7 @@ import { DAFTAR_ISTILAH } from "@/lib/istilah";
 import { CariBantuan } from "./cari-bantuan";
 
 export const metadata = {
-  title: "Pusat Bantuan — Jejak Kinerja",
+  title: "Pusat Bantuan · Jejak Kinerja",
   description: "Panduan memakai Jejak Kinerja: impor Rencana SKP, mencatat kegiatan, realisasi, kredit, dan ekstensi portal.",
 };
 

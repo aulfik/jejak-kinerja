@@ -7,7 +7,7 @@ import { bacaTautanSosial, tautanGithubIsu } from "@/lib/sosial";
 import { FormLaporan } from "./form-laporan";
 
 export const metadata = {
-  title: "Kontak — Jejak Kinerja",
+  title: "Kontak · Jejak Kinerja",
   description: "Hubungi CS Telegram, WhatsApp Bisnis, GitHub, atau media sosial Jejak Kinerja untuk pertanyaan, masukan, atau laporan masalah.",
 };
 

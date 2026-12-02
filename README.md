@@ -7,8 +7,8 @@ Jejak Kinerja tidak berafiliasi dengan BKN, KemenPANRB, atau Kemdiktisaintek.
 
 ## Status Rilis
 
-- **Fase Saat Ini:** Pra-Rilis Terverifikasi (Gelombang A–C & Pembaruan Pra-Rilis Lokal Selesai).
-- **Hasil Pengujian Lokal:**
+- **Fase Saat Ini:** Produksi Aktif di Cloud & VPS (`jejakkinerja.id`, Supabase Cloud 32 migrasi, Google OAuth/Drive, & Bot Telegram aktif). Tersisa unggah/publikasi ekstensi Chrome ke Chrome Web Store, penyambungan penuh checkout/pelunasan Payment Gateway otomatis (saat ini pembelian kredit via CS Telegram/WhatsApp), serta pengiriman pengingat keluar via email/Telegram.
+- **Hasil Pengujian Lokal (Pra-Rilis):**
   - **Uji Unit (`npm test`):** 43 berkas uji (228 tes) lolos 100%.
   - **Uji Alur (`npm run uji:alur`):** 48 pemeriksaan lolos 100% (multi-tenant, isolasi RLS, batas kredit, cascade delete PDP).
   - **Uji Keamanan (`npm run uji:keamanan`):** 73 pemeriksaan keamanan lolos (zero high/critical vulnerabilities, mitigasi formula injection, anti-TOCTOU atomik, hardening CSP/XFO, proteksi role anon, panel admin, notifikasi, BYOK, & tabel T3).

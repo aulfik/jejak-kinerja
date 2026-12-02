@@ -128,12 +128,12 @@ export function Realisasi(props: {
         setKreditHabis(json.galat);
         return "kredit";
       }
-      if (!res.ok) throw new Error(json.galat ?? `Gagal untuk ${rhkCode}`);
+      if (!res.ok) throw new Error(json.galat ?? `Narasi ${rhkCode} belum bisa disusun. Coba ulangi beberapa saat lagi.`);
       setDrafItems((prev) => ({ ...prev, [rhkCode]: json.item }));
       if (json.berjalan) setBerjalan(true);
       return "ok";
     } catch (err) {
-      const pesan = err instanceof Error ? err.message : "Gagal";
+      const pesan = err instanceof Error ? err.message : "Narasi belum bisa disusun. Periksa koneksi lalu coba lagi.";
       setGalat((prev) => (prev ? `${prev}; ${rhkCode}: ${pesan}` : `${rhkCode}: ${pesan}`));
       return "gagal";
     } finally {

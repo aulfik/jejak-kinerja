@@ -94,7 +94,7 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ item: rapikanItem(item, targetRhk.code), balasan });
   } catch (e) {
-    const galat = e instanceof GalatAI ? e.message : "Terjadi kesalahan saat memperbaiki narasi.";
+    const galat = e instanceof GalatAI ? e.message : "Narasi belum bisa diperbaiki. Coba kirim ulang permintaan Anda.";
     if (!(e instanceof GalatAI)) console.error("revisi realisasi gagal", e);
     return NextResponse.json({ galat }, { status: 502 });
   }

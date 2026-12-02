@@ -76,7 +76,7 @@ export function HapusAkun() {
               className="gap-1.5 text-[13px]"
             >
               <Trash2 className="size-3.5" />
-              <span>{sibuk ? "Menghapus…" : "Saya Yakin, Hapus Semua Data Saya"}</span>
+              <span>{sibuk ? "Menghapus…" : "Hapus akun permanen"}</span>
             </Button>
             <Button
               type="button"

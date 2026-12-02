@@ -149,7 +149,7 @@ export function DialogEditLog({
       onOpenChange(false);
       onSaved();
     } catch (err) {
-      setGalat(err instanceof Error ? err.message : "Terjadi kesalahan saat menyimpan log.");
+      setGalat(err instanceof Error ? err.message : "Log belum tersimpan. Periksa isian dan koneksi, lalu coba lagi.");
     } finally {
       setSaving(false);
     }

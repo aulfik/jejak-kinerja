@@ -9,8 +9,7 @@ export default function TidakDitemukan() {
         <p className="text-[52px] leading-none select-none" aria-hidden="true">
           🧭
         </p>
-        <p className="mt-4 text-[13px] font-medium tracking-wider text-slate-500">GALAT 404</p>
-        <h1 className="mt-1 text-[26px] font-bold tracking-[-0.02em] text-slate-800">Halaman tidak ditemukan</h1>
+        <h1 className="mt-4 text-[26px] font-bold tracking-[-0.02em] text-slate-800">Halaman tidak ditemukan</h1>
         <p className="mt-2 text-[14px] leading-relaxed text-slate-500">
           Alamatnya mungkin salah ketik, atau halaman ini sudah dipindahkan. Data log dan realisasi Anda tetap aman.
         </p>

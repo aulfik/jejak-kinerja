@@ -79,7 +79,7 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const f = FITUR.find((x) => x.slug === slug);
-  return f ? { title: `${f.nama} — Jejak Kinerja`, description: f.ringkasan } : {};
+  return f ? { title: `${f.nama} · Jejak Kinerja`, description: f.ringkasan } : {};
 }
 
 export default async function HalamanFitur({ params }: { params: Promise<{ slug: string }> }) {

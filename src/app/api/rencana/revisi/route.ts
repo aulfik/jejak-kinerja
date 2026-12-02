@@ -52,7 +52,7 @@ export async function POST(request: Request) {
     });
     return NextResponse.json(hasil);
   } catch (e) {
-    const pesan = e instanceof GalatAI ? e.message : "Terjadi kesalahan saat memperbaiki draf.";
+    const pesan = e instanceof GalatAI ? e.message : "Draf Rencana SKP belum bisa diperbaiki. Coba kirim ulang permintaan Anda.";
     if (!(e instanceof GalatAI)) console.error("revisi rencana gagal", e);
     return NextResponse.json({ galat: pesan }, { status: 502 });
   }

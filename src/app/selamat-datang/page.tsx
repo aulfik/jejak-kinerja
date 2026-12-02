@@ -7,11 +7,11 @@ import { LogoJejakKinerja } from "@/components/logo";
 import { KakiPublik } from "@/components/halaman-publik";
 
 export const metadata = {
-  title: "Jejak Kinerja — Asisten Log SKP & Realisasi Dosen ASN",
+  title: "Jejak Kinerja · Asisten Log SKP & Realisasi Dosen ASN",
   description:
     "Ceritakan kegiatan harian seperti mengetik pesan santai. AI menyusun log harian SKP dan draf narasi realisasi per RHK yang siap disalin ke portal e-SKP.",
   openGraph: {
-    title: "Jejak Kinerja — Asisten Log SKP & Realisasi Dosen ASN",
+    title: "Jejak Kinerja · Asisten Log SKP & Realisasi Dosen ASN",
     description:
       "Ceritakan kegiatan harian, AI susun log SKP dan narasi realisasi per RHK tanpa mengarang angka atau bukti.",
     url: "https://jejakkinerja.id",
@@ -61,7 +61,7 @@ export default function HalamanSelamatDatang() {
               href="/masuk"
               className="rounded-md bg-blue-600 px-3.5 py-1.5 text-[13px] font-medium text-white shadow-xs hover:bg-blue-700 transition-colors"
             >
-              Coba Gratis
+              Coba gratis
             </Link>
           </div>
         </div>
@@ -72,16 +72,16 @@ export default function HalamanSelamatDatang() {
         <div className="mx-auto max-w-3xl space-y-6">
           <div className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3.5 py-1 text-[12px] font-medium text-blue-800">
             <Sparkles className="size-3.5 text-blue-600" />
-            <span>Asisten Cerdas Dosen ASN (PNS &amp; PPPK)</span>
+            <span>Asisten dosen ASN (PNS &amp; PPPK)</span>
           </div>
 
           <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl sm:leading-[1.15]">
-            Ceritakan Kegiatan Harian Anda. <br className="hidden sm:inline" />
-            <span className="text-blue-600">AI Susun Log SKP &amp; Realisasi</span> yang Siap Disalin.
+            Ceritakan kegiatan harian Anda. <br className="hidden sm:inline" />
+            <span className="text-blue-600">AI susun log SKP &amp; realisasi</span> yang siap disalin.
           </h1>
 
           <p className="mx-auto max-w-2xl text-[15px] leading-relaxed text-slate-600 sm:text-lg">
-            Tidak perlu lagi bingung merangkai kata atau mengingat-ingat kegiatan berbulan-bulan lalu. Cukup ceritakan kegiatan Anda dengan bahasa santai, sistem kami mengelompokkannya ke RHK yang tepat tanpa mengarang fakta, angka, atau bukti.
+            Tidak perlu bingung merangkai kata atau mengingat kegiatan berbulan-bulan lalu. Ceritakan kegiatan Anda dengan bahasa santai, sistem kami mengelompokkannya ke RHK yang tepat tanpa mengarang fakta, angka, atau bukti.
           </p>
 
           <div className="flex flex-col items-center justify-center gap-3 pt-4 sm:flex-row">
@@ -89,7 +89,7 @@ export default function HalamanSelamatDatang() {
               href="/masuk"
               className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-6 py-3.5 text-[15px] font-semibold text-white shadow-sm hover:bg-blue-700 transition-colors sm:w-auto"
             >
-              <span>Mulai Coba Gratis Sekarang</span>
+              <span>Coba gratis sekarang</span>
               <ArrowRight className="size-4" />
             </Link>
             {linkTelegram && (
@@ -127,7 +127,7 @@ export default function HalamanSelamatDatang() {
         <div className="mx-auto max-w-4xl space-y-8">
           <div className="text-center space-y-2">
             <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-              Dari Cerita Singkat Menjadi Draf e-SKP Rapi
+              Dari cerita singkat menjadi draf e-SKP rapi
             </h2>
             <p className="text-[14px] text-slate-600 max-w-xl mx-auto">
               Contoh bagaimana cerita santai Anda diubah menjadi entri log harian baku sesuai format PermenPANRB No. 6/2022.
@@ -138,20 +138,20 @@ export default function HalamanSelamatDatang() {
             {/* Sebelum */}
             <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
               <span className="inline-block rounded-md bg-amber-100 px-2.5 py-0.5 text-[12px] font-semibold text-amber-800">
-                Yang Anda Ketik (Chat Santai)
+                Yang Anda ketik (chat santai)
               </span>
               <div className="rounded-lg bg-slate-50 p-4 font-mono text-[13px] leading-relaxed text-slate-700 border border-slate-200/80">
                 &ldquo;tadi pagi mengajar Pengantar Statistika kelas B, terus siang rapat tim akreditasi bahas perbaikan LED kriteria 4&rdquo;
               </div>
               <p className="text-[12px] text-slate-500">
-                Anda hanya perlu bercerita apa adanya lewat smartphone saat kegiatan selesai.
+                Anda hanya perlu bercerita apa adanya lewat ponsel saat kegiatan selesai.
               </p>
             </div>
 
             {/* Sesudah */}
             <div className="rounded-xl border border-blue-200 bg-blue-50/40 p-5 shadow-xs space-y-3">
               <span className="inline-block rounded-md bg-blue-600 px-2.5 py-0.5 text-[12px] font-semibold text-white">
-                Hasil Susunan Otomatis AI
+                Hasil susunan AI
               </span>
               <div className="space-y-2.5 text-[12px]">
                 <div className="rounded-md border border-slate-200 bg-white p-3">
@@ -184,10 +184,10 @@ export default function HalamanSelamatDatang() {
         <div className="mx-auto max-w-4xl space-y-10">
           <div className="text-center space-y-2">
             <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-              Alur Kerja Cepat &amp; Praktis
+              Alur kerja dalam 4 langkah
             </h2>
             <p className="text-[14px] text-slate-600 max-w-xl mx-auto">
-              Hanya 4 langkah mudah dari awal semester hingga penyusunan realisasi triwulan.
+              Dari awal semester hingga penyusunan realisasi triwulan.
             </p>
           </div>
 
@@ -198,7 +198,7 @@ export default function HalamanSelamatDatang() {
               </div>
               <h3 className="font-semibold text-slate-900 text-[15px]">Unggah Rencana SKP</h3>
               <p className="text-[13px] text-slate-600 leading-relaxed">
-                Unggah dokumen PDF Rencana SKP tahunan Anda atau tempel teksnya. AI mengekstrak semua RHK secara otomatis.
+                Unggah berkas PDF Rencana SKP tahunan Anda atau tempel teksnya. AI mengekstrak semua RHK secara otomatis.
               </p>
             </div>
 
@@ -206,9 +206,9 @@ export default function HalamanSelamatDatang() {
               <div className="flex size-9 items-center justify-center rounded-lg bg-blue-100 text-sm font-bold text-blue-800">
                 2
               </div>
-              <h3 className="font-semibold text-slate-900 text-[15px]">Catat Lewat Chat</h3>
+              <h3 className="font-semibold text-slate-900 text-[15px]">Catat lewat chat</h3>
               <p className="text-[13px] text-slate-600 leading-relaxed">
-                Ketik kegiatan harian Anda seperti mengobrol biasa. AI langsung menyusun draft log, volume, dan bukti pendukung.
+                Ketik kegiatan harian Anda seperti mengobrol biasa. AI menyusun draf log, volume, dan bukti dukungnya.
               </p>
             </div>
 
@@ -216,7 +216,7 @@ export default function HalamanSelamatDatang() {
               <div className="flex size-9 items-center justify-center rounded-lg bg-blue-100 text-sm font-bold text-blue-800">
                 3
               </div>
-              <h3 className="font-semibold text-slate-900 text-[15px]">Susun Narasi Realisasi</h3>
+              <h3 className="font-semibold text-slate-900 text-[15px]">Susun narasi realisasi</h3>
               <p className="text-[13px] text-slate-600 leading-relaxed">
                 Di akhir triwulan, klik satu tombol. AI merangkum puluhan log menjadi narasi realisasi padat per RHK.
               </p>
@@ -250,7 +250,7 @@ export default function HalamanSelamatDatang() {
             <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
               <div className="space-y-4">
                 <div>
-                  <h3 className="text-lg font-bold text-slate-900">Mulai Gratis</h3>
+                  <h3 className="text-lg font-bold text-slate-900">Mulai gratis</h3>
                   <p className="text-[13px] text-slate-600 mt-0.5">Untuk mencoba seluruh alur</p>
                 </div>
                 <div>
@@ -273,7 +273,7 @@ export default function HalamanSelamatDatang() {
                   href="/masuk"
                   className="block w-full text-center rounded-lg border border-slate-200 bg-slate-50 py-2.5 text-[14px] font-semibold text-slate-800 hover:bg-slate-100 transition-colors"
                 >
-                  Coba Gratis Sekarang
+                  Coba gratis sekarang
                 </Link>
               </div>
             </div>
@@ -335,7 +335,7 @@ export default function HalamanSelamatDatang() {
         <div className="mx-auto max-w-3xl space-y-8">
           <div className="text-center space-y-2">
             <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-              Pertanyaan yang Sering Diajukan (FAQ)
+              Pertanyaan yang sering diajukan (FAQ)
             </h2>
             <p className="text-[14px] text-slate-600">
               Jawaban terbuka dan transparan mengenai operasional dan keamanan data Anda.
@@ -349,7 +349,7 @@ export default function HalamanSelamatDatang() {
                 <span>Apakah data kinerja saya aman?</span>
               </h3>
               <p className="text-[13px] leading-relaxed text-slate-600 pl-6">
-                Sangat aman. Setiap data tersimpan pada basis data terisolasi Row Level Security (RLS) sehingga hanya akun Anda yang dapat mengaksesnya. Selain itu, kami <strong>tidak menyimpan berkas fisik dokumen bukti</strong> Anda di server; aplikasi hanya mencatat nama berkas dan tautan dokumen Google Drive pribadi milik Anda.
+                Setiap data tersimpan pada basis data terisolasi Row Level Security (RLS) sehingga hanya akun Anda yang dapat mengaksesnya. Kami juga <strong>tidak menyimpan berkas fisik dokumen bukti</strong> Anda di server; aplikasi hanya mencatat nama berkas dan tautan dokumen Google Drive pribadi milik Anda.
               </p>
             </div>
 

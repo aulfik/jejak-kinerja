@@ -94,7 +94,7 @@ export async function POST(request: Request) {
       catatan: dibuang ? `${hasil.catatan} ${dibuang} entri dibuang karena tidak tertulis di dokumen.` : hasil.catatan,
     });
   } catch (e) {
-    const galat = e instanceof GalatAI ? e.message : "Terjadi kesalahan saat membaca PDF.";
+    const galat = e instanceof GalatAI ? e.message : "PDF belum bisa dibaca. Pastikan berkas tidak terproteksi kata sandi lalu coba lagi.";
     if (!(e instanceof GalatAI)) console.error("impor log pdf gagal", e);
     return NextResponse.json({ galat }, { status: 502 });
   }

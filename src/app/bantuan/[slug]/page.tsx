@@ -14,7 +14,7 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const a = ambilArtikel((await params).slug);
-  return a ? { title: `${a.judul} — Bantuan Jejak Kinerja`, description: a.ringkasan } : {};
+  return a ? { title: `${a.judul} · Bantuan Jejak Kinerja`, description: a.ringkasan } : {};
 }
 
 export default async function HalamanArtikel({ params }: { params: Promise<{ slug: string }> }) {

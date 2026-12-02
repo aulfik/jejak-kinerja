@@ -386,7 +386,7 @@ export function KalenderLog({
                       <button type="button" onClick={() => setEditLog(l)} className="text-xs text-slate-600 hover:text-slate-900">
                         Ubah
                       </button>
-                      <TombolHapusLog id={l.id} />
+                      <TombolHapusLog id={l.id} judul={l.nama_aktivitas} />
                     </div>
                   </li>
                 );

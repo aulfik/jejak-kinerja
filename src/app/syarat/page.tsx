@@ -2,7 +2,7 @@ import Link from "next/link";
 import { HalamanPublik } from "@/components/halaman-publik";
 
 export const metadata = {
-  title: "Syarat Layanan — Jejak Kinerja",
+  title: "Syarat Layanan · Jejak Kinerja",
   description: "Syarat dan ketentuan penggunaan aplikasi open-source Jejak Kinerja serta layanan cloud dan kredit.",
 };
 

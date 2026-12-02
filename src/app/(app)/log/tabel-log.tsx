@@ -519,7 +519,7 @@ export function TabelLog({
                       <span>Ubah</span>
                     </button>
                     <span className="text-slate-300">|</span>
-                    <TombolHapusLog id={log.id} />
+                    <TombolHapusLog id={log.id} judul={log.nama_aktivitas} />
                   </div>
                 </div>
 

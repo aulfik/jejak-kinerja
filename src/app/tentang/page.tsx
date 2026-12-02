@@ -4,7 +4,7 @@ import { TautanSosial } from "@/components/tautan-sosial";
 import { bacaTautanSosial } from "@/lib/sosial";
 
 export const metadata = {
-  title: "Tentang — Jejak Kinerja",
+  title: "Tentang · Jejak Kinerja",
   description: "Tujuan, prinsip, dan batasan Jejak Kinerja, asisten log SKP dan realisasi untuk dosen ASN.",
 };
 

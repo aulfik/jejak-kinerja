@@ -245,7 +245,7 @@ export function FormImpor({ userId = null }: { userId?: string | null }) {
               onChange={(e) => {
                 const f = e.target.files?.[0] ?? null;
                 if (f && f.size > 4 * 1024 * 1024) {
-                  setGalat("Ukuran file PDF melebihi 4 MB. Silakan kompres PDF atau gunakan pilihan Tempel teks.");
+                  setGalat("Ukuran berkas PDF melebihi 4 MB. Kompres berkas PDF lebih dulu atau gunakan pilihan Tempel teks.");
                   setFile(null);
                   e.target.value = "";
                   return;

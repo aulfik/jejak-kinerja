@@ -92,7 +92,7 @@ export async function POST(request: Request) {
     }
     return NextResponse.json({ item: rapi, berjalan, tahun: rencana.tahun });
   } catch (e) {
-    const pesan = e instanceof GalatAI ? e.message : "Terjadi kesalahan saat menyusun realisasi.";
+    const pesan = e instanceof GalatAI ? e.message : "Narasi realisasi belum bisa disusun. Coba ulangi beberapa saat lagi.";
     if (!(e instanceof GalatAI)) console.error("realisasi gagal", e);
     return NextResponse.json({ galat: pesan }, { status: 502 });
   }

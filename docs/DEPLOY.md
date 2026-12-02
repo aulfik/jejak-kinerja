@@ -32,7 +32,7 @@ Dokumentasi resmi Supabase Deployment: [https://supabase.com/docs/guides/deploym
    - **anon / public key:** Kunci panjang berawalan `ey...` (digunakan sebagai `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`).
 
 ### 2.2. Menerapkan Skema & Migrasi Database
-> ✅ **Terbukti di Lokal & Uji Produksi:** Seluruh 30 berkas migrasi (`20261101000000_skema_awal.sql` s.d. `20261128000030_kunci_ai_dan_fondasi_t3.sql`) diterapkan secara berurutan pada basis data baru tanpa konflik dependensi tabel. Setelah `db push`, daftarkan email pengelola pertama melalui `npm run admin:tambah -- <email-anda>` atau SQL sesuai [docs/ADMIN.md](ADMIN.md).
+> ✅ **Terbukti di Lokal & Produksi:** Seluruh 32 berkas migrasi (`20261101000000_skema_awal.sql` s.d. `20261130000032_telegram_webhook_rpc.sql`) diterapkan secara berurutan pada basis data baru tanpa konflik dependensi tabel. Setelah `db push`, daftarkan email pengelola pertama melalui `npm run admin:tambah -- <email-anda>` atau SQL sesuai [docs/ADMIN.md](ADMIN.md).
 
 Dari komputer lokal Anda di dalam direktori proyek `jejak-kinerja`:
 
@@ -311,7 +311,7 @@ Pada menu **Environment Variables**, tambahkan variabel berikut:
 
 ## 5. Daftar Periksa Pengujian Setelah Deploy (Sanity Checklist)
 
-> ✅ **Status Gladi Bersih:** Seluruh 7 skenario fungsional di bawah ini telah lulus 100% (48 pemeriksaan otomatis) pada server produksi Next.js lokal terhubung ke database Postgres kosong.
+> ✅ **Status Deployment Saat Ini (1 Desember 2026):** Penerapan produksi utama (Supabase Cloud, Custom SMTP, Google OAuth/Drive, VPS + Caddy, dan Bot Telegram) telah selesai dijalankan pada domain produksi. Untuk ekstensi Chrome, build produksi (`ekstensi/dist/jejak-kinerja-ekstensi-produksi.zip`) sudah siap dan tinggal diunggah ke Chrome Web Store (serta mengisi `NEXT_PUBLIC_URL_EKSTENSI` bila sudah tayang). Daftar periksa di bawah tetap dipertahankan sebagai acuan verifikasi setelah pembaruan rilis atau pemasangan mandiri (*self-hosted*).
 
 Segera setelah aplikasi tayang di domain produksi Anda, lakukan verifikasi mandiri menggunakan browser:
 
