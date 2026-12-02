@@ -9,6 +9,7 @@ const TARGET = (process.env.TARGET_URL || "https://jejakkinerja.id").replace(/\/
 const CEK_SEMUA = process.argv.includes("--semua");
 const CEK_JALUR_A = CEK_SEMUA || process.argv.includes("--dengan-jalur-a");
 const CEK_JALUR_B = CEK_SEMUA || process.argv.includes("--dengan-jalur-b");
+const CEK_JALUR_C = CEK_SEMUA || process.argv.includes("--dengan-jalur-c");
 
 const hasil = [];
 
@@ -179,6 +180,12 @@ async function utama() {
       });
       await cekEndpoint("/api/admin/cron", "GET");
       await cekEndpoint("/api/cron/pemeliharaan", "POST");
+    }
+
+    if (CEK_JALUR_C) {
+      await cekEndpoint("/api/realisasi", "POST", { periode: "TW1", rhkCode: "U-1" });
+      await cekEndpoint("/api/impor", "POST");
+      await cekEndpoint("/api/log/impor/pdf", "POST");
     }
   });
 

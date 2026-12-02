@@ -3,7 +3,7 @@ import { isTerjadwal } from "./periode";
 // Saring dan urut daftar log di halaman Log. Pilihan disimpan di URL supaya bertahan saat dimuat ulang
 // dan bisa dibagikan. "bulan" sudah dipakai tampilan Kalender, jadi filter bulan memakai "bln".
 
-export const JENIS_LOG = ["ALL", "Utama", "Tambahan", "Terjadwal", "Libur", "Menunggu"] as const;
+export const JENIS_LOG = ["ALL", "Utama", "Tambahan", "Terjadwal", "Libur", "Menunggu", "Duplikat", "TanpaBukti"] as const;
 export type JenisLog = (typeof JENIS_LOG)[number];
 
 export const URUTAN_LOG = { baru: "Terbaru dulu", lama: "Terlama dulu", rhk: "Per RHK" } as const;
@@ -68,11 +68,12 @@ function kunciKode(code: string | undefined): string {
   return kelompok + c.replace(/\d+/g, (n) => n.padStart(4, "0"));
 }
 
-export function saringLog<L extends LogSaring>(
+export function saringLog<L extends LogSaring & { id?: string }>(
   logs: L[],
   s: Saringan,
   rhkMap: Map<string, RhkSaring>,
   hariIni: string,
+  audit?: { duplikatIds?: Set<string>; tanpaBuktiIds?: Set<string> },
 ): L[] {
   const cari = s.cari.trim().toLowerCase();
   const hasil = logs.filter((log) => {
@@ -88,6 +89,8 @@ export function saringLog<L extends LogSaring>(
     if (s.jenis === "Terjadwal") return isTerjadwal(log, hariIni);
     if (s.jenis === "Libur") return log.is_holiday;
     if (s.jenis === "Menunggu") return Boolean(log.menunggu_rhk);
+    if (s.jenis === "Duplikat") return Boolean(log.id && audit?.duplikatIds?.has(log.id));
+    if (s.jenis === "TanpaBukti") return Boolean(log.id && audit?.tanpaBuktiIds?.has(log.id));
     if (s.jenis === "Utama") return !log.is_holiday && Boolean(rhk?.code?.toUpperCase().startsWith("U"));
     if (s.jenis === "Tambahan") return !log.is_holiday && Boolean(rhk?.code?.toUpperCase().startsWith("T"));
     return true;

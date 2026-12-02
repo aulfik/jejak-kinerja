@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Bookmark, Check, Pencil, RotateCcw, Trash2, X } from "lucide-react";
 import type { DrafRencana } from "@/lib/ai/impor";
@@ -16,13 +16,19 @@ import {
 } from "@/lib/draf-impor";
 import { COOKIE_TAHUN } from "@/lib/tata-letak";
 import { PanelChat, type RiwayatChat } from "@/components/panel-chat";
-import { Progres, kirimDenganProgres, useTahapBerwaktu } from "@/components/progres";
+import { Progres } from "@/components/progres";
+import { bacaResponSseAtauJson } from "@/lib/sse-klien";
 import { usePenjagaPerubahan } from "@/components/penjaga-perubahan";
 import { useToast } from "@/components/toast";
 
-const TAHAP_BACA = ["Mengunggah dokumen", "Membaca teks", "Menyusun RHK", "Memeriksa hasil"];
-// Perkiraan detik per tahap setelah unggah selesai (AI membaca 1–2 menit).
-const DURASI_BACA = [0, 6, 50, 40];
+const TAHAP_BACA = ["Menyiapkan dokumen", "Membaca teks", "Menyusun RHK", "Memeriksa hasil"];
+const URUTAN_TAHAP_IMPOR: Record<string, number> = {
+  ekstrak: 1,
+  kredit: 1,
+  ai: 2,
+  lengkapi: 2,
+  selesai: 3,
+};
 
 type Mode = "pdf" | "teks";
 
@@ -31,9 +37,9 @@ export function FormImpor({ userId = null }: { userId?: string | null }) {
   const [file, setFile] = useState<File | null>(null);
   const [teks, setTeks] = useState("");
   const [sibuk, setSibuk] = useState<"membaca" | "menyimpan" | null>(null);
-  const [unggah, setUnggah] = useState(0);
-  const tahapServer = useTahapBerwaktu(DURASI_BACA, sibuk === "membaca" && unggah >= 100, 1);
-  const tahapBaca = unggah < 100 ? 0 : tahapServer;
+  const [tahapBaca, setTahapBaca] = useState(0);
+  const [progresTeks, setProgresTeks] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
   const [galat, setGalat] = useState<string | null>(null);
   const [draf, setDraf] = useState<DrafRencana | null>(null);
   const [sumber, setSumber] = useState<string | null>(null);
@@ -80,19 +86,47 @@ export function FormImpor({ userId = null }: { userId?: string | null }) {
     labelTinggalkan: "Tinggalkan tanpa menyimpan",
   });
 
+  function batalkanBaca() {
+    abortRef.current?.abort();
+  }
+
   async function baca(e: React.FormEvent) {
     e.preventDefault();
     setGalat(null);
     setStatusDraf(null);
     setSibuk("membaca");
-    setUnggah(0);
+    setTahapBaca(0);
+    setProgresTeks("Mengirim dokumen ke server…");
+    const controller = new AbortController();
+    abortRef.current = controller;
     const form = new FormData();
     if (mode === "pdf" && file) form.set("file", file);
     if (mode === "teks") form.set("teks", teks);
     try {
-      const { status, json: hasil } = await kirimDenganProgres("/api/impor", form, setUnggah);
-      const json = (hasil ?? {}) as { galat?: string; draf?: DrafRencana; sumber?: string | null };
-      if (status < 200 || status >= 300 || !json.draf) throw new Error(json.galat ?? "Gagal membaca dokumen.");
+      const res = await fetch("/api/impor", {
+        method: "POST",
+        headers: { Accept: "text/event-stream" },
+        body: form,
+        signal: controller.signal,
+      });
+      const hasil = await bacaResponSseAtauJson<{ galat?: string; draf?: DrafRencana; sumber?: string | null }>(
+        res,
+        (tahap, pesan) => {
+          setProgresTeks(pesan);
+          if (tahap in URUTAN_TAHAP_IMPOR) {
+            setTahapBaca(URUTAN_TAHAP_IMPOR[tahap]);
+          }
+        },
+      );
+      if (!hasil.ok) {
+        if (hasil.dibatalkan) {
+          tampilToast("Pembacaan Rencana SKP dibatalkan.");
+          return;
+        }
+        throw new Error(hasil.galat || "Gagal membaca dokumen.");
+      }
+      const json = hasil.data;
+      if (!json.draf) throw new Error(json.galat ?? "Gagal membaca dokumen.");
       if (!json.draf.dokumenDikenali) {
         throw new Error("Dokumen ini sepertinya bukan Rencana SKP. Periksa kembali file atau teksnya.");
       }
@@ -101,9 +135,15 @@ export function FormImpor({ userId = null }: { userId?: string | null }) {
       setBelumDisimpanDraf(true);
       setSedangSuntingMetadata(false);
     } catch (err) {
-      setGalat(err instanceof Error ? err.message : "Gagal membaca dokumen.");
+      if (err instanceof DOMException && err.name === "AbortError") {
+        tampilToast("Pembacaan Rencana SKP dibatalkan.");
+      } else {
+        setGalat(err instanceof Error ? err.message : "Gagal membaca dokumen.");
+      }
     } finally {
+      abortRef.current = null;
       setSibuk(null);
+      setProgresTeks(null);
     }
   }
 
@@ -294,8 +334,8 @@ export function FormImpor({ userId = null }: { userId?: string | null }) {
             judul="AI sedang membaca Rencana SKP"
             tahap={TAHAP_BACA}
             aktif={tahapBaca}
-            persen={tahapBaca === 0 ? unggah * 0.2 : null}
-            keterangan="Biasanya 1–2 menit. Jangan tutup halaman ini."
+            keterangan={progresTeks ?? "Biasanya 1–2 menit. Jangan tutup halaman ini."}
+            onBatalkan={batalkanBaca}
           />
         )}
         {galat && <PesanGalat pesan={galat} />}

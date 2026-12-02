@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FileSpreadsheet, FileText, Upload } from "lucide-react";
 import { Button, Callout, selectClass } from "@/components/notion/ui";
-import { Progres, kirimDenganProgres, useTahapBerwaktu } from "@/components/progres";
+import { Progres } from "@/components/progres";
+import { bacaResponSseAtauJson } from "@/lib/sse-klien";
 import { KreditHabis } from "@/components/kredit-habis";
 import { usePenjagaPerubahan } from "@/components/penjaga-perubahan";
 import type { RhkPilihan } from "@/lib/petakan-log";
@@ -28,8 +29,13 @@ import {
 type Baris = EntriImpor & { pilih: boolean; duplikat: boolean };
 type Mode = "csv" | "pdf";
 
-const TAHAP_PDF = ["Mengunggah PDF", "Membaca teks", "Menyusun kegiatan"];
-const DURASI_PDF = [0, 5, 60];
+const TAHAP_PDF = ["Menyiapkan PDF", "Membaca teks", "Menyusun kegiatan"];
+const URUTAN_TAHAP_PDF: Record<string, number> = {
+  ekstrak: 1,
+  kredit: 1,
+  ai: 2,
+  selesai: 2,
+};
 const WAJIB: KolomImpor[] = ["tanggal", "aktivitas"];
 
 export function ImporLog({
@@ -51,10 +57,11 @@ export function ImporLog({
   const [galat, setGalat] = useState<string | null>(null);
   const [kreditHabis, setKreditHabis] = useState<string | null>(null);
   const [membacaPdf, setMembacaPdf] = useState(false);
-  const [unggah, setUnggah] = useState(0);
+  const [tahapPdf, setTahapPdf] = useState(0);
+  const [progresPdfTeks, setProgresPdfTeks] = useState<string | null>(null);
+  const abortPdfRef = useRef<AbortController | null>(null);
   const [menyimpan, setMenyimpan] = useState(false);
   const [hasil, setHasil] = useState<{ tersimpan: number; menunggu: number; ditolak: { indeks: number; galat: string }[] } | null>(null);
-  const tahapPdfServer = useTahapBerwaktu(DURASI_PDF, membacaPdf && unggah >= 100, 1);
 
   usePenjagaPerubahan({
     aktif: membacaPdf || (Boolean(baris?.length) && !hasil),
@@ -106,6 +113,10 @@ export function ImporLog({
     );
   }
 
+  function batalkanPdf() {
+    abortPdfRef.current?.abort();
+  }
+
   async function pilihBerkas(file: File | undefined) {
     ulang();
     if (!file) return;
@@ -123,21 +134,53 @@ export function ImporLog({
       return;
     }
     setMembacaPdf(true);
-    setUnggah(0);
+    setTahapPdf(0);
+    setProgresPdfTeks("Mengirim berkas PDF ke server…");
+    const controller = new AbortController();
+    abortPdfRef.current = controller;
     try {
       const form = new FormData();
       form.set("file", file);
-      const { status, json } = await kirimDenganProgres("/api/log/impor/pdf", form, setUnggah);
-      const j = (json ?? {}) as { galat?: string; kreditHabis?: boolean; entri?: MentahImpor[]; catatan?: string };
-      if (status === 402 && j.kreditHabis) return setKreditHabis(j.galat ?? "Kredit tidak cukup.");
-      if (status < 200 || status >= 300 || !j.entri) throw new Error(j.galat ?? "PDF gagal dibaca.");
+      const res = await fetch("/api/log/impor/pdf", {
+        method: "POST",
+        headers: { Accept: "text/event-stream" },
+        body: form,
+        signal: controller.signal,
+      });
+      const hasilSse = await bacaResponSseAtauJson<{ galat?: string; kreditHabis?: boolean; entri?: MentahImpor[]; catatan?: string }>(
+        res,
+        (tahap, pesan) => {
+          setProgresPdfTeks(pesan);
+          if (tahap in URUTAN_TAHAP_PDF) {
+            setTahapPdf(URUTAN_TAHAP_PDF[tahap]);
+          }
+        },
+      );
+      if (!hasilSse.ok) {
+        if (hasilSse.dibatalkan) {
+          setCatatan("Pembacaan PDF dibatalkan.");
+          return;
+        }
+        if (hasilSse.status === 402 && hasilSse.kreditHabis) {
+          return setKreditHabis(hasilSse.galat ?? "Kredit tidak cukup.");
+        }
+        throw new Error(hasilSse.galat ?? "PDF gagal dibaca.");
+      }
+      const j = hasilSse.data;
+      if (!j.entri) throw new Error(j.galat ?? "PDF gagal dibaca.");
       setCatatan(j.catatan ?? null);
       if (!j.entri.length) return setGalat("Tidak ada kegiatan bertanggal yang ditemukan di PDF ini.");
       await pratinjau(j.entri);
     } catch (e) {
-      setGalat(e instanceof Error ? e.message : "PDF gagal dibaca.");
+      if (e instanceof DOMException && e.name === "AbortError") {
+        setCatatan("Pembacaan PDF dibatalkan.");
+      } else {
+        setGalat(e instanceof Error ? e.message : "PDF gagal dibaca.");
+      }
     } finally {
+      abortPdfRef.current = null;
       setMembacaPdf(false);
+      setProgresPdfTeks(null);
       router.refresh();
     }
   }
@@ -278,9 +321,9 @@ export function ImporLog({
         <Progres
           judul="AI sedang membaca PDF"
           tahap={TAHAP_PDF}
-          aktif={unggah < 100 ? 0 : tahapPdfServer}
-          persen={unggah < 100 ? unggah * 0.2 : null}
-          keterangan="Bisa sampai 1–2 menit untuk PDF panjang."
+          aktif={tahapPdf}
+          keterangan={progresPdfTeks ?? "Bisa sampai 1–2 menit untuk PDF panjang."}
+          onBatalkan={batalkanPdf}
         />
       )}
       {kreditHabis && <KreditHabis pesan={kreditHabis} waAdmin={waAdmin} telegramAdmin={telegramAdmin} />}

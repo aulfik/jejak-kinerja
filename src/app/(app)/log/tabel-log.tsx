@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import {
   Button,
+  Callout,
   PageHeader,
   Tag,
   ViewTabs,
@@ -26,6 +27,7 @@ import {
   selectClass,
   inputClass,
 } from "@/components/notion/ui";
+import { auditKualitasLog, statusEvaluasiTriwulan } from "@/lib/audit-log";
 import { isTerjadwal, namaHari, type Periode } from "@/lib/periode";
 import { TombolSalin } from "@/components/tombol-salin";
 import { TombolHapusLog } from "./tombol-hapus";
@@ -130,9 +132,24 @@ export function TabelLog({
 
   const rhkMap = useMemo(() => new Map(rhkList.map((r) => [r.id, r])), [rhkList]);
 
+  const auditKualitas = useMemo(
+    () => auditKualitasLog(logs, rhkMap, folderUtama, hariIni),
+    [logs, rhkMap, folderUtama, hariIni],
+  );
+  const evaluasiTw = useMemo(
+    () => statusEvaluasiTriwulan(currentTw, tahun, hariIni),
+    [currentTw, tahun, hariIni],
+  );
+  const jumlahDuplikat = auditKualitas.duplikatIds.size;
+  const jumlahTanpaBukti = auditKualitas.tanpaBuktiIds.size;
+
   const filteredLogs = useMemo(
-    () => saringLog(logs, saringan, rhkMap, hariIni),
-    [logs, saringan, rhkMap, hariIni],
+    () =>
+      saringLog(logs, saringan, rhkMap, hariIni, {
+        duplikatIds: auditKualitas.duplikatIds,
+        tanpaBuktiIds: auditKualitas.tanpaBuktiIds,
+      }),
+    [logs, saringan, rhkMap, hariIni, auditKualitas],
   );
 
   const scheduledCount = useMemo(
@@ -217,6 +234,58 @@ export function TabelLog({
       />
 
       {tabTampilan}
+
+      {(jumlahDuplikat > 0 || jumlahTanpaBukti > 0) && (
+        <Callout icon="🔎" tone={evaluasiTw.mendekatiEvaluasi ? "yellow" : "blue"}>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+            <p className="text-slate-800">
+              {evaluasiTw.mendekatiEvaluasi && evaluasiTw.label ? (
+                <>
+                  <strong>{evaluasiTw.label}:</strong>{" "}
+                </>
+              ) : (
+                <>
+                  <strong>Pemeriksaan kualitas log:</strong>{" "}
+                </>
+              )}
+              {jumlahDuplikat > 0 && (
+                <span>
+                  <strong>{jumlahDuplikat} log</strong> terdeteksi kemungkinan duplikat
+                </span>
+              )}
+              {jumlahDuplikat > 0 && jumlahTanpaBukti > 0 && " dan "}
+              {jumlahTanpaBukti > 0 && (
+                <span>
+                  <strong>{jumlahTanpaBukti} log</strong> belum memiliki bukti dukung
+                </span>
+              )}
+              .
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {jumlahDuplikat > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategory(selectedCategory === "Duplikat" ? "ALL" : "Duplikat")}
+                  className="font-medium text-blue-700 hover:underline"
+                >
+                  {selectedCategory === "Duplikat" ? "Tampilkan semua" : `Saring Duplikat (${jumlahDuplikat})`}
+                </button>
+              )}
+              {jumlahTanpaBukti > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategory(selectedCategory === "TanpaBukti" ? "ALL" : "TanpaBukti")}
+                  className="font-medium text-blue-700 hover:underline"
+                >
+                  {selectedCategory === "TanpaBukti"
+                    ? "Tampilkan semua"
+                    : `Saring Tanpa Bukti (${jumlahTanpaBukti})`}
+                </button>
+              )}
+            </div>
+          </div>
+        </Callout>
+      )}
 
       {panelChat}
 
@@ -346,6 +415,22 @@ export function TabelLog({
                 Menunggu RHK ({jumlahMenunggu})
               </Pill>
             )}
+            {(jumlahDuplikat > 0 || selectedCategory === "Duplikat") && (
+              <Pill
+                active={selectedCategory === "Duplikat"}
+                onClick={() => setSelectedCategory("Duplikat")}
+              >
+                Duplikat ({jumlahDuplikat})
+              </Pill>
+            )}
+            {(jumlahTanpaBukti > 0 || selectedCategory === "TanpaBukti") && (
+              <Pill
+                active={selectedCategory === "TanpaBukti"}
+                onClick={() => setSelectedCategory("TanpaBukti")}
+              >
+                Tanpa Bukti ({jumlahTanpaBukti})
+              </Pill>
+            )}
           </div>
         </div>
       </div>
@@ -471,6 +556,14 @@ export function TabelLog({
                         <Check className="size-3" />
                         <span>Sudah di portal</span>
                       </Tag>
+                    )}
+
+                    {auditKualitas.duplikatIds.has(log.id) && (
+                      <Tag color="yellow">Kemungkinan Duplikat</Tag>
+                    )}
+
+                    {auditKualitas.tanpaBuktiIds.has(log.id) && (
+                      <Tag color="red">Tanpa Bukti</Tag>
                     )}
                   </div>
 

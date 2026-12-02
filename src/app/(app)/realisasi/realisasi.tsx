@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { auditKualitasLog, statusEvaluasiTriwulan } from "@/lib/audit-log";
 import { cocokTeks } from "@/lib/saring-log";
+import { bacaResponSseAtauJson } from "@/lib/sse-klien";
 import type { ItemRealisasi } from "@/lib/ai/realisasi";
-import { LABEL_PERIODE, PERIODE, type Periode } from "@/lib/periode";
+import { hariIniJakarta, LABEL_PERIODE, PERIODE, type Periode } from "@/lib/periode";
 import { TombolSalin } from "@/components/tombol-salin";
 import { PanelChat, type RiwayatChat } from "@/components/panel-chat";
 import { KreditHabis } from "@/components/kredit-habis";
@@ -30,6 +32,7 @@ type Rhk = {
   shortTitle: string;
   title?: string;
   jenis?: "Utama" | "Tambahan";
+  linkBukti?: string | null;
 };
 
 export type LogRingkasRealisasi = {
@@ -40,6 +43,7 @@ export type LogRingkasRealisasi = {
   kuantitas: number | null;
   satuan: string | null;
   dokumen_pendukung: string[];
+  link_bukti?: string | null;
 };
 
 type Item = ItemRealisasi;
@@ -58,6 +62,8 @@ const MAKS_PIL_LOG = 8;
 export function Realisasi(props: {
   periode: Periode;
   tahun: number;
+  hariIni?: string;
+  folderUtama?: string | null;
   rhk: Rhk[];
   tersimpan: Record<string, string>;
   logsByRhk?: Record<string, LogRingkasRealisasi[]>;
@@ -68,15 +74,19 @@ export function Realisasi(props: {
   kredit?: number | null;
 }) {
   const router = useRouter();
+  const { tampilToast } = useToast();
   const [tersimpan, setTersimpan] = useState(props.tersimpan);
   const [drafItems, setDrafItems] = useState<Record<string, ItemRealisasi>>({});
   const [berjalan, setBerjalan] = useState(false);
   const [sibukSemua, setSibukSemua] = useState(false);
   const [sibukRhk, setSibukRhk] = useState<Record<string, boolean>>({});
+  const [tahapRhk, setTahapRhk] = useState<Record<string, string>>({});
   const [galat, setGalat] = useState<string | null>(null);
   const [progressTeks, setProgressTeks] = useState<string | null>(null);
   const [kreditHabis, setKreditHabis] = useState<string | null>(null);
   const [kotorCodes, setKotorCodes] = useState<Record<string, boolean>>({});
+  const abortSetRef = useRef<Set<AbortController>>(new Set());
+  const dibatalkanRef = useRef(false);
 
   const adaProsesAi = sibukSemua || Object.values(sibukRhk).some(Boolean);
   const adaNarasiBelumDisimpan = Object.values(kotorCodes).some(Boolean);
@@ -109,13 +119,25 @@ export function Realisasi(props: {
     (status === "semua" || (status === "tersimpan") === Boolean(tersimpan[r.id]));
   const jumlahTampil = props.rhk.filter(tampilKartu).length;
 
+  function batalkanSemuaProses() {
+    dibatalkanRef.current = true;
+    for (const c of abortSetRef.current) {
+      c.abort();
+    }
+    abortSetRef.current.clear();
+  }
+
   /** Menyusun draf realisasi AI untuk satu RHK; dipakai oleh tombol baris maupun antrean semua RHK. */
-  async function susunSatuRhk(rhkCode: string, putaranId?: string): Promise<"ok" | "kredit" | "gagal"> {
+  async function susunSatuRhk(rhkCode: string, putaranId?: string): Promise<"ok" | "kredit" | "batal" | "gagal"> {
+    const controller = new AbortController();
+    abortSetRef.current.add(controller);
     setSibukRhk((prev) => ({ ...prev, [rhkCode]: true }));
+    setTahapRhk((prev) => ({ ...prev, [rhkCode]: `Menyiapkan ${rhkCode}…` }));
     try {
       const res = await fetch("/api/realisasi", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+        signal: controller.signal,
         body: JSON.stringify({
           periode: props.periode,
           tahun: props.tahun,
@@ -123,34 +145,61 @@ export function Realisasi(props: {
           ...(putaranId ? { putaranId } : {}),
         }),
       });
-      const json = await res.json();
-      if (res.status === 402 && json.kreditHabis) {
-        setKreditHabis(json.galat);
-        return "kredit";
+      const hasil = await bacaResponSseAtauJson<{
+        item?: ItemRealisasi;
+        berjalan?: boolean;
+        galat?: string;
+        kreditHabis?: boolean;
+      }>(res, (_tahap, pesan) => {
+        setTahapRhk((prev) => ({ ...prev, [rhkCode]: pesan }));
+      });
+      if (!hasil.ok) {
+        if (hasil.dibatalkan) return "batal";
+        if (hasil.status === 402 && hasil.kreditHabis) {
+          setKreditHabis(hasil.galat);
+          return "kredit";
+        }
+        throw new Error(hasil.galat ?? `Narasi ${rhkCode} belum bisa disusun. Coba ulangi beberapa saat lagi.`);
       }
-      if (!res.ok) throw new Error(json.galat ?? `Narasi ${rhkCode} belum bisa disusun. Coba ulangi beberapa saat lagi.`);
-      setDrafItems((prev) => ({ ...prev, [rhkCode]: json.item }));
+      const json = hasil.data;
+      if (!json.item) throw new Error(`Narasi ${rhkCode} belum bisa disusun. Coba ulangi beberapa saat lagi.`);
+      setDrafItems((prev) => ({ ...prev, [rhkCode]: json.item! }));
       if (json.berjalan) setBerjalan(true);
       return "ok";
     } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return "batal";
+      }
       const pesan = err instanceof Error ? err.message : "Narasi belum bisa disusun. Periksa koneksi lalu coba lagi.";
       setGalat((prev) => (prev ? `${prev}; ${rhkCode}: ${pesan}` : `${rhkCode}: ${pesan}`));
       return "gagal";
     } finally {
+      abortSetRef.current.delete(controller);
       setSibukRhk((prev) => ({ ...prev, [rhkCode]: false }));
+      setTahapRhk((prev) => {
+        const salinan = { ...prev };
+        delete salinan[rhkCode];
+        return salinan;
+      });
     }
   }
 
   async function susunBaris(rhkCode: string) {
     setGalat(null);
     setKreditHabis(null);
-    await susunSatuRhk(rhkCode);
+    dibatalkanRef.current = false;
+    const hasil = await susunSatuRhk(rhkCode);
+    if (hasil === "batal") {
+      tampilToast(`Penyusunan ${rhkCode} dibatalkan.`);
+      return;
+    }
     router.refresh();
   }
 
   async function susunSemua() {
     setGalat(null);
     setKreditHabis(null);
+    dibatalkanRef.current = false;
     setSibukSemua(true);
     let berhenti = false;
     const putaranId = crypto.randomUUID();
@@ -161,13 +210,15 @@ export function Realisasi(props: {
     const antrean = [...props.rhk];
 
     async function worker() {
-      while (antrean.length > 0 && !berhenti) {
+      while (antrean.length > 0 && !berhenti && !dibatalkanRef.current) {
         const rhk = antrean.shift();
         if (!rhk) break;
         const hasil = await susunSatuRhk(rhk.code, putaranId);
-        if (hasil === "kredit") berhenti = true;
-        selesaiCount++;
-        setProgressTeks(`${selesaiCount} dari ${total} RHK selesai`);
+        if (hasil === "kredit" || hasil === "batal") berhenti = true;
+        if (hasil !== "batal") {
+          selesaiCount++;
+          setProgressTeks(`${selesaiCount} dari ${total} RHK selesai`);
+        }
       }
     }
 
@@ -176,8 +227,27 @@ export function Realisasi(props: {
 
     setSibukSemua(false);
     setProgressTeks(null);
+    if (dibatalkanRef.current) {
+      dibatalkanRef.current = false;
+      tampilToast("Penyusunan realisasi AI dibatalkan.");
+      return;
+    }
     router.refresh();
   }
+
+  const auditKualitas = useMemo(() => {
+    if (!props.logsByRhk) return null;
+    const semuaLog = Object.entries(props.logsByRhk).flatMap(([rhkId, daftar]) =>
+      daftar.map((l) => ({ ...l, rhk_id: rhkId })),
+    );
+    if (semuaLog.length === 0) return null;
+    const rhkMap = new Map(props.rhk.map((r) => [r.id, { id: r.id, code: r.code, link_bukti: r.linkBukti ?? null }]));
+    const tglAcuan = props.hariIni ?? hariIniJakarta();
+    return {
+      hasil: auditKualitasLog(semuaLog, rhkMap, props.folderUtama ?? null, tglAcuan),
+      evaluasi: statusEvaluasiTriwulan(props.periode, props.tahun, tglAcuan),
+    };
+  }, [props.logsByRhk, props.rhk, props.folderUtama, props.hariIni, props.periode, props.tahun]);
 
   const perkiraanSusun = props.rhk.length * 8;
   const semuaKekurangan = Object.values(drafItems).flatMap((it) => it.kekurangan ?? []);
@@ -194,6 +264,18 @@ export function Realisasi(props: {
           <div className="flex flex-wrap items-center gap-2">
             {sibukSemua && progressTeks && (
               <span className="text-[13px] font-medium text-blue-700">{progressTeks}</span>
+            )}
+            {adaProsesAi && (
+              <Button
+                type="button"
+                variant="white"
+                size="sm"
+                onClick={batalkanSemuaProses}
+                className="h-8 gap-1 border-red-200 text-[12.5px] text-red-700 hover:bg-red-50"
+              >
+                <X className="size-3.5" aria-hidden />
+                <span>Batalkan</span>
+              </Button>
             )}
             <a
               href={`/api/arsip?tahun=${props.tahun}&format=pdf`}
@@ -277,6 +359,51 @@ export function Realisasi(props: {
           {props.kredit < PERKIRAAN_KREDIT.realisasi && " Kredit Anda mungkin tidak cukup."}
         </p>
       )}
+
+      {auditKualitas &&
+        (auditKualitas.hasil.duplikatIds.size > 0 || auditKualitas.hasil.tanpaBuktiIds.size > 0) && (
+          <Callout icon="🔎" tone="yellow">
+            <p className="text-[13px] text-yellow-950">
+              {auditKualitas.evaluasi.mendekatiEvaluasi && auditKualitas.evaluasi.label ? (
+                <>
+                  <strong>{auditKualitas.evaluasi.label}:</strong>{" "}
+                </>
+              ) : (
+                <>
+                  <strong>Pemeriksaan kualitas data {LABEL_PERIODE[props.periode]}:</strong>{" "}
+                </>
+              )}
+              {auditKualitas.hasil.duplikatIds.size > 0 && (
+                <>
+                  terdeteksi <strong>{auditKualitas.hasil.duplikatIds.size} log kemungkinan duplikat</strong>
+                </>
+              )}
+              {auditKualitas.hasil.duplikatIds.size > 0 && auditKualitas.hasil.tanpaBuktiIds.size > 0 && " dan "}
+              {auditKualitas.hasil.tanpaBuktiIds.size > 0 && (
+                <>
+                  <strong>{auditKualitas.hasil.tanpaBuktiIds.size} log tanpa bukti dukung</strong>
+                </>
+              )}
+              . Periksa sebelum menyusun narasi realisasi agar hasil lebih akurat.{" "}
+              {auditKualitas.hasil.duplikatIds.size > 0 && (
+                <Link
+                  href={`/log?${props.periode === "Tahunan" ? "tw=semua" : `tw=${props.periode}`}&jenis=Duplikat`}
+                  className="font-medium text-blue-700 hover:underline mr-3"
+                >
+                  Tinjau duplikat →
+                </Link>
+              )}
+              {auditKualitas.hasil.tanpaBuktiIds.size > 0 && (
+                <Link
+                  href={`/log?${props.periode === "Tahunan" ? "tw=semua" : `tw=${props.periode}`}&jenis=TanpaBukti`}
+                  className="font-medium text-blue-700 hover:underline"
+                >
+                  Lengkapi bukti dukung →
+                </Link>
+              )}
+            </p>
+          </Callout>
+        )}
 
       {kreditHabis && <KreditHabis pesan={kreditHabis} waAdmin={props.waAdmin ?? null} telegramAdmin={props.telegramAdmin ?? null} />}
 
@@ -368,6 +495,7 @@ export function Realisasi(props: {
               logsRhk={props.logsByRhk?.[r.id] ?? []}
               item={drafItems[r.code] ?? null}
               sedangDisusun={Boolean(sibukRhk[r.code]) || (sibukSemua && !drafItems[r.code])}
+              pesanProgres={tahapRhk[r.code] ?? null}
               tersimpan={tersimpan[r.id] ?? ""}
               periode={props.periode}
               tahun={props.tahun}
@@ -390,6 +518,7 @@ function KartuRealisasi(props: {
   logsRhk: LogRingkasRealisasi[];
   item: Item | null;
   sedangDisusun?: boolean;
+  pesanProgres?: string | null;
   tersimpan: string;
   periode: Periode;
   tahun: number;
@@ -504,7 +633,7 @@ function KartuRealisasi(props: {
           className="h-7 gap-1.5 text-[12px]"
         >
           {!props.sedangDisusun && <Sparkles className="size-3.5 text-blue-700" aria-hidden />}
-          <span>{props.sedangDisusun ? "Menyusun…" : item || props.tersimpan ? "Susun Ulang RHK" : "Susun RHK dengan AI"}</span>
+          <span>{props.sedangDisusun ? (props.pesanProgres || "Menyusun…") : item || props.tersimpan ? "Susun Ulang RHK" : "Susun RHK dengan AI"}</span>
         </Button>
       </div>
 

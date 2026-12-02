@@ -4,7 +4,7 @@ import { konteksTahun } from "@/lib/tahun-server";
 import { tahunDari } from "@/lib/tahun";
 import { ambilKontakAdmin } from "@/lib/kontak-server";
 import { RencanaBelumAda } from "@/components/rencana-belum-ada";
-import { ambilKreditCached, serverSupabase } from "@/lib/sesi-server";
+import { ambilKreditCached, ambilProfilCached, serverSupabase } from "@/lib/sesi-server";
 import { Realisasi, type LogRingkasRealisasi } from "./realisasi";
 import { KiatHalaman, Istilah } from "@/components/onboarding";
 import { ARTI_ISTILAH } from "@/lib/onboarding";
@@ -40,7 +40,7 @@ export default async function HalamanRealisasi({
   const { mulai, akhir } = rentangPeriode(periode, rencana.tahun);
   const batasAkhir = periodeBerjalan(periode, rencana.tahun, hariIni) ? hariIni : akhir;
 
-  const [{ data: tersimpan }, { data: logs }, { count: menungguCount }, kredit, kontakAdmin] = await Promise.all([
+  const [{ data: tersimpan }, { data: logs }, { count: menungguCount }, kredit, profil, kontakAdmin] = await Promise.all([
     supabase
       .from("realisasi")
       .select("rhk_id, teks, updated_at")
@@ -48,7 +48,7 @@ export default async function HalamanRealisasi({
       .eq("tahun", rencana.tahun),
     supabase
       .from("logs")
-      .select("id, tanggal, rhk_id, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung")
+      .select("id, tanggal, rhk_id, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung, link_bukti")
       .eq("is_holiday", false)
       .not("rhk_id", "is", null)
       .gte("tanggal", mulai)
@@ -62,6 +62,7 @@ export default async function HalamanRealisasi({
       .gte("tanggal", mulai)
       .lte("tanggal", batasAkhir),
     ambilKreditCached(),
+    ambilProfilCached(),
     ambilKontakAdmin(),
   ]);
 
@@ -77,6 +78,7 @@ export default async function HalamanRealisasi({
       kuantitas: l.kuantitas as number | null,
       satuan: l.satuan as string | null,
       dokumen_pendukung: (l.dokumen_pendukung as string[] | null) ?? [],
+      link_bukti: (l.link_bukti as string | null) ?? null,
     });
   }
 
@@ -89,12 +91,15 @@ export default async function HalamanRealisasi({
         key={periode}
         periode={periode}
         tahun={rencana.tahun}
+        hariIni={hariIni}
+        folderUtama={profil?.folder_drive_utama ?? null}
         rhk={rencana.rhk.map((r) => ({
           id: r.id,
           code: r.code,
           shortTitle: r.short_title,
           title: r.title,
           jenis: r.jenis,
+          linkBukti: r.link_bukti,
         }))}
         tersimpan={Object.fromEntries((tersimpan ?? []).map((t) => [t.rhk_id, t.teks]))}
         logsByRhk={logsByRhk}

@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { GalatAI, panggilTerstruktur } from "@/lib/ai/klien";
+import { GalatAI, GalatDibatalkan, panggilTerstruktur } from "@/lib/ai/klien";
 import { SkemaImporLog, SYSTEM_IMPOR_LOG } from "@/lib/ai/revisi";
 import { PdfTidakTerbaca, teksPdf } from "@/lib/ai/konversi";
 import { tahanKreditAtauTolak } from "@/lib/kredit-server";
 import { porsiAsing } from "@/lib/periksa-impor";
 import { BATAS_BARIS_IMPOR } from "@/lib/impor-log";
 import { amanXml, redaksiNip } from "@/lib/privasi";
+import { ambilSlotRateLimit, BATAS_AI_PENGGUNA } from "@/lib/rate-limit";
+import { buatResponStreamSse, inginStreamSse } from "@/lib/sse-server";
 
 export const maxDuration = 300;
 
@@ -23,6 +25,7 @@ const kata = (s: string) =>
     .filter((k) => k.length >= 4);
 
 // PDF log harian (cetakan e-Kinerja/rekap) → entri mentah untuk pratinjau impor. Belum menyimpan apa pun.
+// Mendukung JSON standar maupun SSE progres + AbortSignal.
 export async function POST(request: Request) {
   const supabase = await createClient();
   const {
@@ -53,12 +56,29 @@ export async function POST(request: Request) {
     );
   }
 
-  const permintaanId = crypto.randomUUID();
-  const tolak = await tahanKreditAtauTolak(supabase, "impor_log", permintaanId);
-  if (tolak) return tolak;
+  const slot = ambilSlotRateLimit(BATAS_AI_PENGGUNA, user.id);
+  if (!slot.ok) {
+    return NextResponse.json(
+      { galat: slot.pesan },
+      { status: 429, headers: { "Retry-After": String(slot.retryAfterDetik) } },
+    );
+  }
 
   const adaKata = new Set(kata(sumber));
-  try {
+  const jalankanBacaPdf = async (
+    signal: AbortSignal,
+    onTahap?: (tahap: string, pesan: string) => void,
+  ) => {
+    onTahap?.("kredit", "Memeriksa saldo kredit…");
+    const permintaanId = crypto.randomUUID();
+    const tolak = await tahanKreditAtauTolak(supabase, "impor_log", permintaanId);
+    if (tolak) {
+      const jsonTolak = (await tolak.json().catch(() => ({}))) as Record<string, unknown>;
+      return { ok: false as const, status: tolak.status, payload: jsonTolak };
+    }
+    if (signal.aborted) throw new GalatDibatalkan();
+
+    onTahap?.("ai", "AI sedang mengekstrak daftar kegiatan dari PDF…");
     const hasil = await panggilTerstruktur({
       permintaanId,
       fitur: "log",
@@ -69,6 +89,7 @@ export async function POST(request: Request) {
       supabase,
       userId: user.id,
       maxTokens: 32000,
+      signal,
       periksaLunak: true,
       // Pengaman: aktivitas harus berasal dari dokumen (pola yang sama dengan impor Rencana SKP).
       periksa: (h) => {
@@ -79,9 +100,11 @@ export async function POST(request: Request) {
       },
     });
     // Tetap buang entri karangan bila ulangan masih menulisnya.
+    onTahap?.("selesai", "Memvalidasi kecocokan kegiatan dengan PDF…");
     const entri = hasil.entri.filter((e) => porsiAsing(e.namaAktivitas, adaKata) <= 0.4).slice(0, BATAS_BARIS_IMPOR);
     const dibuang = hasil.entri.length - entri.length;
-    return NextResponse.json({
+    return {
+      ok: true as const,
       entri: entri.map((e) => ({
         tanggal: e.tanggal,
         rhk: e.rhkCode ?? "",
@@ -92,10 +115,53 @@ export async function POST(request: Request) {
         bukti: e.dokumenPendukung.join("; "),
       })),
       catatan: dibuang ? `${hasil.catatan} ${dibuang} entri dibuang karena tidak tertulis di dokumen.` : hasil.catatan,
-    });
-  } catch (e) {
-    const galat = e instanceof GalatAI ? e.message : "PDF belum bisa dibaca. Pastikan berkas tidak terproteksi kata sandi lalu coba lagi.";
-    if (!(e instanceof GalatAI)) console.error("impor log pdf gagal", e);
-    return NextResponse.json({ galat }, { status: 502 });
+    };
+  };
+
+  if (!inginStreamSse(request)) {
+    try {
+      const res = await jalankanBacaPdf(request.signal);
+      if (!res.ok) return NextResponse.json(res.payload, { status: res.status });
+      return NextResponse.json({ entri: res.entri, catatan: res.catatan });
+    } catch (e) {
+      if (e instanceof GalatDibatalkan || request.signal.aborted) {
+        return NextResponse.json({ galat: "Pembacaan PDF dibatalkan.", dibatalkan: true }, { status: 499 });
+      }
+      const galat =
+        e instanceof GalatAI
+          ? e.message
+          : "PDF belum bisa dibaca. Pastikan berkas tidak terproteksi kata sandi lalu coba lagi.";
+      if (!(e instanceof GalatAI)) console.error("impor log pdf gagal", e);
+      return NextResponse.json({ galat }, { status: 502 });
+    } finally {
+      slot.lepas();
+    }
   }
+
+  return buatResponStreamSse(
+    request,
+    async ({ signal, kirimTahap, kirimEvent }) => {
+      try {
+        kirimTahap("ekstrak", "Teks PDF siap diproses…");
+        const res = await jalankanBacaPdf(signal, kirimTahap);
+        if (!res.ok) {
+          kirimEvent("galat", { status: res.status, ...res.payload });
+          return;
+        }
+        kirimEvent("hasil", { entri: res.entri, catatan: res.catatan });
+      } catch (e) {
+        if (e instanceof GalatDibatalkan || signal.aborted) {
+          kirimEvent("galat", { status: 499, galat: "Pembacaan PDF dibatalkan.", dibatalkan: true });
+          return;
+        }
+        const galat =
+          e instanceof GalatAI
+            ? e.message
+            : "PDF belum bisa dibaca. Pastikan berkas tidak terproteksi kata sandi lalu coba lagi.";
+        if (!(e instanceof GalatAI)) console.error("impor log pdf gagal", e);
+        kirimEvent("galat", { status: 502, galat });
+      }
+    },
+    () => slot.lepas(),
+  );
 }

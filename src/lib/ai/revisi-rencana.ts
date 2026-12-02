@@ -22,6 +22,7 @@ export async function mintaRevisiRencana(opsi: {
   permintaan: string;
   riwayat?: PesanRiwayat[];
   permintaanId?: string;
+  signal?: AbortSignal;
   effort?: "low" | "high";
   /** Blok <persona> dari teksPersona; tidak dipakai saat impor otomatis. */
   persona?: string;
@@ -47,6 +48,7 @@ export async function mintaRevisiRencana(opsi: {
     supabase: opsi.supabase,
     userId: opsi.userId,
     permintaanId: opsi.permintaanId,
+    signal: opsi.signal,
     effort: opsi.effort,
     maxTokens: 32000,
   });

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { GalatAI, panggilTerstruktur } from "@/lib/ai/klien";
+import { GalatAI, GalatDibatalkan, panggilTerstruktur } from "@/lib/ai/klien";
 import { SkemaItemRealisasi, SYSTEM_REALISASI_RHK } from "@/lib/ai/realisasi";
 import { konteksTahun } from "@/lib/tahun-server";
 import { ambilRencanaAktif } from "@/lib/data";
@@ -10,6 +10,7 @@ import { tahanKreditAtauTolak } from "@/lib/kredit-server";
 import { periksaNarasiRealisasi, rapikanItem } from "@/lib/narasi";
 import { siapkanKonteksRealisasi } from "@/lib/realisasi-konteks";
 import { ambilSlotRateLimit, BATAS_AI_PENGGUNA } from "@/lib/rate-limit";
+import { buatResponStreamSse, inginStreamSse } from "@/lib/sse-server";
 
 // Batas Vercel Hobby dengan Fluid Compute: 300 detik per permintaan.
 export const maxDuration = 300;
@@ -22,7 +23,7 @@ const Masukan = z.object({
   putaranId: z.string().uuid().optional(),
 });
 
-// Susun draf narasi realisasi untuk satu RHK pada satu periode; satu permintaan per RHK supaya jauh di bawah batas waktu.
+// Susun draf narasi realisasi untuk satu RHK pada satu periode; mendukung JSON & SSE progres + AbortSignal.
 export async function POST(request: Request) {
   const supabase = await createClient();
   const {
@@ -64,13 +65,11 @@ export async function POST(request: Request) {
     berjalan,
     hariIni,
   });
+
   if (bahan.jenis === "langsung") {
     return NextResponse.json({ item: bahan.item, berjalan, tahun: rencana.tahun });
   }
   const { konteks, jumlahLog, alasanNonaktif } = bahan;
-
-  const tolak = await tahanKreditAtauTolak(supabase, "realisasi", idPutaran);
-  if (tolak) return tolak;
 
   const slot = ambilSlotRateLimit(BATAS_AI_PENGGUNA, user.id);
   if (!slot.ok) {
@@ -80,7 +79,24 @@ export async function POST(request: Request) {
     );
   }
 
-  try {
+  const jalankanRealisasi = async (
+    signal: AbortSignal,
+    onTahap?: (tahap: string, pesan: string) => void,
+  ): Promise<
+    | { ok: true; item: ReturnType<typeof rapikanItem>; berjalan: boolean; tahun: number }
+    | { ok: false; status: number; payload: Record<string, unknown> }
+  > => {
+    onTahap?.("kredit", `Memeriksa kredit & ${jumlahLog} log ${targetRhk.code}…`);
+    const tolak = await tahanKreditAtauTolak(supabase, "realisasi", idPutaran);
+    if (tolak) {
+      const jsonTolak = (await tolak.json().catch(() => ({}))) as Record<string, unknown>;
+      return { ok: false, status: tolak.status, payload: jsonTolak };
+    }
+    if (signal.aborted) {
+      return { ok: false, status: 499, payload: { galat: "Penyusunan dibatalkan.", dibatalkan: true } };
+    }
+
+    onTahap?.("ai", `Menyusun narasi AI untuk ${targetRhk.code} (${jumlahLog} log)…`);
     const item = await panggilTerstruktur({
       fitur: "realisasi",
       saluran: "web",
@@ -91,8 +107,11 @@ export async function POST(request: Request) {
       userId: user.id,
       permintaanId: idPutaran,
       periode,
+      signal,
       periksa: (d) => periksaNarasiRealisasi(d, { rhkCode: targetRhk.code, jumlahLog }),
     });
+
+    onTahap?.("selesai", `Merapikan hasil ${targetRhk.code}…`);
     const rapi = rapikanItem(item, targetRhk.code);
     if (alasanNonaktif) {
       rapi.peringatan = [
@@ -100,12 +119,59 @@ export async function POST(request: Request) {
         `RHK ini ditandai tidak aktif di ${periode} ("${alasanNonaktif}"), tetapi ada ${jumlahLog} log. Periksa kembali tandanya di Pohon Kinerja.`,
       ];
     }
-    return NextResponse.json({ item: rapi, berjalan, tahun: rencana.tahun });
-  } catch (e) {
-    const pesan = e instanceof GalatAI ? e.message : "Narasi realisasi belum bisa disusun. Coba ulangi beberapa saat lagi.";
-    if (!(e instanceof GalatAI)) console.error("realisasi gagal", e);
-    return NextResponse.json({ galat: pesan }, { status: 502 });
-  } finally {
-    slot.lepas();
+    return { ok: true, item: rapi, berjalan, tahun: rencana.tahun };
+  };
+
+  if (!inginStreamSse(request)) {
+    try {
+      const hasil = await jalankanRealisasi(request.signal);
+      if (!hasil.ok) {
+        return NextResponse.json(hasil.payload, { status: hasil.status });
+      }
+      return NextResponse.json({ item: hasil.item, berjalan: hasil.berjalan, tahun: hasil.tahun });
+    } catch (e) {
+      if (e instanceof GalatDibatalkan || request.signal.aborted) {
+        return NextResponse.json({ galat: "Penyusunan dibatalkan.", dibatalkan: true }, { status: 499 });
+      }
+      const pesan =
+        e instanceof GalatAI
+          ? e.message
+          : "Narasi realisasi belum bisa disusun. Coba ulangi beberapa saat lagi.";
+      if (!(e instanceof GalatAI)) console.error("realisasi gagal", e);
+      return NextResponse.json({ galat: pesan }, { status: 502 });
+    } finally {
+      slot.lepas();
+    }
   }
+
+  return buatResponStreamSse(
+    request,
+    async ({ signal, kirimTahap, kirimEvent }) => {
+      try {
+        kirimTahap("validasi", `Menyiapkan data ${targetRhk.code}…`);
+        const hasil = await jalankanRealisasi(signal, kirimTahap);
+        if (!hasil.ok) {
+          kirimEvent("galat", { status: hasil.status, ...hasil.payload });
+          return;
+        }
+        kirimEvent("hasil", {
+          item: hasil.item,
+          berjalan: hasil.berjalan,
+          tahun: hasil.tahun,
+        });
+      } catch (e) {
+        if (e instanceof GalatDibatalkan || signal.aborted) {
+          kirimEvent("galat", { status: 499, galat: "Penyusunan dibatalkan.", dibatalkan: true });
+          return;
+        }
+        const pesan =
+          e instanceof GalatAI
+            ? e.message
+            : "Narasi realisasi belum bisa disusun. Coba ulangi beberapa saat lagi.";
+        if (!(e instanceof GalatAI)) console.error("realisasi gagal", e);
+        kirimEvent("galat", { status: 502, galat: pesan });
+      }
+    },
+    () => slot.lepas(),
+  );
 }

@@ -215,4 +215,42 @@ describe("Realisasi Component", () => {
       expect(screen.getByDisplayValue("Hasil narasi AI untuk U-1")).toBeDefined();
     });
   });
+
+  it("menampilkan peringatan kualitas log jika ada duplikat atau log tanpa bukti dukung", () => {
+    render(
+      <Realisasi
+        periode="TW1"
+        tahun={2026}
+        hariIni="2026-03-25"
+        rhk={mockRhk}
+        tersimpan={{}}
+        logsByRhk={{
+          "rhk-1": [
+            {
+              id: "l-1",
+              tanggal: "2026-03-10",
+              nama_aktivitas: "Mengajar Kalkulus",
+              deskripsi: "Pertemuan 1",
+              kuantitas: 2,
+              satuan: "SKS",
+              dokumen_pendukung: [],
+            },
+            {
+              id: "l-2",
+              tanggal: "2026-03-10",
+              nama_aktivitas: "Mengajar Kalkulus",
+              deskripsi: "Entri ganda",
+              kuantitas: 2,
+              satuan: "SKS",
+              dokumen_pendukung: [],
+            },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByText(/6 hari menjelang akhir TW1 2026/i)).toBeDefined();
+    expect(screen.getByText(/2 log kemungkinan duplikat/i)).toBeDefined();
+    expect(screen.getByText(/2 log tanpa bukti dukung/i)).toBeDefined();
+  });
 });

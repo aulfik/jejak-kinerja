@@ -17,6 +17,7 @@ export function Progres(props: {
   persen?: number | null;
   status?: StatusProgres;
   keterangan?: string;
+  onBatalkan?: () => void;
 }) {
   const status = props.status ?? "berjalan";
   const persen =
@@ -41,6 +42,15 @@ export function Progres(props: {
         )}
         <p className="text-[14px] font-medium text-slate-900">{props.judul}</p>
         <span className="ml-auto text-[12px] tabular-nums text-slate-600">{persen}%</span>
+        {props.onBatalkan && status === "berjalan" && (
+          <button
+            type="button"
+            onClick={props.onBatalkan}
+            className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11.5px] font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Batalkan
+          </button>
+        )}
       </div>
       <div
         className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/80"
