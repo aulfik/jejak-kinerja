@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { PageHeader, Tag } from "@/components/notion/ui";
 import { ambilDaftarPembayaranAdmin, ambilRingkasanAdmin } from "@/lib/admin-server";
+import { ambilDataTokenAdmin } from "@/lib/token-admin-server";
+import { formatUsd } from "@/lib/token-admin";
 import { rupiah } from "@/lib/kredit";
 import { LABEL_METODE_BAYAR, type MetodeBayar } from "@/lib/admin";
 
@@ -18,7 +20,11 @@ function waktuSingkat(iso: string): string {
 }
 
 export default async function HalamanAdminIkhtisar() {
-  const [ringkas, pembayaran] = await Promise.all([ambilRingkasanAdmin(), ambilDaftarPembayaranAdmin(5)]);
+  const [ringkas, pembayaran, tokenRingkas] = await Promise.all([
+    ambilRingkasanAdmin(),
+    ambilDaftarPembayaranAdmin(5),
+    ambilDataTokenAdmin(30).catch(() => null),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -66,6 +72,63 @@ export default async function HalamanAdminIkhtisar() {
           <p className="text-[12px] text-slate-600">Akumulasi saldo seluruh akun</p>
         </div>
       </section>
+
+      {/* Kartu Ringkas Kesehatan Token & Saldo River AI */}
+      {tokenRingkas && (
+        <section aria-labelledby="judul-ringkas-token" className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 id="judul-ringkas-token" className="text-[15px] font-semibold text-slate-800">
+                Kesehatan Token &amp; Saldo River AI
+              </h2>
+              <p className="mt-0.5 text-[13px] text-slate-600">
+                Estimasi saldo, efisiensi cache prompt, dan margin biaya token 30 hari terakhir.
+              </p>
+            </div>
+            <Link href="/admin/token" className="text-[13px] font-medium text-blue-700 hover:underline">
+              Buka Dashboard Token →
+            </Link>
+          </div>
+          <dl className="grid gap-3 text-[13px] sm:grid-cols-4">
+            <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3">
+              <dt className="text-[11px] uppercase tracking-wider text-slate-500">Estimasi Sisa Saldo River</dt>
+              <dd className="mt-1 font-semibold text-slate-900 tabular-nums">
+                {formatUsd(tokenRingkas.saldoRiver.sisaSaldoUsd, 2)}
+                <span className="block text-[12px] font-normal text-slate-600">
+                  ≈ {rupiah(Math.round(tokenRingkas.saldoRiver.sisaSaldoUsd * (tokenRingkas.saldoRiver.kursIdr || 16000)))}
+                </span>
+              </dd>
+            </div>
+            <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3">
+              <dt className="text-[11px] uppercase tracking-wider text-slate-500">Runway (Laju 7 Hari)</dt>
+              <dd className="mt-1 font-semibold text-slate-900 tabular-nums">
+                {tokenRingkas.saldoRiver.runwayHari !== null ? `${tokenRingkas.saldoRiver.runwayHari} hari` : "—"}
+                <span className="block text-[12px] font-normal text-slate-600">
+                  {formatUsd(tokenRingkas.saldoRiver.rataHarian7Usd, 4)}/hari
+                </span>
+              </dd>
+            </div>
+            <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3">
+              <dt className="text-[11px] uppercase tracking-wider text-slate-500">Cache Hit Efficiency</dt>
+              <dd className="mt-1 font-semibold text-slate-900 tabular-nums">
+                {tokenRingkas.ringkasan.cacheHitPersen}%
+                <span className="block text-[12px] font-normal text-slate-600">
+                  {tokenRingkas.ringkasan.cacheRead.toLocaleString("id-ID")} token cache
+                </span>
+              </dd>
+            </div>
+            <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3">
+              <dt className="text-[11px] uppercase tracking-wider text-slate-500">Biaya Aktual 30 Hari</dt>
+              <dd className="mt-1 font-semibold text-slate-900 tabular-nums">
+                {formatUsd(tokenRingkas.ringkasan.totalBiayaUsd, 4)}
+                <span className="block text-[12px] font-normal text-slate-600">
+                  Overhead: {formatUsd(tokenRingkas.ringkasan.biayaTerbuangUsd, 4)}
+                </span>
+              </dd>
+            </div>
+          </dl>
+        </section>
+      )}
 
       {/* Rekap Pemakaian AI per Fitur */}
       <section aria-labelledby="judul-ai-fitur" className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">

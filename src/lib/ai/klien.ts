@@ -62,6 +62,14 @@ const MODEL_ANTHROPIC: Record<Fitur, string> = {
 
 export class GalatAI extends Error {}
 
+class GalatValidasiHasil extends GalatAI {
+  statusPanggilan: StatusPanggilan;
+  constructor(pesan: string, statusPanggilan: StatusPanggilan) {
+    super(pesan);
+    this.statusPanggilan = statusPanggilan;
+  }
+}
+
 class GalatFailover extends Error {
   galatAsli: GalatAI;
   constructor(pesanTeknis: string, galatAsli: GalatAI) {
@@ -125,14 +133,26 @@ type Opsi<S extends z.ZodType> = {
 
 type Rekaman = RekamanAI & { system: string };
 
-type Pemakaian = { model: string; input: number; output: number; cache: number };
+type StatusPanggilan = "sukses" | "gagal_skema" | "macet" | "gagal_api";
+
+type Pemakaian = {
+  model: string;
+  input: number;
+  output: number;
+  cache: number;
+  penyedia?: string | null;
+  konfigPenyediaId?: string | null;
+  providerRequestId?: string | null;
+  statusPanggilan?: StatusPanggilan;
+  durasiMs?: number | null;
+};
 
 function redaksiKonten(konten: BlokKonten[]): BlokKonten[] {
   return konten.map((b) => (b.type === "text" ? { ...b, text: redaksiNip(b.text) } : b));
 }
 
 async function catatPemakaianAi<S extends z.ZodType>(
-  opsi: Opsi<S> & { permintaanId: string },
+  opsi: Opsi<S> & { permintaanId?: string },
   pemakaian: Pemakaian,
   tagih: boolean,
 ): Promise<void> {
@@ -143,9 +163,14 @@ async function catatPemakaianAi<S extends z.ZodType>(
     input_tokens: pemakaian.input,
     output_tokens: pemakaian.output,
     cache_read_tokens: pemakaian.cache,
-    permintaan_id: opsi.permintaanId,
+    permintaan_id: opsi.permintaanId ?? null,
     periode: opsi.periode ?? null,
     tagih,
+    penyedia: pemakaian.penyedia ?? null,
+    konfig_penyedia_id: pemakaian.konfigPenyediaId ?? null,
+    provider_request_id: pemakaian.providerRequestId ?? null,
+    status_panggilan: pemakaian.statusPanggilan ?? "sukses",
+    durasi_ms: pemakaian.durasiMs != null ? Math.max(0, Math.round(pemakaian.durasiMs)) : null,
   };
   let { error } = await opsi.supabase.from("ai_usage").insert(baris);
   if (!error) return;
@@ -160,6 +185,27 @@ async function catatPemakaianAi<S extends z.ZodType>(
   }
   console.error("Gagal mencatat pemakaian AI:", error.message);
   throw new GalatAI("Pemakaian kredit gagal dicatat. Silakan muat ulang dan coba lagi.");
+}
+
+function ekstrakRequestIdGalat(e: unknown): string | null {
+  if (!e || typeof e !== "object") return null;
+  const obj = e as {
+    requestID?: string | null;
+    request_id?: string | null;
+    headers?: Headers | { get?: (k: string) => string | null } | Record<string, string>;
+  };
+  if (obj.headers) {
+    if (typeof (obj.headers as Headers).get === "function") {
+      const h = obj.headers as Headers;
+      const dariHeader = h.get("x-river-request-id") ?? h.get("request-id") ?? h.get("x-request-id");
+      if (dariHeader) return dariHeader;
+    } else if (typeof obj.headers === "object") {
+      const rec = obj.headers as Record<string, string>;
+      const dariRec = rec["x-river-request-id"] ?? rec["request-id"] ?? rec["x-request-id"];
+      if (dariRec) return dariRec;
+    }
+  }
+  return obj.requestID ?? obj.request_id ?? null;
 }
 
 function kandidatEnvFallback(preferensi?: "river" | "anthropic" | "openai_kompatibel" | null): PenyediaTerpecahkan {
@@ -258,7 +304,7 @@ export async function panggilTerstruktur<S extends z.ZodType>(opsi: Opsi<S>): Pr
   }
 
   // Percobaan pertama dibuang, jadi tidak memotong kredit pengguna.
-  await catatPemakaianAi(opsiDenganId, pertama.pemakaian, false);
+  await catatPemakaianAi(opsiDenganId, { ...pertama.pemakaian, statusPanggilan: "gagal_skema" }, false);
 
   // Model kadang menjawab sah secara format tetapi tidak lengkap; ulangi sekali dengan umpan balik.
   console.warn(`AI ${opsi.fitur} tidak lengkap, diulang:`, masalah);
@@ -282,7 +328,7 @@ export async function panggilTerstruktur<S extends z.ZodType>(opsi: Opsi<S>): Pr
   kedua.rekaman.masalahPeriksa = masalahUlang;
   simpanRekaman(kedua.rekaman);
   if (masalahUlang && !opsi.periksaLunak) {
-    await catatPemakaianAi(opsiDenganId, kedua.pemakaian, false);
+    await catatPemakaianAi(opsiDenganId, { ...kedua.pemakaian, statusPanggilan: "gagal_skema" }, false);
     throw new GalatAI(`Hasil AI belum lengkap (${masalahUlang}). Coba lagi, atau gunakan pilihan tempel teks.`);
   }
   await catatPemakaianAi(opsiDenganId, kedua.pemakaian, harusTagih);
@@ -405,11 +451,12 @@ async function validasiHasil<S extends z.ZodType>(
   try {
     keluaran = hasil();
   } catch (e) {
-    await catatPemakaianAi(opsi, pemakaian, false);
+    const statusGagal: StatusPanggilan = e instanceof GalatValidasiHasil ? e.statusPanggilan : "gagal_skema";
+    await catatPemakaianAi(opsi, { ...pemakaian, statusPanggilan: statusGagal }, false);
     throw e;
   }
 
-  return { keluaran, pemakaian };
+  return { keluaran, pemakaian: { ...pemakaian, statusPanggilan: "sukses" } };
 }
 
 /** Teks masukan untuk jejak; isi biner PDF/gambar tidak direkam. */
@@ -436,6 +483,7 @@ async function lewatPalsu<S extends z.ZodType>(
   if (sedangProduksi()) {
     throw new GalatAI(pesanTolakPalsu());
   }
+  const mulai = Date.now();
   rekaman.masukan = ringkasKonten(opsi.konten);
   const data = await buatKeluaranPalsu(opsi.fiturCatat ?? opsi.fitur, opsi.konten);
   rekaman.keluaranMentah = JSON.stringify(data);
@@ -445,13 +493,18 @@ async function lewatPalsu<S extends z.ZodType>(
     input: Math.ceil((opsi.system.length + (rekaman.masukan ?? "").length) / 4),
     output: Math.ceil((rekaman.keluaranMentah ?? "").length / 4),
     cache: 0,
+    penyedia: "palsu",
+    konfigPenyediaId: null,
+    providerRequestId: null,
+    statusPanggilan: "sukses",
+    durasiMs: Date.now() - mulai,
   };
   const hasil = (): z.infer<S> => {
     const terurai = opsi.skema.safeParse(data);
     if (!terurai.success) {
       console.error(`AI ${opsi.fitur} (palsu) keluar dari skema:`, terurai.error.issues);
       rekaman.galatSkema = terurai.error.issues;
-      throw new GalatAI("Jawaban AI palsu tidak sesuai format.");
+      throw new GalatValidasiHasil("Jawaban AI palsu tidak sesuai format.", "gagal_skema");
     }
     return terurai.data;
   };
@@ -459,11 +512,12 @@ async function lewatPalsu<S extends z.ZodType>(
 }
 
 async function lewatAnthropic<S extends z.ZodType>(
-  opsi: Opsi<S>,
+  opsi: Opsi<S> & { permintaanId?: string },
   rekaman: Rekaman,
   kunciAktif: KunciAiAktif | null = null,
   penyediaAdmin: PenyediaTerpecahkan | null = null,
 ) {
+  const mulai = Date.now();
   const modelAdmin = penyediaAdmin ? (opsi.fitur === "log" ? penyediaAdmin.modelLog : penyediaAdmin.modelBerat) : null;
   const model =
     (kunciAktif?.penyedia === "anthropic" && kunciAktif.model) ||
@@ -481,25 +535,44 @@ async function lewatAnthropic<S extends z.ZodType>(
   const pakaiFallback = model === "claude-sonnet-5-5";
 
   let respons;
+  let requestId: string | null = null;
   try {
     // Streaming wajib untuk max_tokens besar (impor dan realisasi); finalMessage() tetap mengurai skema.
-    respons = await klien
-      .beta.messages.stream({
-        model,
-        max_tokens: opsi.maxTokens ?? 16000,
-        ...(pakaiFallback
-          ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }
-          : {}),
-        system: systemBlok(opsi.system).map((text) => ({
-          type: "text" as const,
-          text,
-          cache_control: { type: "ephemeral" as const },
-        })),
-        messages: [{ role: "user", content: opsi.konten }],
-        output_config: { format: betaZodOutputFormat(opsi.skema) },
-      })
-      .finalMessage();
+    const messageStream = klien.beta.messages.stream({
+      model,
+      max_tokens: opsi.maxTokens ?? 16000,
+      ...(pakaiFallback
+        ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }
+        : {}),
+      system: systemBlok(opsi.system).map((text) => ({
+        type: "text" as const,
+        text,
+        cache_control: { type: "ephemeral" as const },
+      })),
+      messages: [{ role: "user", content: opsi.konten }],
+      output_config: { format: betaZodOutputFormat(opsi.skema) },
+    });
+    respons = await messageStream.finalMessage();
+    requestId = messageStream.request_id ?? respons.id ?? null;
   } catch (e) {
+    const durasiMs = Date.now() - mulai;
+    const reqErrId = ekstrakRequestIdGalat(e);
+    void catatPemakaianAi(
+      opsi,
+      {
+        model,
+        input: 0,
+        output: 0,
+        cache: 0,
+        penyedia: "anthropic",
+        konfigPenyediaId: penyediaAdmin?.id ?? null,
+        providerRequestId: reqErrId,
+        statusPanggilan: "gagal_api",
+        durasiMs,
+      },
+      false,
+    );
+
     if (e instanceof Anthropic.RateLimitError) {
       throw new GalatFailover("Rate limit 429", new GalatAI("Layanan AI sedang sibuk. Coba lagi sebentar lagi."));
     }
@@ -533,16 +606,20 @@ async function lewatAnthropic<S extends z.ZodType>(
     input: respons.usage.input_tokens + Math.ceil((respons.usage.cache_creation_input_tokens ?? 0) * 1.25),
     output: respons.usage.output_tokens,
     cache: respons.usage.cache_read_input_tokens ?? 0,
+    penyedia: "anthropic",
+    konfigPenyediaId: penyediaAdmin?.id ?? null,
+    providerRequestId: requestId,
+    durasiMs: Date.now() - mulai,
   };
 
   const hasil = (): z.infer<S> => {
     if (respons.stop_reason === "refusal") {
-      throw new GalatAI("AI tidak bisa memproses permintaan ini. Coba ubah kalimatnya.");
+      throw new GalatValidasiHasil("AI tidak bisa memproses permintaan ini. Coba ubah kalimatnya.", "gagal_api");
     }
     if (respons.stop_reason === "max_tokens") {
-      throw new GalatAI("Jawaban AI terpotong karena terlalu panjang. Coba bagi permintaan menjadi lebih kecil.");
+      throw new GalatValidasiHasil("Jawaban AI terpotong karena terlalu panjang. Coba bagi permintaan menjadi lebih kecil.", "gagal_skema");
     }
-    if (!respons.parsed_output) throw new GalatAI("Jawaban AI tidak sesuai format. Coba lagi.");
+    if (!respons.parsed_output) throw new GalatValidasiHasil("Jawaban AI tidak sesuai format. Coba lagi.", "gagal_skema");
     return respons.parsed_output;
   };
 
@@ -550,7 +627,7 @@ async function lewatAnthropic<S extends z.ZodType>(
 }
 
 async function lewatOpenAiKompatibel<S extends z.ZodType>(
-  opsi: Opsi<S>,
+  opsi: Opsi<S> & { permintaanId?: string },
   rekaman: Rekaman,
   konfig: PenyediaTerpecahkan,
 ) {
@@ -604,16 +681,35 @@ async function lewatOpenAiKompatibel<S extends z.ZodType>(
   const klien = klienOpenAiDari(konfig.baseUrl, konfig.apiKey);
 
   // Keluaran DeepSeek kadang macet mengulang spasi (lihat macet.ts); dibaca bertahap, dihentikan, lalu diulang sekali.
-  let respons = await bacaOpenAiKompatibel(klien, permintaan, opsi.fitur, konfig.label);
+  let respons = await bacaOpenAiKompatibel(klien, permintaan, opsi, konfig);
   if (respons.macet) {
     console.warn(`AI ${opsi.fitur} (${konfig.label} / ${model}) macet mengulang spasi, diulang sekali.`);
-    respons = await bacaOpenAiKompatibel(klien, permintaan, opsi.fitur, konfig.label);
+    await catatPemakaianAi(
+      opsi,
+      {
+        model: respons.model,
+        input: respons.input,
+        output: respons.output,
+        cache: respons.cache,
+        penyedia: konfig.penyedia,
+        konfigPenyediaId: konfig.id,
+        providerRequestId: respons.requestId,
+        statusPanggilan: "macet",
+        durasiMs: respons.durasiMs,
+      },
+      false,
+    );
+    respons = await bacaOpenAiKompatibel(klien, permintaan, opsi, konfig);
   }
   const pemakaian: Pemakaian = {
     model: respons.model,
     input: respons.input,
     output: respons.output,
     cache: respons.cache,
+    penyedia: konfig.penyedia,
+    konfigPenyediaId: konfig.id,
+    providerRequestId: respons.requestId,
+    durasiMs: respons.durasiMs,
   };
 
   rekaman.finishReason = respons.macet ? "macet" : respons.finish;
@@ -622,20 +718,20 @@ async function lewatOpenAiKompatibel<S extends z.ZodType>(
 
   const hasil = (): z.infer<S> => {
     if (respons.macet) {
-      throw new GalatAI("AI macet saat menyusun jawaban. Coba lagi.");
+      throw new GalatValidasiHasil("AI macet saat menyusun jawaban. Coba lagi.", "macet");
     }
     if (respons.finish === "length") {
-      throw new GalatAI("Jawaban AI terpotong karena terlalu panjang. Coba bagi permintaan menjadi lebih kecil.");
+      throw new GalatValidasiHasil("Jawaban AI terpotong karena terlalu panjang. Coba bagi permintaan menjadi lebih kecil.", "gagal_skema");
     }
     if (respons.penolakan) {
-      throw new GalatAI("AI tidak bisa memproses permintaan ini. Coba ubah kalimatnya.");
+      throw new GalatValidasiHasil("AI tidak bisa memproses permintaan ini. Coba ubah kalimatnya.", "gagal_api");
     }
     // Model terbuka tidak selalu patuh skema; validasi ulang dengan zod.
     const terurai = opsi.skema.safeParse(uraiJson(respons.isi));
     if (!terurai.success) {
       console.error(`AI ${opsi.fitur} (${konfig.label} / ${model}) keluar dari skema:`, terurai.error.issues.slice(0, 3));
       rekaman.galatSkema = terurai.error.issues.slice(0, 20);
-      throw new GalatAI("Jawaban AI tidak sesuai format. Coba lagi.");
+      throw new GalatValidasiHasil("Jawaban AI tidak sesuai format. Coba lagi.", "gagal_skema");
     }
     return terurai.data;
   };
@@ -653,15 +749,18 @@ type HasilStream = {
   input: number;
   output: number;
   cache: number;
+  requestId: string | null;
+  durasiMs: number;
 };
 
-/** Satu panggilan API kompatibel OpenAI secara streaming; berhenti lebih awal bila keluaran macet mengulang spasi. */
-async function bacaOpenAiKompatibel(
+/** Satu panggilan API kompatibel OpenAI secara streaming; menangkap x-river-request-id dan berhenti bila macet spasi. */
+async function bacaOpenAiKompatibel<S extends z.ZodType>(
   klien: OpenAI,
   permintaan: OpenAI.ChatCompletionCreateParamsStreaming,
-  fitur: Fitur,
-  labelPenyedia: string,
+  opsi: Opsi<S> & { permintaanId?: string },
+  konfig: PenyediaTerpecahkan,
 ): Promise<HasilStream> {
+  const mulai = Date.now();
   const h: HasilStream = {
     isi: "",
     penalaran: "",
@@ -672,11 +771,20 @@ async function bacaOpenAiKompatibel(
     input: 0,
     output: 0,
     cache: 0,
+    requestId: null,
+    durasiMs: 0,
   };
   let spasi = 0;
   try {
-    const stream = await klien.chat.completions.create(permintaan);
+    const { data: stream, response, request_id } = await klien.chat.completions.create(permintaan).withResponse();
+    h.requestId =
+      response.headers.get("x-river-request-id") ??
+      request_id ??
+      response.headers.get("x-request-id") ??
+      null;
+
     for await (const bagian of stream) {
+      if (!h.requestId && bagian.id) h.requestId = bagian.id;
       if (bagian.model) h.model = bagian.model;
       if (bagian.usage) {
         h.input = bagian.usage.prompt_tokens ?? 0;
@@ -705,6 +813,24 @@ async function bacaOpenAiKompatibel(
       }
     }
   } catch (e) {
+    const durasiMs = Date.now() - mulai;
+    const reqErrId = h.requestId ?? ekstrakRequestIdGalat(e);
+    void catatPemakaianAi(
+      opsi,
+      {
+        model: h.model,
+        input: h.input,
+        output: h.output,
+        cache: h.cache,
+        penyedia: konfig.penyedia,
+        konfigPenyediaId: konfig.id,
+        providerRequestId: reqErrId,
+        statusPanggilan: "gagal_api",
+        durasiMs,
+      },
+      false,
+    );
+
     if (e instanceof OpenAI.RateLimitError) {
       throw new GalatFailover("Rate limit 429", new GalatAI("Layanan AI sedang sibuk. Coba lagi sebentar lagi."));
     }
@@ -715,7 +841,7 @@ async function bacaOpenAiKompatibel(
       );
     }
     if (e instanceof OpenAI.APIError) {
-      console.error(`AI ${fitur} (${labelPenyedia} / ${permintaan.model}) ditolak (${e.status}):`, e.message);
+      console.error(`AI ${opsi.fitur} (${konfig.label} / ${permintaan.model}) ditolak (${e.status}):`, e.message);
       const galatUser = new GalatAI(`Layanan AI menolak permintaan (${e.status}). Coba lagi.`);
       if (e.status === 401 || e.status === 403 || e.status === 429 || (e.status ?? 0) >= 500) {
         throw new GalatFailover(`HTTP ${e.status}: ${e.message}`, galatUser);
@@ -724,6 +850,7 @@ async function bacaOpenAiKompatibel(
     }
     throw e;
   }
+  h.durasiMs = Date.now() - mulai;
   if (h.macet) {
     // Penghentian paksa tidak membawa angka pemakaian; perkiraan ±4 karakter per token supaya biaya tetap tercatat.
     h.output = Math.ceil((h.isi.length + h.penalaran.length) / 4);
@@ -733,10 +860,11 @@ async function bacaOpenAiKompatibel(
 }
 
 async function lewatOpenAiByok<S extends z.ZodType>(
-  opsi: Opsi<S>,
+  opsi: Opsi<S> & { permintaanId?: string },
   rekaman: Rekaman,
   kunciAktif: KunciAiAktif,
 ) {
+  const mulai = Date.now();
   const model = kunciAktif.model || MODEL_BAWAAN_OPENAI[opsi.fitur];
   rekaman.model = model;
 
@@ -761,27 +889,34 @@ async function lewatOpenAiByok<S extends z.ZodType>(
   let input = 0;
   let output = 0;
   let cache = 0;
+  let requestId: string | null = null;
 
   try {
-    const stream = await klien.chat.completions.create({
-      model,
-      ...(pakaiMaxCompletion ? { max_completion_tokens: maxTokens } : { max_tokens: maxTokens }),
-      stream: true,
-      stream_options: { include_usage: true },
-      messages: [
-        { role: "system", content: opsi.system },
-        { role: "user", content: kontenPengguna },
-      ],
-      response_format: {
-        type: "json_schema",
-        json_schema: {
-          name: `draf_${opsi.fiturCatat ?? opsi.fitur}`,
-          strict: true,
-          schema: z.toJSONSchema(opsi.skema, { io: "output" }) as Record<string, unknown>,
+    const { data: stream, response, request_id } = await klien.chat.completions
+      .create({
+        model,
+        ...(pakaiMaxCompletion ? { max_completion_tokens: maxTokens } : { max_tokens: maxTokens }),
+        stream: true,
+        stream_options: { include_usage: true },
+        messages: [
+          { role: "system", content: opsi.system },
+          { role: "user", content: kontenPengguna },
+        ],
+        response_format: {
+          type: "json_schema",
+          json_schema: {
+            name: `draf_${opsi.fiturCatat ?? opsi.fitur}`,
+            strict: true,
+            schema: z.toJSONSchema(opsi.skema, { io: "output" }) as Record<string, unknown>,
+          },
         },
-      },
-    });
+      })
+      .withResponse();
+
+    requestId = request_id ?? response.headers.get("x-request-id") ?? null;
+
     for await (const bagian of stream) {
+      if (!requestId && bagian.id) requestId = bagian.id;
       if (bagian.model) modelAsli = bagian.model;
       if (bagian.usage) {
         input = bagian.usage.prompt_tokens ?? 0;
@@ -795,6 +930,22 @@ async function lewatOpenAiByok<S extends z.ZodType>(
       if (pilihan.delta.content) isi += pilihan.delta.content;
     }
   } catch (e) {
+    void catatPemakaianAi(
+      opsi,
+      {
+        model,
+        input: 0,
+        output: 0,
+        cache: 0,
+        penyedia: "openai",
+        konfigPenyediaId: null,
+        providerRequestId: requestId ?? ekstrakRequestIdGalat(e),
+        statusPanggilan: "gagal_api",
+        durasiMs: Date.now() - mulai,
+      },
+      false,
+    );
+
     if (e instanceof OpenAI.RateLimitError) {
       throw new GalatAI("Layanan OpenAI sedang sibuk. Coba lagi sebentar lagi.");
     }
@@ -811,18 +962,27 @@ async function lewatOpenAiByok<S extends z.ZodType>(
   rekaman.finishReason = finish;
   rekaman.keluaranMentah = isi;
 
-  const pemakaian: Pemakaian = { model: modelAsli, input, output, cache };
+  const pemakaian: Pemakaian = {
+    model: modelAsli,
+    input,
+    output,
+    cache,
+    penyedia: "openai",
+    konfigPenyediaId: null,
+    providerRequestId: requestId,
+    durasiMs: Date.now() - mulai,
+  };
   const hasil = (): z.infer<S> => {
     if (finish === "length") {
-      throw new GalatAI("Jawaban AI terpotong karena terlalu panjang. Coba bagi permintaan menjadi lebih kecil.");
+      throw new GalatValidasiHasil("Jawaban AI terpotong karena terlalu panjang. Coba bagi permintaan menjadi lebih kecil.", "gagal_skema");
     }
     if (penolakan) {
-      throw new GalatAI("AI tidak bisa memproses permintaan ini. Coba ubah kalimatnya.");
+      throw new GalatValidasiHasil("AI tidak bisa memproses permintaan ini. Coba ubah kalimatnya.", "gagal_api");
     }
     const terurai = opsi.skema.safeParse(uraiJson(isi));
     if (!terurai.success) {
       rekaman.galatSkema = terurai.error.issues.slice(0, 20);
-      throw new GalatAI("Jawaban AI tidak sesuai format. Coba lagi.");
+      throw new GalatValidasiHasil("Jawaban AI tidak sesuai format. Coba lagi.", "gagal_skema");
     }
     return terurai.data;
   };

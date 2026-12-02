@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, CreditCard, Settings2, Users } from "lucide-react";
+import { Activity, BarChart3, CreditCard, Settings2, Users } from "lucide-react";
 
 const MENU = [
   { href: "/admin", label: "Ikhtisar", icon: BarChart3 },
+  { href: "/admin/token", label: "Token & Biaya", icon: Activity },
   { href: "/admin/pengguna", label: "Pengguna", icon: Users },
   { href: "/admin/pembayaran", label: "Pembayaran", icon: CreditCard },
   { href: "/admin/pengaturan", label: "Pengaturan Global", icon: Settings2 },
