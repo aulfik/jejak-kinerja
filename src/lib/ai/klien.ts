@@ -35,10 +35,16 @@ export type FiturRevisi = "revisi_rencana" | "revisi_log" | "revisi_realisasi" |
  */
 export type Penyedia = "anthropic" | "river" | "openai_kompatibel" | "palsu";
 
+function pesanTolakPalsu(): string {
+  return process.env.VERCEL
+    ? "Penyedia AI palsu dilarang di lingkungan produksi Vercel."
+    : "Penyedia AI palsu dilarang di lingkungan produksi.";
+}
+
 export function penyedia(): Penyedia {
   if (process.env.AI_PROVIDER === "palsu") {
     if (sedangProduksi()) {
-      throw new GalatAI("Penyedia AI palsu dilarang di lingkungan produksi.");
+      throw new GalatAI(pesanTolakPalsu());
     }
     return "palsu";
   }
@@ -202,7 +208,7 @@ async function susunKandidatSistem(supabase: SupabaseClient): Promise<
 > {
   if (process.env.AI_PROVIDER === "palsu") {
     if (sedangProduksi()) {
-      throw new GalatAI("Penyedia AI palsu dilarang di lingkungan produksi.");
+      throw new GalatAI(pesanTolakPalsu());
     }
     return { mode: "palsu" };
   }
@@ -211,7 +217,7 @@ async function susunKandidatSistem(supabase: SupabaseClient): Promise<
 
   if (global.penyediaAktif === "palsu") {
     if (sedangProduksi()) {
-      throw new GalatAI("Penyedia AI palsu dilarang di lingkungan produksi.");
+      throw new GalatAI(pesanTolakPalsu());
     }
     return { mode: "palsu" };
   }
@@ -333,7 +339,7 @@ async function sekaliDenganFailover<S extends z.ZodType>(
   // BYOK pribadi pengguna (atau env palsu) tidak melewati jalur failover admin.
   if (kunciAktif) {
     if (process.env.AI_PROVIDER === "palsu") {
-      if (sedangProduksi()) throw new GalatAI("Penyedia AI palsu dilarang di lingkungan produksi.");
+      if (sedangProduksi()) throw new GalatAI(pesanTolakPalsu());
       const { hasil, pemakaian } = await lewatPalsu(opsiAman, rekaman, kunciAktif);
       return validasiHasil(opsi, hasil, pemakaian, rekaman);
     }
@@ -428,7 +434,7 @@ async function lewatPalsu<S extends z.ZodType>(
   kunciAktif: KunciAiAktif | null = null,
 ) {
   if (sedangProduksi()) {
-    throw new GalatAI("Penyedia AI palsu dilarang di lingkungan produksi.");
+    throw new GalatAI(pesanTolakPalsu());
   }
   rekaman.masukan = ringkasKonten(opsi.konten);
   const data = await buatKeluaranPalsu(opsi.fiturCatat ?? opsi.fitur, opsi.konten);
