@@ -6,6 +6,8 @@ import { ambilProfilCached, ambilUserCached, serverSupabase } from "@/lib/sesi-s
 import { konteksTahun } from "@/lib/tahun-server";
 import { NavPengaturan } from "../pengaturan/nav-pengaturan";
 import { KartuIntegrasi } from "./kartu-integrasi";
+import { KartuMcp } from "./kartu-mcp";
+import type { BarisTokenMcp } from "@/lib/mcp-token";
 
 export const metadata = { title: "Integrasi · Jejak Kinerja" };
 
@@ -29,6 +31,7 @@ export default async function HalamanIntegrasi({
     { count: jumlahLogPortal },
     { data: tautanTelegram },
     { data: kodeTelegram },
+    { data: mcpTokensRaw },
     driveAwal,
     kontakAdmin,
   ] = await Promise.all([
@@ -48,9 +51,26 @@ export default async function HalamanIntegrasi({
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
+    supabase
+      .from("mcp_token")
+      .select("id, nama, prefix, scope, berlaku_sampai, terakhir_dipakai_at, revoked_at, created_at")
+      .order("created_at", { ascending: false }),
     user ? ambilStatusDrive(supabase, user.id) : null,
     ambilKontakAdmin(),
   ]);
+
+  const mcpTokensAwal: BarisTokenMcp[] = (mcpTokensRaw ?? []).map((row) => ({
+    id: row.id as string,
+    nama: row.nama as string,
+    prefix: row.prefix as string,
+    scope: row.scope === "baca" ? "baca" : "tulis",
+    berlakuSampai: (row.berlaku_sampai as string | null) ?? null,
+    terakhirDipakaiAt: (row.terakhir_dipakai_at as string | null) ?? null,
+    revokedAt: (row.revoked_at as string | null) ?? null,
+    createdAt: row.created_at as string,
+  }));
+  const appUrl =
+    process.env.APP_URL?.trim() || process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://jejakkinerja.id";
 
   const pesanDriveAwal = params.drive_galat
     ? { jenis: "galat" as const, teks: params.drive_galat }
@@ -64,7 +84,7 @@ export default async function HalamanIntegrasi({
       <PageHeader
         icon="🔌"
         title="Integrasi"
-        description="Pusat tautan Google Drive bukti dukung, ekspor kalender iCal (.ics), ekstensi portal e-Kinerja, dan status Bot Telegram."
+        description="Pusat tautan Google Drive, ekspor kalender iCal (.ics), ekstensi portal e-Kinerja, Bot Telegram, dan Server MCP."
       />
       <KartuIntegrasi
         folderAwal={profile?.folder_drive_utama ?? ""}
@@ -85,6 +105,7 @@ export default async function HalamanIntegrasi({
           berlakuSampai: (kodeTelegram?.berlaku_sampai as string | null) ?? null,
         }}
       />
+      <KartuMcp tokensAwal={mcpTokensAwal} appUrl={appUrl} />
     </div>
   );
 }

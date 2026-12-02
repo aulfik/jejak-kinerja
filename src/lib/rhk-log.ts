@@ -13,21 +13,23 @@ export type HasilRhkLog =
 export async function tentukanRhkLog(
   supabase: SupabaseClient,
   m: { tanggal: string; rhkId?: string | null; isHoliday: boolean },
+  userId?: string,
 ): Promise<HasilRhkLog> {
   if (m.isHoliday) return { ok: true, rhkId: null, menunggu: false };
   const tahun = tahunDari(m.tanggal);
 
   if (m.rhkId) {
-    const { data: rhk } = await supabase
+    let q = supabase
       .from("rhk")
       .select("id, code, rencana_skp!inner(status, tahun)")
       .eq("id", m.rhkId)
-      .eq("rencana_skp.status", "aktif")
-      .maybeSingle();
+      .eq("rencana_skp.status", "aktif");
+    if (userId) q = q.eq("user_id", userId);
+    const { data: rhk } = await q.maybeSingle();
     if (!rhk) return { ok: false, galat: "RHK tidak ditemukan." };
     const tahunRhk = (rhk.rencana_skp as unknown as { tahun: number }).tahun;
     if (tahunRhk !== tahun) {
-      const ada = await adaRencana(supabase, tahun);
+      const ada = await adaRencana(supabase, tahun, userId);
       return {
         ok: false,
         galat: ada
@@ -38,15 +40,17 @@ export async function tentukanRhkLog(
     return { ok: true, rhkId: rhk.id, menunggu: false };
   }
 
-  if (await adaRencana(supabase, tahun)) return { ok: false, galat: "Pilih RHK untuk kegiatan ini." };
+  if (await adaRencana(supabase, tahun, userId)) return { ok: false, galat: "Pilih RHK untuk kegiatan ini." };
   return { ok: true, rhkId: null, menunggu: true };
 }
 
-async function adaRencana(supabase: SupabaseClient, tahun: number): Promise<boolean> {
-  const { count } = await supabase
+async function adaRencana(supabase: SupabaseClient, tahun: number, userId?: string): Promise<boolean> {
+  let q = supabase
     .from("rencana_skp")
     .select("id", { count: "exact", head: true })
     .eq("status", "aktif")
     .eq("tahun", tahun);
+  if (userId) q = q.eq("user_id", userId);
+  const { count } = await q;
   return (count ?? 0) > 0;
 }

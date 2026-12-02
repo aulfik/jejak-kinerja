@@ -19,34 +19,44 @@ export async function siapkanKonteksRealisasi(opsi: {
   batasAkhir: string;
   berjalan: boolean;
   hariIni: string;
+  userId?: string;
 }): Promise<
   | { jenis: "langsung"; item: ItemRealisasi }
   | { jenis: "model"; konteks: string; jumlahLog: number; alasanNonaktif: string | null }
 > {
-  const { supabase, rencana, targetRhk, periode, mulai, batasAkhir, berjalan, hariIni } = opsi;
+  const { supabase, rencana, targetRhk, periode, mulai, batasAkhir, berjalan, hariIni, userId } = opsi;
+  let qLogs = supabase
+    .from("logs")
+    .select("id, tanggal, rhk_id, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung")
+    .eq("rhk_id", targetRhk.id)
+    .eq("is_holiday", false)
+    .gte("tanggal", mulai)
+    .lte("tanggal", batasAkhir)
+    .order("tanggal");
+  if (userId) qLogs = qLogs.eq("user_id", userId);
+
+  let qTersimpan = supabase
+    .from("realisasi")
+    .select("rhk_id, periode, teks")
+    .eq("rhk_id", targetRhk.id)
+    .eq("tahun", rencana.tahun);
+  if (userId) qTersimpan = qTersimpan.eq("user_id", userId);
+
+  let qRhk = supabase
+    .from("rhk")
+    .select("id, indikator_terstruktur, target_deskripsi")
+    .eq("id", targetRhk.id);
+  if (userId) qRhk = qRhk.eq("user_id", userId);
+
+  let qNonaktif = supabase.from("rhk_nonaktif").select("alasan").eq("rhk_id", targetRhk.id).eq("periode", periode);
+  if (userId) qNonaktif = qNonaktif.eq("user_id", userId);
+
   const [{ data: logs }, { data: tersimpan }, { data: terstruktur }, { data: nonaktif }] = await Promise.all([
-    supabase
-      .from("logs")
-      .select("id, tanggal, rhk_id, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung")
-      .eq("rhk_id", targetRhk.id)
-      .eq("is_holiday", false)
-      .gte("tanggal", mulai)
-      .lte("tanggal", batasAkhir)
-      .order("tanggal"),
-    supabase
-      .from("realisasi")
-      .select("rhk_id, periode, teks")
-      .eq("rhk_id", targetRhk.id)
-      .eq("tahun", rencana.tahun),
-    supabase
-      .from("rhk")
-      .select("id, indikator_terstruktur, target_deskripsi")
-      .eq("id", targetRhk.id)
-      .maybeSingle(),
+    qLogs,
+    qTersimpan,
+    qRhk.maybeSingle(),
     // Tanda "tidak aktif di TW ini" dari dosen (tidak berlaku untuk realisasi Tahunan).
-    periode === "Tahunan"
-      ? Promise.resolve({ data: null })
-      : supabase.from("rhk_nonaktif").select("alasan").eq("rhk_id", targetRhk.id).eq("periode", periode).maybeSingle(),
+    periode === "Tahunan" ? Promise.resolve({ data: null }) : qNonaktif.maybeSingle(),
   ]);
   const alasanNonaktif = (nonaktif as { alasan: string } | null)?.alasan ?? null;
 

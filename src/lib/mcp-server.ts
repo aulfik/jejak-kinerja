@@ -1,0 +1,926 @@
+import "server-only";
+import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+import { GalatAI, panggilTerstruktur } from "@/lib/ai/klien";
+import { SkemaItemRealisasi, SYSTEM_REALISASI_RHK } from "@/lib/ai/realisasi";
+import { SkemaPetakanLog, SYSTEM_PETAKAN_LOG } from "@/lib/ai/revisi";
+import { muatSkill, soul, systemSkill, type NamaSkill } from "@/lib/ai/skill";
+import { jalankanCatat } from "@/lib/catat-server";
+import { susunCsvLog, type BarisLogCsv } from "@/lib/csv-log";
+import { ambilRencanaAktif } from "@/lib/data";
+import { BATAS_BUTIR, BATAS_JUMLAH } from "@/lib/ingatan";
+import {
+  mulaiPeriodeRencana,
+  ringkasBulan,
+  selBulan,
+  statusHari,
+  type HariLibur,
+  type LogKalender,
+} from "@/lib/kalender";
+import { konteksPengguna, ambilIngatan } from "@/lib/konteks-pengguna";
+import { tahanKreditAtauTolak } from "@/lib/kredit-server";
+import { ambilKunciAiAktif } from "@/lib/kunci-ai-server";
+import type { ScopeMcp } from "@/lib/mcp-token";
+import { periksaNarasiRealisasi, rapikanItem } from "@/lib/narasi";
+import { hariIniJakarta, PERIODE, periodeBerjalan, rentangPeriode, type Periode } from "@/lib/periode";
+import { saringPemetaan, type LogMenunggu } from "@/lib/petakan-log";
+import { amanXml } from "@/lib/privasi";
+import { siapkanKonteksRealisasi } from "@/lib/realisasi-konteks";
+import { tentukanRhkLog } from "@/lib/rhk-log";
+import { tahunDari } from "@/lib/tahun";
+import { buangIdInternal } from "@/lib/usulan-log";
+
+const DAFTAR_SKILL: NamaSkill[] = [
+  "log-harian",
+  "realisasi-periode",
+  "impor-rencana-skp",
+  "petakan-log",
+  "revisi-log",
+  "revisi-realisasi",
+  "revisi-rencana",
+  "impor-log",
+];
+
+function teksJson(data: unknown) {
+  return {
+    content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }],
+  };
+}
+
+function galatTool(pesan: string) {
+  return {
+    isError: true,
+    content: [{ type: "text" as const, text: pesan }],
+  };
+}
+
+function wajibScopeTulis(scope: ScopeMcp) {
+  if (scope !== "tulis") {
+    return galatTool("Token MCP ini hanya memiliki izin 'baca'. Buat token berizin 'tulis' di /integrasi untuk aksi ini.");
+  }
+  return null;
+}
+
+export function buatServerMcp(konteks: {
+  supabase: SupabaseClient;
+  userId: string;
+  scope: ScopeMcp;
+}): McpServer {
+  const { supabase, userId, scope } = konteks;
+
+  const server = new McpServer({
+    name: "jejak-kinerja",
+    version: "1.0.0",
+  });
+
+  // ============================================================================
+  // 1. RESOURCES (Konteks SOUL, SKILL, Rencana SKP, dan Ingatan)
+  // ============================================================================
+
+  server.registerResource(
+    "soul",
+    "jejak://soul",
+    {
+      title: "SOUL Jejak Kinerja",
+      description: "Identitas asisten, prinsip anti-fabrikasi, dan batas persetujuan manusia.",
+      mimeType: "text/markdown",
+    },
+    async (uri) => ({
+      contents: [{ uri: uri.href, mimeType: "text/markdown", text: soul() }],
+    }),
+  );
+
+  server.registerResource(
+    "skill",
+    new ResourceTemplate("jejak://skill/{nama}", {
+      list: async () => ({
+        resources: DAFTAR_SKILL.map((nama) => {
+          const s = muatSkill(nama);
+          return {
+            uri: `jejak://skill/${nama}`,
+            name: nama,
+            title: `Skill ${nama} (v${s.versi})`,
+            description: s.deskripsi,
+            mimeType: "text/markdown",
+          };
+        }),
+      }),
+    }),
+    {
+      title: "Skill Prosedur Jejak Kinerja",
+      description: "Prosedur baku SKILL.md dan referensi per alur kerja (tanpa SOUL).",
+      mimeType: "text/markdown",
+    },
+    async (uri, { nama }) => {
+      const namaStr = String(nama) as NamaSkill;
+      if (!DAFTAR_SKILL.includes(namaStr)) {
+        throw new Error(`Skill "${namaStr}" tidak dikenal. Pilihan: ${DAFTAR_SKILL.join(", ")}`);
+      }
+      const s = muatSkill(namaStr);
+      const isi = `# Skill: ${s.nama} (v${s.versi})\n> ${s.deskripsi}\n\n${systemSkill(namaStr, { tanpaSoul: true })}`;
+      return {
+        contents: [{ uri: uri.href, mimeType: "text/markdown", text: isi }],
+      };
+    },
+  );
+
+  server.registerResource(
+    "rencana",
+    new ResourceTemplate("jejak://rencana/{tahun}", {
+      list: async () => {
+        const { data } = await supabase
+          .from("rencana_skp")
+          .select("tahun, periode_evaluasi")
+          .eq("user_id", userId)
+          .eq("status", "aktif")
+          .order("tahun", { ascending: false });
+        return {
+          resources: (data ?? []).map((r) => ({
+            uri: `jejak://rencana/${r.tahun}`,
+            name: `rencana-${r.tahun}`,
+            title: `Rencana SKP ${r.tahun}`,
+            description: `Daftar RHK aktif dan target indikator tahun ${r.tahun}.`,
+            mimeType: "application/json",
+          })),
+        };
+      },
+    }),
+    {
+      title: "Rencana SKP & Daftar RHK",
+      description: "Daftar RHK aktif, kode, jenis, indikator, dan tautan bukti dukung per tahun.",
+      mimeType: "application/json",
+    },
+    async (uri, { tahun }) => {
+      const th = Number(tahun);
+      if (!Number.isInteger(th) || th < 2000 || th > 2100) {
+        throw new Error("Tahun Rencana SKP harus 2000–2100.");
+      }
+      const rencana = await ambilRencanaAktif(supabase, th, userId);
+      return {
+        contents: [{ uri: uri.href, mimeType: "application/json", text: JSON.stringify(rencana ?? null, null, 2) }],
+      };
+    },
+  );
+
+  server.registerResource(
+    "ingatan",
+    "jejak://ingatan",
+    {
+      title: "Ingatan Pengguna",
+      description: "Daftar fakta dan kebiasaan kerja aktif milik dosen untuk konsistensi log.",
+      mimeType: "application/json",
+    },
+    async (uri) => {
+      const daftar = await ambilIngatan(supabase, userId);
+      const aktif = daftar.filter((i) => i.aktif);
+      return {
+        contents: [{ uri: uri.href, mimeType: "application/json", text: JSON.stringify(aktif, null, 2) }],
+      };
+    },
+  );
+
+  // ============================================================================
+  // 2. TOOLS — Baca & Manajemen Data (Tanpa Kredit)
+  // ============================================================================
+
+  server.registerTool(
+    "ambil_rencana_skp",
+    {
+      title: "Ambil Rencana SKP",
+      description: "Membaca Rencana SKP aktif beserta daftar RHK, indikator, dan statistik ringkas untuk tahun tertentu (atau tahun terbaru).",
+      inputSchema: {
+        tahun: z.number().int().min(2000).max(2100).optional(),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ tahun }) => {
+      const rencana = await ambilRencanaAktif(supabase, tahun, userId);
+      if (!rencana) return teksJson({ ada: false, rencana: null });
+
+      const rhkIds = rencana.rhk.map((r) => r.id);
+      const { data: logs } = rhkIds.length
+        ? await supabase
+            .from("logs")
+            .select("rhk_id, kuantitas, tanggal, is_holiday")
+            .eq("user_id", userId)
+            .in("rhk_id", rhkIds)
+        : { data: [] };
+
+      const hitung: Record<string, { totalLogs: number; totalOutput: number }> = {};
+      for (const l of logs ?? []) {
+        if (!l.rhk_id || l.is_holiday) continue;
+        const c = (hitung[l.rhk_id] ??= { totalLogs: 0, totalOutput: 0 });
+        c.totalLogs += 1;
+        c.totalOutput += Number(l.kuantitas || 0);
+      }
+
+      return teksJson({
+        ada: true,
+        rencana: {
+          ...rencana,
+          rhk: rencana.rhk.map((r) => ({
+            ...r,
+            statistik: hitung[r.id] ?? { totalLogs: 0, totalOutput: 0 },
+          })),
+        },
+      });
+    },
+  );
+
+  server.registerTool(
+    "cari_log",
+    {
+      title: "Cari Log Harian",
+      description: "Mencari dan menyaring log kegiatan milik akun berdasarkan tahun, periode TW, kode RHK, kata kunci, atau status menunggu RHK.",
+      inputSchema: {
+        tahun: z.number().int().min(2000).max(2100).optional(),
+        periode: z.enum(PERIODE).optional(),
+        rhkCode: z.string().trim().max(20).optional(),
+        kataKunci: z.string().trim().max(100).optional(),
+        menungguRhk: z.boolean().optional(),
+        batas: z.number().int().min(1).max(200).optional().default(50),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ tahun, periode, rhkCode, kataKunci, menungguRhk, batas }) => {
+      const th = tahun ?? tahunDari(hariIniJakarta());
+      const { mulai, akhir } = periode ? rentangPeriode(periode, th) : { mulai: `${th}-01-01`, akhir: `${th}-12-31` };
+
+      let rhkIdFilter: string | null = null;
+      const rencana = await ambilRencanaAktif(supabase, th, userId);
+      const petaRhk = new Map((rencana?.rhk ?? []).map((r) => [r.id, r]));
+
+      if (rhkCode) {
+        const cocok = rencana?.rhk.find((r) => r.code.toLowerCase() === rhkCode.toLowerCase());
+        if (!cocok) return teksJson({ total: 0, logs: [], catatan: `RHK ${rhkCode} tidak ditemukan di tahun ${th}.` });
+        rhkIdFilter = cocok.id;
+      }
+
+      let q = supabase
+        .from("logs")
+        .select("id, tanggal, rhk_id, menunggu_rhk, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung, is_holiday, diinput_portal_at")
+        .eq("user_id", userId)
+        .gte("tanggal", mulai)
+        .lte("tanggal", akhir)
+        .order("tanggal", { ascending: false })
+        .limit(batas);
+
+      if (rhkIdFilter) q = q.eq("rhk_id", rhkIdFilter);
+      if (menungguRhk !== undefined) q = q.eq("menunggu_rhk", menungguRhk);
+      if (kataKunci) {
+        const bersih = kataKunci.replace(/[%_,()]/g, " ").trim();
+        if (bersih) {
+          q = q.or(`nama_aktivitas.ilike.%${bersih}%,deskripsi.ilike.%${bersih}%`);
+        }
+      }
+
+      const { data, error } = await q;
+      if (error) return galatTool(`Gagal membaca log: ${error.message}`);
+
+      const logs = (data ?? []).map((l) => {
+        const r = l.rhk_id ? petaRhk.get(l.rhk_id as string) : null;
+        return {
+          ...l,
+          rhkCode: r?.code ?? null,
+          rhkShortTitle: r?.short_title ?? null,
+        };
+      });
+
+      return teksJson({ tahun: th, rentang: { mulai, akhir }, total: logs.length, logs });
+    },
+  );
+
+  server.registerTool(
+    "cek_hari_kosong",
+    {
+      title: "Cek Hari Kerja Kosong",
+      description: "Memeriksa tanggal hari kerja dalam suatu bulan yang belum memiliki catatan log kegiatan.",
+      inputSchema: {
+        tahun: z.number().int().min(2000).max(2100).optional(),
+        bulan: z.number().int().min(1).max(12),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ tahun, bulan }) => {
+      const hariIni = hariIniJakarta();
+      const th = tahun ?? tahunDari(hariIni);
+      const sel = selBulan(th, bulan).filter((t): t is string => t !== null);
+      const awal = sel[0];
+      const akhir = sel[sel.length - 1];
+
+      const [{ data: logs }, { data: libur }, aktif] = await Promise.all([
+        supabase
+          .from("logs")
+          .select("tanggal, is_holiday")
+          .eq("user_id", userId)
+          .gte("tanggal", awal)
+          .lte("tanggal", akhir),
+        supabase.from("hari_libur").select("tanggal, nama, jenis").gte("tanggal", awal).lte("tanggal", akhir),
+        ambilRencanaAktif(supabase, th, userId),
+      ]);
+
+      const mulaiPeriode = mulaiPeriodeRencana(aktif?.periode, th);
+      const daftarLog = (logs ?? []) as LogKalender[];
+      const daftarLibur = (libur ?? []) as HariLibur[];
+      const logPerTanggal = new Map<string, LogKalender[]>();
+      for (const item of daftarLog) {
+        const list = logPerTanggal.get(item.tanggal);
+        if (list) list.push(item);
+        else logPerTanggal.set(item.tanggal, [item]);
+      }
+      const liburPerTanggal = new Map(daftarLibur.map((item) => [item.tanggal, item]));
+
+      const semuaStatus = sel.map((tgl) => ({
+        tanggal: tgl,
+        status: statusHari(tgl, {
+          hariIni,
+          mulaiPeriode,
+          logs: logPerTanggal.get(tgl) ?? [],
+          libur: liburPerTanggal.get(tgl) ?? null,
+        }),
+      }));
+
+      const ringkasan = ringkasBulan(semuaStatus.map((x) => x.status));
+      const tanggalKosong = semuaStatus.filter((x) => x.status === "belum_diisi").map((x) => x.tanggal);
+
+      return teksJson({ tahun: th, bulan, hariIni, ringkasan, tanggalKosong });
+    },
+  );
+
+  server.registerTool(
+    "cek_saldo_kredit",
+    {
+      title: "Cek Saldo Kredit",
+      description: "Memeriksa saldo kredit tersedia, kredit sedang ditahan, dan status kunci API pribadi (BYOK).",
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    async () => {
+      const [{ data, error }, byok] = await Promise.all([
+        supabase.rpc("telegram_ringkas_kredit", { p_user: userId }),
+        ambilKunciAiAktif(supabase, userId),
+      ]);
+      if (error || !data) return galatTool("Gagal memeriksa saldo kredit.");
+
+      const saldo = Number((data as { saldo?: number }).saldo ?? 0);
+      const ditahan = Number((data as { ditahan?: number }).ditahan ?? 0);
+      return teksJson({
+        saldo,
+        ditahan,
+        tersedia: saldo - ditahan,
+        pernahBeli: Boolean((data as { pernahBeli?: boolean }).pernahBeli),
+        memakaiByok: Boolean(byok),
+        penyediaByok: byok?.penyedia ?? null,
+      });
+    },
+  );
+
+  server.registerTool(
+    "daftar_ingatan",
+    {
+      title: "Daftar Ingatan",
+      description: "Membaca daftar ingatan (preferensi dan fakta kerja) milik pengguna.",
+      inputSchema: {
+        hanyaAktif: z.boolean().optional().default(true),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ hanyaAktif }) => {
+      const semua = await ambilIngatan(supabase, userId);
+      const hasil = hanyaAktif ? semua.filter((i) => i.aktif) : semua;
+      return teksJson({ total: hasil.length, ingatan: hasil });
+    },
+  );
+
+  server.registerTool(
+    "ekspor_csv",
+    {
+      title: "Ekspor Log CSV",
+      description: "Menghasilkan isi CSV log kinerja (format UTF-8 aman spreadsheet) untuk tahun dan triwulan tertentu.",
+      inputSchema: {
+        tahun: z.number().int().min(2000).max(2100).optional(),
+        tw: z.enum(["TW1", "TW2", "TW3", "TW4"]).optional(),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ tahun, tw }) => {
+      const th = tahun ?? tahunDari(hariIniJakarta());
+      let query = supabase
+        .from("logs")
+        .select(
+          `id, tanggal, nama_aktivitas, deskripsi, kuantitas, satuan, link_bukti, dokumen_pendukung, is_holiday,
+           rhk ( code, short_title, title, link_bukti )`,
+        )
+        .eq("user_id", userId)
+        .order("tanggal", { ascending: true });
+
+      if (tw) {
+        const { mulai, akhir } = rentangPeriode(tw as Periode, th);
+        query = query.gte("tanggal", mulai).lte("tanggal", akhir);
+      } else {
+        query = query.gte("tanggal", `${th}-01-01`).lte("tanggal", `${th}-12-31`);
+      }
+
+      const [{ data: logs, error }, { data: profil }] = await Promise.all([
+        query,
+        supabase.from("profiles").select("folder_drive_utama").eq("id", userId).maybeSingle(),
+      ]);
+
+      if (error) return galatTool(`Gagal mengekspor log: ${error.message}`);
+      const buffer = susunCsvLog((logs ?? []) as unknown as BarisLogCsv[], profil?.folder_drive_utama ?? null);
+      const csv = Buffer.from(buffer).toString("utf8");
+      return {
+        content: [{ type: "text" as const, text: csv }],
+      };
+    },
+  );
+
+  // ============================================================================
+  // 3. TOOLS — Mutasi & Pemrosesan AI Server (Wajib Scope 'tulis')
+  // ============================================================================
+
+  server.registerTool(
+    "simpan_ingatan",
+    {
+      title: "Simpan Ingatan",
+      description: "Menyimpan satu butir ingatan baru (fakta berulang, mata kuliah, kode RHK langganan) untuk pengguna.",
+      inputSchema: {
+        isi: z.string().trim().min(3).max(BATAS_BUTIR),
+        berlakuSampai: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+      },
+      annotations: { readOnlyHint: false },
+    },
+    async ({ isi, berlakuSampai }) => {
+      const tolakScope = wajibScopeTulis(scope);
+      if (tolakScope) return tolakScope;
+
+      const skema = z.object({
+        isi: z.string().trim().min(3).max(BATAS_BUTIR),
+        berlakuSampai: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+      });
+      const valid = skema.safeParse({ isi, berlakuSampai: berlakuSampai ?? null });
+      if (!valid.success) return galatTool(valid.error.issues[0]?.message ?? "Isian ingatan tidak valid.");
+
+      const { count } = await supabase
+        .from("ingatan")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", userId);
+      if ((count ?? 0) >= BATAS_JUMLAH) {
+        return galatTool(`Ingatan sudah penuh (${BATAS_JUMLAH} butir). Hapus yang tidak perlu di Pengaturan.`);
+      }
+
+      const { data, error } = await supabase
+        .from("ingatan")
+        .upsert(
+          {
+            user_id: userId,
+            jenis: "pengguna",
+            isi: valid.data.isi,
+            berlaku_sampai: valid.data.berlakuSampai ?? null,
+            sumber: "manual",
+            aktif: true,
+          },
+          { onConflict: "user_id,isi" },
+        )
+        .select("id, isi, berlaku_sampai")
+        .single();
+
+      if (error || !data) return galatTool("Gagal menyimpan ingatan.");
+      return teksJson({ ok: true, ingatan: data });
+    },
+  );
+
+  server.registerTool(
+    "susun_draf_log",
+    {
+      title: "Susun Draf Log (AI Server)",
+      description: "Memanggil AI server Jejak Kinerja untuk menyusun draf log dari cerita kegiatan harian (memotong kredit). Draf tidak langsung disimpan ke database; wajib diperiksa dan disetujui manusia lalu disimpan lewat simpan_log_terverifikasi.",
+      inputSchema: {
+        pesan: z.string().trim().min(2).max(8000),
+      },
+      annotations: { readOnlyHint: false },
+    },
+    async ({ pesan }) => {
+      const tolakScope = wajibScopeTulis(scope);
+      if (tolakScope) return tolakScope;
+
+      const hasil = await jalankanCatat({
+        supabase,
+        userId,
+        pesan,
+        gunakanServiceScope: true,
+      });
+
+      if (!hasil.ok) return galatTool(hasil.galat);
+      return teksJson({
+        pesanId: hasil.pesanId ?? null,
+        tanpaKuota: Boolean(hasil.tanpaKuota),
+        draf: hasil.draf,
+        catatanPersetujuan:
+          "Draf belum disimpan ke tabel logs. Tampilkan entri draf kepada pengguna untuk disetujui, lalu panggil simpan_log_terverifikasi.",
+      });
+    },
+  );
+
+  server.registerTool(
+    "susun_realisasi_ai",
+    {
+      title: "Susun Draf Realisasi RHK (AI Server)",
+      description: "Memanggil AI server Jejak Kinerja untuk menyusun draf narasi realisasi satu RHK pada suatu periode (memotong kredit). Draf tidak otomatis tersimpan; gunakan simpan_realisasi_terverifikasi setelah disetujui pengguna.",
+      inputSchema: {
+        periode: z.enum(PERIODE),
+        rhkCode: z.string().trim().min(1).max(20),
+        tahun: z.number().int().min(2000).max(2100).optional(),
+      },
+      annotations: { readOnlyHint: false },
+    },
+    async ({ periode, rhkCode, tahun }) => {
+      const tolakScope = wajibScopeTulis(scope);
+      if (tolakScope) return tolakScope;
+
+      const hariIni = hariIniJakarta();
+      const th = tahun ?? tahunDari(hariIni);
+      const rencana = await ambilRencanaAktif(supabase, th, userId);
+      if (!rencana) return galatTool(`Belum ada Rencana SKP aktif untuk tahun ${th}.`);
+
+      const targetRhk = rencana.rhk.find((r) => r.code.toLowerCase() === rhkCode.toLowerCase());
+      if (!targetRhk) return galatTool(`RHK ${rhkCode} tidak ditemukan pada tahun ${th}.`);
+
+      const { mulai, akhir } = rentangPeriode(periode, rencana.tahun);
+      if (hariIni < mulai) return galatTool("Periode ini belum dimulai.");
+
+      const berjalan = periodeBerjalan(periode, rencana.tahun, hariIni);
+      const batasAkhir = berjalan ? hariIni : akhir;
+
+      const bahan = await siapkanKonteksRealisasi({
+        supabase,
+        rencana,
+        targetRhk,
+        periode,
+        mulai,
+        batasAkhir,
+        berjalan,
+        hariIni,
+        userId,
+      });
+
+      if (bahan.jenis === "langsung") {
+        return teksJson({ item: bahan.item, berjalan, tahun: rencana.tahun, rhkId: targetRhk.id });
+      }
+
+      const permintaanId = crypto.randomUUID();
+      const tolak = await tahanKreditAtauTolak(supabase, "realisasi", permintaanId, userId);
+      if (tolak) {
+        const jsonTolak = (await tolak.json().catch(() => ({}))) as { galat?: string };
+        return galatTool(jsonTolak.galat ?? "Kredit tidak mencukupi.");
+      }
+
+      try {
+        const item = await panggilTerstruktur({
+          fitur: "realisasi",
+          system: SYSTEM_REALISASI_RHK,
+          konten: [{ type: "text", text: bahan.konteks }],
+          skema: SkemaItemRealisasi,
+          supabase,
+          userId,
+          permintaanId,
+          periode,
+          periksa: (d) => periksaNarasiRealisasi(d, { rhkCode: targetRhk.code, jumlahLog: bahan.jumlahLog }),
+        });
+        const rapi = rapikanItem(item, targetRhk.code);
+        if (bahan.alasanNonaktif) {
+          rapi.peringatan = [
+            ...rapi.peringatan,
+            `RHK ini ditandai tidak aktif di ${periode} ("${bahan.alasanNonaktif}"), tetapi ada ${bahan.jumlahLog} log.`,
+          ];
+        }
+        return teksJson({ item: rapi, berjalan, tahun: rencana.tahun, rhkId: targetRhk.id });
+      } catch (e) {
+        return galatTool(e instanceof GalatAI ? e.message : "Narasi realisasi belum bisa disusun.");
+      }
+    },
+  );
+
+  server.registerTool(
+    "usulkan_pemetaan_rhk",
+    {
+      title: "Usulkan Pemetaan RHK (AI Server)",
+      description: "Memanggil AI server Jejak Kinerja untuk mengusulkan RHK pada log yang masih menunggu RHK atau belum terpetakan (memotong kredit; hanya usulan, tidak langsung mengubah log).",
+      inputSchema: {
+        tahun: z.number().int().min(2000).max(2100),
+        bulan: z.number().int().min(1).max(12).optional(),
+        logIds: z.array(z.string().uuid()).min(1).max(150).optional(),
+        hanyaMenunggu: z.boolean().optional().default(true),
+      },
+      annotations: { readOnlyHint: false },
+    },
+    async ({ tahun, bulan, logIds, hanyaMenunggu }) => {
+      const tolakScope = wajibScopeTulis(scope);
+      if (tolakScope) return tolakScope;
+
+      const rencana = await ambilRencanaAktif(supabase, tahun, userId);
+      if (!rencana?.rhk.length) return galatTool(`Rencana SKP ${tahun} belum ada.`);
+
+      const mulai = bulan ? `${tahun}-${String(bulan).padStart(2, "0")}-01` : `${tahun}-01-01`;
+      const akhirHari = bulan ? new Date(Date.UTC(tahun, bulan, 0)).getUTCDate() : 31;
+      const akhir = bulan
+        ? `${tahun}-${String(bulan).padStart(2, "0")}-${String(akhirHari).padStart(2, "0")}`
+        : `${tahun}-12-31`;
+
+      let kueri = supabase
+        .from("logs")
+        .select("id, tanggal, nama_aktivitas, deskripsi, kuantitas, satuan")
+        .eq("user_id", userId)
+        .eq("is_holiday", false)
+        .gte("tanggal", mulai)
+        .lte("tanggal", akhir)
+        .order("tanggal")
+        .limit(150);
+
+      if (logIds?.length) kueri = kueri.in("id", logIds);
+      else if (hanyaMenunggu) kueri = kueri.eq("menunggu_rhk", true);
+
+      const { data } = await kueri;
+      const logs = (data ?? []) as LogMenunggu[];
+      if (!logs.length) return teksJson({ usulan: {} });
+
+      const konteksStr = [
+        `<rhk_aktif tahun="${tahun}">`,
+        ...rencana.rhk.map(
+          (r) => `${r.code} | ${r.short_title ?? "-"} | ${r.title} | satuan bawaan: ${r.default_satuan ?? "-"}`,
+        ),
+        `</rhk_aktif>`,
+        `<log_menunggu>`,
+        ...logs.map((l) =>
+          amanXml(
+            `${l.id} | ${l.tanggal} | ${l.nama_aktivitas} | ${l.deskripsi} | ${l.kuantitas ?? "-"} ${l.satuan ?? ""}`,
+          ),
+        ),
+        `</log_menunggu>`,
+      ].join("\n");
+
+      const p = await konteksPengguna(supabase, userId, "petakan-log");
+      const permintaanId = crypto.randomUUID();
+      const tolak = await tahanKreditAtauTolak(supabase, "petakan_log", permintaanId, userId);
+      if (tolak) {
+        const jsonTolak = (await tolak.json().catch(() => ({}))) as { galat?: string };
+        return galatTool(jsonTolak.galat ?? "Kredit tidak mencukupi.");
+      }
+
+      try {
+        const hasil = await panggilTerstruktur({
+          permintaanId,
+          fitur: "log",
+          fiturCatat: "petakan_log",
+          system: SYSTEM_PETAKAN_LOG,
+          konten: [{ type: "text", text: `${p.teks}\n${konteksStr}` }],
+          skema: SkemaPetakanLog,
+          supabase,
+          userId,
+        });
+        const usulan = saringPemetaan(hasil.pemetaan, logs, rencana.rhk);
+        for (const u of Object.values(usulan)) u.alasan = buangIdInternal(u.alasan);
+        return teksJson({ usulan });
+      } catch (e) {
+        return galatTool(e instanceof GalatAI ? e.message : "Usulan pemetaan RHK belum bisa disusun.");
+      }
+    },
+  );
+
+  // ============================================================================
+  // 4. TOOLS — Simpan Terverifikasi (Patuh SOUL.md: Wajib Persetujuan Manusia)
+  // ============================================================================
+
+  server.registerTool(
+    "simpan_log_terverifikasi",
+    {
+      title: "Simpan Log Terverifikasi",
+      description: "Menyimpan satu log kegiatan harian ke database setelah diperiksa dan disetujui langsung oleh pengguna (mewajibkan konfirmasiPengguna = true). Bisa dipakai baik dari draf susun_draf_log maupun mode Harness-Native.",
+      inputSchema: {
+        konfirmasiPengguna: z.literal(true),
+        ringkasanPersetujuan: z.string().trim().min(3).max(300),
+        tanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        rhkId: z.string().uuid().nullable().optional(),
+        rhkCode: z.string().trim().max(20).nullable().optional(),
+        namaAktivitas: z.string().trim().min(1).max(300),
+        deskripsi: z.string().trim().min(10).max(4000),
+        kuantitas: z.number().nullable().optional().default(1),
+        satuan: z.string().trim().max(100).nullable().optional().default("Kegiatan"),
+        dokumenPendukung: z.array(z.string().trim().min(1).max(300)).max(30).optional().default([]),
+        isHoliday: z.boolean().optional().default(false),
+        pesanId: z.string().uuid().optional(),
+        indeks: z.number().int().min(0).optional(),
+      },
+      annotations: { readOnlyHint: false },
+    },
+    async (args) => {
+      const tolakScope = wajibScopeTulis(scope);
+      if (tolakScope) return tolakScope;
+
+      let targetRhkId = args.rhkId ?? null;
+      if (!targetRhkId && args.rhkCode && !args.isHoliday) {
+        const rencana = await ambilRencanaAktif(supabase, tahunDari(args.tanggal), userId);
+        const cocok = rencana?.rhk.find((r) => r.code.toLowerCase() === args.rhkCode?.toLowerCase());
+        if (!cocok) {
+          return galatTool(`RHK ${args.rhkCode} tidak ditemukan pada Rencana SKP tahun ${tahunDari(args.tanggal)}.`);
+        }
+        targetRhkId = cocok.id;
+      }
+
+      const rhk = await tentukanRhkLog(
+        supabase,
+        { tanggal: args.tanggal, rhkId: targetRhkId, isHoliday: args.isHoliday },
+        userId,
+      );
+      if (!rhk.ok) return galatTool(rhk.galat);
+
+      const { data: log, error } = await supabase
+        .from("logs")
+        .insert({
+          user_id: userId,
+          rhk_id: rhk.rhkId,
+          menunggu_rhk: rhk.menunggu,
+          tanggal: args.tanggal,
+          nama_aktivitas: args.namaAktivitas,
+          deskripsi: args.deskripsi,
+          kuantitas: args.isHoliday ? null : args.kuantitas,
+          satuan: args.isHoliday ? null : args.satuan,
+          dokumen_pendukung: args.dokumenPendukung,
+          is_holiday: args.isHoliday,
+          sumber_chat_id: args.pesanId ?? null,
+        })
+        .select("id, tanggal, rhk_id, menunggu_rhk, nama_aktivitas")
+        .single();
+
+      if (error || !log) return galatTool("Gagal menyimpan log ke database.");
+
+      if (args.pesanId !== undefined && args.indeks !== undefined) {
+        const { data: pesan } = await supabase
+          .from("chat_messages")
+          .select("draf")
+          .eq("id", args.pesanId)
+          .eq("user_id", userId)
+          .maybeSingle();
+        const draf = pesan?.draf as ({ tersimpan?: Record<number, string> } & Record<string, unknown>) | null;
+        if (draf) {
+          draf.tersimpan = { ...(draf.tersimpan ?? {}), [args.indeks]: log.id as string };
+          await supabase.from("chat_messages").update({ draf }).eq("id", args.pesanId).eq("user_id", userId);
+        }
+      }
+
+      return teksJson({ ok: true, log, persetujuan: args.ringkasanPersetujuan });
+    },
+  );
+
+  server.registerTool(
+    "simpan_realisasi_terverifikasi",
+    {
+      title: "Simpan Realisasi Terverifikasi",
+      description: "Menyimpan atau memperbarui narasi realisasi satu RHK pada suatu periode setelah disetujui langsung oleh pengguna (mewajibkan konfirmasiPengguna = true).",
+      inputSchema: {
+        konfirmasiPengguna: z.literal(true),
+        ringkasanPersetujuan: z.string().trim().min(3).max(300),
+        rhkId: z.string().uuid().optional(),
+        rhkCode: z.string().trim().max(20).optional(),
+        periode: z.enum(PERIODE),
+        tahun: z.number().int().min(2000).max(2100),
+        teks: z.string().max(10000),
+      },
+      annotations: { readOnlyHint: false },
+    },
+    async (args) => {
+      const tolakScope = wajibScopeTulis(scope);
+      if (tolakScope) return tolakScope;
+
+      let targetRhkId = args.rhkId ?? null;
+      if (!targetRhkId && args.rhkCode) {
+        const rencana = await ambilRencanaAktif(supabase, args.tahun, userId);
+        const cocok = rencana?.rhk.find((r) => r.code.toLowerCase() === args.rhkCode?.toLowerCase());
+        if (cocok) targetRhkId = cocok.id;
+      }
+      if (!targetRhkId) return galatTool("Sertakan rhkId atau rhkCode yang sah untuk tahun tersebut.");
+
+      const { data: rhk } = await supabase
+        .from("rhk")
+        .select("id")
+        .eq("id", targetRhkId)
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (!rhk) return galatTool("RHK tidak ditemukan pada akun pengguna.");
+
+      const { error } = await supabase.from("realisasi").upsert(
+        {
+          user_id: userId,
+          rhk_id: targetRhkId,
+          periode: args.periode,
+          tahun: args.tahun,
+          teks: args.teks,
+        },
+        { onConflict: "rhk_id,periode,tahun" },
+      );
+
+      if (error) return galatTool("Gagal menyimpan narasi realisasi.");
+      return teksJson({ ok: true, rhkId: targetRhkId, periode: args.periode, tahun: args.tahun });
+    },
+  );
+
+  // ============================================================================
+  // 5. PROMPTS (Template Cepat di AI Harness)
+  // ============================================================================
+
+  server.registerPrompt(
+    "catat-kegiatan-harian",
+    {
+      title: "Catat Kegiatan Harian",
+      description: "Template cepat menyusun draf log SKP dari cerita kegiatan dosen sesuai SOUL.md & SKILL.md.",
+      argsSchema: {
+        cerita: z.string().describe("Ringkasan kegiatan hari ini atau beberapa hari terakhir"),
+        tanggal: z.string().optional().describe("Tanggal opsional format YYYY-MM-DD"),
+      },
+    },
+    async ({ cerita, tanggal }) => ({
+      messages: [
+        {
+          role: "user" as const,
+          content: {
+            type: "text" as const,
+            text: [
+              "Baca resource `jejak://soul`, `jejak://skill/log-harian`, `jejak://ingatan`, dan `jejak://rencana/{tahun}` terlebih dahulu.",
+              tanggal ? `Tanggal kegiatan: ${tanggal}.` : "Gunakan tanggal hari ini atau tanggal yang disebut dalam cerita.",
+              `Cerita kegiatan:\n${cerita}`,
+              "",
+              "Pilih salah satu:",
+              "1) Susun draf log langsung (mode Harness-Native) mengikuti aturan `SKILL.md` dan tampilkan untuk konfirmasi saya sebelum memanggil `simpan_log_terverifikasi`, ATAU",
+              "2) Panggil `susun_draf_log` jika ingin memakai AI server Jejak Kinerja.",
+              "Jangan mengarang angka, satuan, maupun nama dokumen bukti yang tidak saya sebutkan.",
+            ].join("\n"),
+          },
+        },
+      ],
+    }),
+  );
+
+  server.registerPrompt(
+    "evaluasi-triwulan",
+    {
+      title: "Evaluasi Realisasi Triwulan",
+      description: "Meninjau log per RHK pada suatu triwulan lalu menyusun draf narasi realisasi tanpa mengarang angka.",
+      argsSchema: {
+        periode: z.enum(PERIODE).describe("Periode evaluasi (TW1, TW2, TW3, TW4, atau Tahunan)"),
+        tahun: z.string().optional().describe("Tahun SKP, misal 2026"),
+      },
+    },
+    async ({ periode, tahun }) => ({
+      messages: [
+        {
+          role: "user" as const,
+          content: {
+            type: "text" as const,
+            text: [
+              `Saya ingin menyusun evaluasi realisasi periode ${periode}${tahun ? ` tahun ${tahun}` : ""}.`,
+              "Langkah:",
+              "1. Baca `jejak://soul`, `jejak://skill/realisasi-periode`, dan panggil `ambil_rencana_skp` serta `cari_log` untuk periode tersebut.",
+              "2. Laporkan RHK mana yang sudah punya log, mana yang masih kosong, dan apakah ada log berstatus `menunggu_rhk`.",
+              "3. Untuk setiap RHK yang ingin disusun, tawarkan menyusun draf narasi (atau panggil `susun_realisasi_ai`), lalu minta persetujuan eksplisit saya sebelum memanggil `simpan_realisasi_terverifikasi`.",
+            ].join("\n"),
+          },
+        },
+      ],
+    }),
+  );
+
+  server.registerPrompt(
+    "ubah-commit-riset-ke-log",
+    {
+      title: "Ubah Commit / Progres Riset ke Log SKP",
+      description: "Mengubah ringkasan commit git atau catatan progres proyek penelitian/pengembangan bahan ajar menjadi draf log SKP yang faktual.",
+      argsSchema: {
+        ringkasanCommit: z.string().describe("Daftar pesan commit git atau catatan pengerjaan teknis"),
+        tanggal: z.string().optional().describe("Tanggal pengerjaan YYYY-MM-DD"),
+      },
+    },
+    async ({ ringkasanCommit, tanggal }) => ({
+      messages: [
+        {
+          role: "user" as const,
+          content: {
+            type: "text" as const,
+            text: [
+              "Baca `jejak://soul`, `jejak://skill/log-harian`, dan `ambil_rencana_skp`.",
+              "Ubah daftar commit/progres kerja berikut menjadi draf log harian SKP dosen (pilih RHK penelitian, pengajaran, atau penunjang yang paling cocok):",
+              tanggal ? `Tanggal: ${tanggal}` : "",
+              ringkasanCommit,
+              "",
+              "Gunakan bahasa formal kinerja ASN tanpa istilah teknis yang berlebihan bila belum relevan, jangan mengarang bukti dokumen, dan minta persetujuan saya sebelum menyimpan lewat `simpan_log_terverifikasi`.",
+            ]
+              .filter(Boolean)
+              .join("\n"),
+          },
+        },
+      ],
+    }),
+  );
+
+  return server;
+}
