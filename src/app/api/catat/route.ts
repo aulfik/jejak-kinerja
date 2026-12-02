@@ -8,7 +8,8 @@ import {
   MAKS_BERKAS_CATAT,
   MAKS_UKURAN_BERKAS_CATAT,
 } from "@/lib/lampiran-catat";
-import { amanXml, redaksiNip } from "@/lib/privasi";
+import { amanXml, redaksiSensitif } from "@/lib/privasi";
+import { ambilSlotRateLimit, BATAS_AI_PENGGUNA } from "@/lib/rate-limit";
 
 export const maxDuration = 120;
 
@@ -81,7 +82,7 @@ export async function POST(request: Request) {
             "PDF lampiran tidak memiliki teks terbaca (hasil pindaian). Unggah foto atau tangkapan layar halamannya sebagai gambar (JPG/PNG).",
         });
         pdfLampiran.push(
-          `<dokumen_lampiran nama="${amanXml(file.name)}">\n${amanXml(redaksiNip(teks))}\n</dokumen_lampiran>`,
+          `<dokumen_lampiran nama="${amanXml(file.name)}">\n${amanXml(redaksiSensitif(teks))}\n</dokumen_lampiran>`,
         );
       } catch (e) {
         const galat = e instanceof PdfTidakTerbaca ? e.message : `Gagal membaca PDF ${file.name}.`;
@@ -92,31 +93,44 @@ export async function POST(request: Request) {
     }
   }
 
-  const hasil = await jalankanCatat({
-    supabase,
-    userId: user.id,
-    pesan,
-    namaLampiran,
-    pdfLampiran,
-    gambarLampiran,
-  });
-
-  if (!hasil.ok) {
+  const slot = ambilSlotRateLimit(BATAS_AI_PENGGUNA, user.id);
+  if (!slot.ok) {
     return NextResponse.json(
-      {
-        galat: hasil.galat,
-        ...(hasil.kreditHabis !== undefined ? { kreditHabis: hasil.kreditHabis } : {}),
-        ...(hasil.saldo !== undefined ? { saldo: hasil.saldo } : {}),
-        ...(hasil.perkiraan !== undefined ? { perkiraan: hasil.perkiraan } : {}),
-      },
-      { status: hasil.status },
+      { galat: slot.pesan },
+      { status: 429, headers: { "Retry-After": String(slot.retryAfterDetik) } },
     );
   }
 
-  return NextResponse.json({
-    pesanId: hasil.pesanId,
-    draf: hasil.draf,
-    ...(hasil.pesanTersimpan !== undefined ? { pesanTersimpan: hasil.pesanTersimpan } : {}),
-    ...(hasil.tanpaKuota ? { tanpaKuota: true } : {}),
-  });
+  try {
+    const hasil = await jalankanCatat({
+      supabase,
+      userId: user.id,
+      pesan,
+      namaLampiran,
+      pdfLampiran,
+      gambarLampiran,
+      saluran: "web",
+    });
+
+    if (!hasil.ok) {
+      return NextResponse.json(
+        {
+          galat: hasil.galat,
+          ...(hasil.kreditHabis !== undefined ? { kreditHabis: hasil.kreditHabis } : {}),
+          ...(hasil.saldo !== undefined ? { saldo: hasil.saldo } : {}),
+          ...(hasil.perkiraan !== undefined ? { perkiraan: hasil.perkiraan } : {}),
+        },
+        { status: hasil.status },
+      );
+    }
+
+    return NextResponse.json({
+      pesanId: hasil.pesanId,
+      draf: hasil.draf,
+      ...(hasil.pesanTersimpan !== undefined ? { pesanTersimpan: hasil.pesanTersimpan } : {}),
+      ...(hasil.tanpaKuota ? { tanpaKuota: true } : {}),
+    });
+  } finally {
+    slot.lepas();
+  }
 }

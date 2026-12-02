@@ -1,18 +1,41 @@
 "use client";
 
-import { AlertCircle, Check, Copy, KeyRound, Plus, ShieldOff, Terminal, Trash2 } from "lucide-react";
+import { AlertCircle, Check, Copy, KeyRound, Plus, RefreshCw, ShieldOff, Terminal, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Tag } from "@/components/notion/ui";
 import {
   LABEL_SCOPE_MCP,
   SCOPE_MCP,
+  type BarisAuditMcp,
   type BarisTokenMcp,
   type ScopeMcp,
+  type StatusAuditMcp,
 } from "@/lib/mcp-token";
 
 interface KartuMcpProps {
   tokensAwal: BarisTokenMcp[];
+  auditAwal?: BarisAuditMcp[];
   appUrl: string;
+}
+
+function warnaStatusAudit(status: StatusAuditMcp): "green" | "blue" | "yellow" | "red" {
+  if (status === "sukses") return "green";
+  if (status === "duplikat") return "blue";
+  if (status === "ditolak_scope") return "yellow";
+  return "red";
+}
+
+function formatWaktuAudit(iso: string): string {
+  try {
+    return new Intl.DateTimeFormat("id-ID", {
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
 }
 
 function formatTanggalPendek(iso: string | null): string {
@@ -33,8 +56,10 @@ function sudahKedaluwarsa(berlakuSampai: string | null): boolean {
   return new Date(berlakuSampai).getTime() <= Date.now();
 }
 
-export function KartuMcp({ tokensAwal, appUrl }: KartuMcpProps) {
+export function KartuMcp({ tokensAwal, auditAwal = [], appUrl }: KartuMcpProps) {
   const [tokens, setTokens] = useState<BarisTokenMcp[]>(tokensAwal);
+  const [audit, setAudit] = useState<BarisAuditMcp[]>(auditAwal);
+  const [memuatAudit, setMemuatAudit] = useState(false);
   const [nama, setNama] = useState("");
   const [scope, setScope] = useState<ScopeMcp>("tulis");
   const [hariBerlaku, setHariBerlaku] = useState<string>("90");
@@ -155,6 +180,24 @@ export function KartuMcp({ tokensAwal, appUrl }: KartuMcpProps) {
       setGalat("Gangguan jaringan saat memperbarui token MCP.");
     } finally {
       setProsesId(null);
+    }
+  }
+
+  async function segarkanAudit() {
+    if (memuatAudit) return;
+    setMemuatAudit(true);
+    try {
+      const res = await fetch("/api/integrasi/mcp");
+      const json = (await res.json().catch(() => ({}))) as {
+        tokens?: BarisTokenMcp[];
+        audit?: BarisAuditMcp[];
+      };
+      if (res.ok) {
+        if (json.tokens) setTokens(json.tokens);
+        if (json.audit) setAudit(json.audit);
+      }
+    } finally {
+      setMemuatAudit(false);
     }
   }
 
@@ -417,6 +460,64 @@ export function KartuMcp({ tokensAwal, appUrl }: KartuMcpProps) {
             <code className="rounded bg-slate-200/70 px-1 py-0.5 text-slate-700">simpan_realisasi_terverifikasi</code>.
             Pemanggilan fitur AI lewat server MCP memotong kredit sesuai tarif fitur.
           </p>
+        </div>
+      </details>
+
+      {/* Riwayat Aktivitas MCP */}
+      <details className="rounded-md border border-slate-200 bg-slate-50/50 p-3">
+        <summary className="cursor-pointer select-none text-[12px] font-semibold text-slate-700">
+          Riwayat aktivitas agen MCP terbaru ({audit.length})
+        </summary>
+        <div className="mt-3 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] text-slate-500">
+              Menampilkan 25 pemanggilan tool MCP terakhir pada akun Anda beserta status dan durasinya.
+            </p>
+            <button
+              type="button"
+              onClick={() => void segarkanAudit()}
+              disabled={memuatAudit}
+              className="inline-flex h-7 items-center gap-1 rounded-[5px] border border-slate-200 bg-white px-2.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              <RefreshCw className={`size-3 ${memuatAudit ? "animate-spin" : ""}`} aria-hidden="true" />
+              <span>Muat ulang</span>
+            </button>
+          </div>
+
+          {audit.length === 0 ? (
+            <p className="text-[12px] text-slate-500">Belum ada aktivitas tool MCP yang tercatat.</p>
+          ) : (
+            <div className="max-h-64 overflow-auto rounded border border-slate-200 bg-white">
+              <table className="w-full text-left text-[11px]">
+                <thead className="sticky top-0 bg-slate-50 text-slate-600">
+                  <tr className="border-b border-slate-200">
+                    <th className="px-2.5 py-1.5">Waktu</th>
+                    <th className="px-2.5 py-1.5">Token</th>
+                    <th className="px-2.5 py-1.5">Tool</th>
+                    <th className="px-2.5 py-1.5">Status</th>
+                    <th className="px-2.5 py-1.5 text-right">Durasi</th>
+                    <th className="px-2.5 py-1.5">Keterangan</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {audit.map((a) => (
+                    <tr key={a.id}>
+                      <td className="px-2.5 py-1.5 whitespace-nowrap text-slate-600">{formatWaktuAudit(a.createdAt)}</td>
+                      <td className="px-2.5 py-1.5 text-slate-700">{a.tokenNama ?? "-"}</td>
+                      <td className="px-2.5 py-1.5 font-mono text-slate-800">{a.tool}</td>
+                      <td className="px-2.5 py-1.5">
+                        <Tag color={warnaStatusAudit(a.status)}>{a.status}</Tag>
+                      </td>
+                      <td className="px-2.5 py-1.5 text-right tabular-nums text-slate-600">
+                        {a.durasiMs != null ? `${a.durasiMs} ms` : "-"}
+                      </td>
+                      <td className="px-2.5 py-1.5 text-slate-500">{a.ringkasan ?? "-"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </details>
     </section>

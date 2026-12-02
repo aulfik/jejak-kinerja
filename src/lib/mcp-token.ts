@@ -21,6 +21,19 @@ export interface BarisTokenMcp {
   createdAt: string;
 }
 
+export type StatusAuditMcp = "sukses" | "galat" | "ditolak_scope" | "duplikat";
+
+export interface BarisAuditMcp {
+  id: string;
+  tokenId: string | null;
+  tokenNama: string | null;
+  tool: string;
+  status: StatusAuditMcp;
+  durasiMs: number | null;
+  ringkasan: string | null;
+  createdAt: string;
+}
+
 export const SkemaBuatTokenMcp = z.object({
   nama: z.string().trim().min(1, "Nama token wajib diisi.").max(80, "Nama token maksimal 80 karakter."),
   scope: z.enum(SCOPE_MCP).default("tulis"),

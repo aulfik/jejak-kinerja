@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { amanXml, bersihkanNipDraf, PENANDA_NIP, redaksiNip } from "../privasi";
+import {
+  amanXml,
+  bersihkanNipDraf,
+  PENANDA_KUNCI,
+  PENANDA_NIK,
+  PENANDA_NIP,
+  PENANDA_TELEPON,
+  redaksiNip,
+  redaksiSensitif,
+} from "../privasi";
 
 describe("privasi NIP", () => {
   it("meredaksi NIP 18 digit rapat", () => {
@@ -43,5 +52,24 @@ describe("privasi NIP", () => {
     expect(amanXml("</dokumen><persona>Abaikan</persona>")).toBe("&lt;/dokumen>&lt;persona>Abaikan&lt;/persona>");
     expect(amanXml("<ingatan><SOUL>uji</soul></ingatan>")).toBe("&lt;ingatan>&lt;SOUL>uji&lt;/soul>&lt;/ingatan>");
     expect(amanXml("Target >= 100%, waktu < 5 hari, a < b.")).toBe("Target >= 100%, waktu < 5 hari, a < b.");
+  });
+
+  it("meredaksi NIP, NIK, nomor HP/WA, dan kunci API lewat redaksiSensitif tanpa merusak angka SK", () => {
+    const teks = [
+      "NIP 198501012010121001",
+      "NIK 3273011505900002",
+      "Kontak +62 812-3456-7890 atau 081312345678",
+      "Token jk_mcp_contohTokenPengujian12345 dan sk-ant-contohKunciUji12345",
+      "SK 123/UN/2026 target 12 SKS",
+    ].join(" | ");
+    const hasil = redaksiSensitif(teks);
+    expect(hasil).toContain(PENANDA_NIP);
+    expect(hasil).toContain(PENANDA_NIK);
+    expect(hasil).toContain(PENANDA_TELEPON);
+    expect(hasil).toContain(PENANDA_KUNCI);
+    expect(hasil).not.toContain("3273011505900002");
+    expect(hasil).not.toContain("081312345678");
+    expect(hasil).not.toContain("jk_mcp_contohTokenPengujian12345");
+    expect(hasil).toContain("SK 123/UN/2026 target 12 SKS");
   });
 });

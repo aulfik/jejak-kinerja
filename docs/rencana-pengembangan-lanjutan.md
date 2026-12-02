@@ -107,24 +107,23 @@ Endpoint MCP (/api/mcp — Streamable HTTP)  atau  CLI Lokal (stdio → API/Supa
 
 ---
 
-## 4. Riset Aplikasi Sejenis & Fitur Penguat untuk Jejak Kinerja
+## 4. Riset Layanan Berbasis AI & MCP Umum (Non-Dosen) serta Kesenjangan Layanan
 
-### Pemetaan Layanan Sejenis di Internet
-1. **Ranah Administrasi Kinerja ASN / Dosen (Indonesia):**
-   - **ASN Master** (Android, berbasis Gemini API): menonjol pada fitur *AI Vision Analysis* (foto aktivitas/rapat/mengajar langsung diubah menjadi draf narasi laporan e-Kinerja) dan *Smart Notulensi* (suara ke teks).
-   - **SmartDigi (Asisten e-Kinerja ASN):** fokus pada generasi kalimat target & uraian tugas dengan diksi birokrasi PermenPANRB.
-   - **Celah SISTER Kemdiktisaintek (BKD/PAK) vs e-Kinerja BKN:** keluhan utama dosen ASN di Indonesia adalah **input berulang** antara portofolio Tridharma di SISTER/BKD dan bahasa birokrasi di e-Kinerja BKN.
-2. **Ranah AI Worklog / Brag Doc (Global):**
-   - **BragBook, BragLog, Bragduck, Accolade, dan `@bragdoc/local` (MCP):** mengandalkan *frictionless capture* (<30 detik), penarikan agenda pasif dari kalender/notulen/repo, pencarian semantik riwayat log, dan *impact-driven rewriting* sesuai template evaluasi instansi.
+Pemetaan tidak lagi dibatasi pada aplikasi kinerja dosen, melainkan dibandingkan dengan standar produksi layanan *AI-native SaaS* dan Remote MCP modern (ekosistem Linear MCP, Supabase MCP, Stripe MCP, serta spesifikasi Streamable HTTP MCP 2025 sampai 2026).
 
-### Fitur Penguat Paling Relevan untuk Jejak Kinerja (Diprioritaskan)
-| Prioritas | Fitur Penguat | Inspirasi | Manfaat Konkret di Jejak Kinerja |
-|---|---|---|---|
-| **P1** | **Input Suara (*Voice-to-Log*) & Peningkatan *Vision-to-Log*** | ASN Master | Saat ini `/catat` sudah menerima lampiran gambar/PDF. Menambahkan rekam suara singkat di `/catat` dan pemrosesan *voice note* di Bot Telegram membuat dosen bisa mencatat sehabis mengajar atau rapat dalam <20 detik. |
-| **P2** | **Jembatan Ringkasan BKD / SISTER (Satu Log, Dua Format)** | Masalah BKD vs e-Kinerja | Menambahkan penandaan unsur Tridharma (Pendidikan, Penelitian, PkM, Penunjang) pada RHK serta tombol **"Ekspor/Salin Ringkasan BKD"** di `/realisasi` & `/arsip` agar dosen tidak mengetik ulang untuk SISTER. |
-| **P3** | **Saran Log dari Kalender Akademik (`.ics` / Google Calendar Read-Only)** | Worklog / BragDoc | Kebalikan dari ekspor iCal: impor jadwal perkuliahan/rapat `.ics` menjadi pengingat konfirmasi di `/catat` (*"Kuliah Statistika Kelas B 08.00 sudah selesai — jadikan draf log?"*), tetap patuh aturan tidak mengarang. |
-| **P4** | **Pencarian Semantik & Pengelompokan Bukti Triwulan** | BragLog / BragBook | Memudahkan penelusuran ratusan log lintas semester dan mendeteksi log yang berpotensi ganda atau belum punya bukti dukung sebelum menyusun realisasi. |
-| **P5** | **Quick Capture di Ekstensi Chrome & MCP** | BragDoc MCP / Widget | Tombol catat cepat 1 klik di popup ekstensi Chrome (selain pengisi portal) dan MCP tool untuk dosen yang bekerja di editor/terminal. |
+### Fondasi yang Sudah Tersedia
+1. **Persetujuan manusia (*human-in-the-loop*):** [prompts/SOUL.md](file:///Users/aulfik/Documents/_projects/jejak-kinerja/prompts/SOUL.md), tool `simpan_log_terverifikasi` di [src/lib/mcp-server.ts](file:///Users/aulfik/Documents/_projects/jejak-kinerja/src/lib/mcp-server.ts#L695-L774), dan tombol konfirmasi pada Bot Telegram mencegah AI menulis data diam-diam.
+2. **Reservasi kredit pra-eksekusi dan pelacakan biaya:** mekanisme `tahan_kredit`, pencatatan token di [src/lib/ai/klien.ts](file:///Users/aulfik/Documents/_projects/jejak-kinerja/src/lib/ai/klien.ts#L154-L188), serta sinkronisasi River Console di `/admin/token`.
+3. **Failover penyedia & BYOK terenkripsi:** konfigurasi penyedia utama/cadangan di admin dan enkripsi AES-256-GCM pada kunci pribadi pengguna.
+4. **Uji regresi prompt:** skrip [scripts/pantau/skill-uji.cjs](file:///Users/aulfik/Documents/_projects/jejak-kinerja/scripts/pantau/skill-uji.cjs) (`npm run skill:uji`).
+
+### Kesenjangan yang Ditemukan & Prioritas Penanganan
+
+| Kelompok | Celah yang Ditemukan | Solusi Konkret |
+|---|---|---|
+| **5A. Keamanan & Audit MCP** | Belum ada *rate limiter* dan batas konkurensi pada `/api/mcp` maupun endpoint AI web; belum ada *audit log* pemanggilan tool MCP; belum ada *idempotency guard* pada tool tulis; serta belum ada validasi `Origin`, header CORS `OPTIONS` non-wildcard, dan batas ukuran payload JSON-RPC. | `src/lib/rate-limit.ts`, `src/lib/mcp-http.ts`, tabel `public.mcp_audit_log`, kolom `logs.idempotency_key`, proteksi di `/api/mcp`, `/api/catat`, `/api/realisasi`, `/api/impor`, `/api/log/petakan`, dan panel riwayat aktivitas MCP di `/integrasi`. |
+| **5B. Observabilitas, Privasi & BYOK** | `ai_usage` belum memisahkan saluran (`web`/`telegram`/`mcp`); belum ada `/api/health`; failover penyedia atau saldo River kritis belum mengirim peringatan ke admin; redaksi privasi baru mencakup NIP 18 digit; BYOK pengguna belum mendukung tombol uji koneksi dan penyedia OpenAI-kompatibel (Base URL kustom). | Kolom `ai_usage.saluran` + breakdown di `/admin/token`, endpoint `/api/health`, `src/lib/alert-admin.ts` ber-cooldown ke Telegram admin, `redaksiSensitif()` (NIP, NIK, HP/WA, token/key) di `src/lib/privasi.ts`, serta `openai_kompatibel` + `/api/pengguna/kunci-ai/uji` di BYOK. |
+| **5C. Ekosistem & UX AI (Lanjutan)** | Autentikasi MCP belum mendukung OAuth 2.1 + PKCE (`/.well-known/oauth-protected-resource`); endpoint `/catat` belum mengirim *streaming* progres maupun `AbortSignal`; tool MCP belum simetris (`ambil_realisasi`, `ubah_log_terverifikasi`) dan belum memakai `outputSchema`; belum ada `/llms.txt` dan modularisasi peran non-dosen pada `SOUL.md`. | Dijadwalkan setelah 5A dan 5B stabil di produksi. |
 
 ---
 
@@ -205,4 +204,7 @@ Endpoint MCP (/api/mcp — Streamable HTTP)  atau  CLI Lokal (stdio → API/Supa
 2. **Tahap 2 — Kontrol Operasional `/admin`:** Implementasi konfigurasi Penyedia AI + API Key & Base URL (Utama + Cadangan + Uji Koneksi + Failover) serta edit CS Telegram & WhatsApp Bisnis CS di `/admin/pengaturan`.
 3. **Tahap 3 — Dashboard Token River AI:** Perluas `ai_usage` (`x-river-request-id`, `biaya_usd`), tambah `tarif_model` & `ledger_penyedia`, dan bangun `/admin/token`.
 4. **Tahap 4 — Server MCP (`/api/mcp`):** Bangun autentikasi `mcp_token`, resources (`SOUL.md` + `SKILL.md`), dan tools ber-RLS untuk AI harness.
-5. **Tahap 5 — Fitur Penguat dari Riset Kompetitor:** Prioritaskan *Voice-to-Log* (`/catat` + Telegram), ringkasan format BKD/SISTER, dan impor kalender `.ics`.
+5. **Tahap 5: Pengerasan Layanan AI & MCP**
+   - **5A (Keamanan & Audit MCP):** *rate limiter* + batas konkurensi per user/token, validasi `Origin` + CORS `OPTIONS` + batas payload `/api/mcp`, tabel & UI `mcp_audit_log`, dan *idempotency key* pada `simpan_log_terverifikasi`.
+   - **5B (Observabilitas, Privasi & BYOK):** kolom `ai_usage.saluran` + breakdown di `/admin/token`, endpoint `/api/health`, peringatan Telegram admin ber-cooldown, `redaksiSensitif()` (NIP, NIK, nomor HP, token/API key), serta tombol Uji Koneksi dan dukungan penyedia `openai_kompatibel` (Base URL kustom) pada BYOK.
+   - **5C (Ekosistem & UX AI):** OAuth 2.1 + PKCE untuk konektor MCP, `/llms.txt`, perluasan tool MCP simetris dengan `outputSchema`, *streaming* progres `/catat` dengan pembatalan `AbortSignal`, serta pemisahan profil peran non-dosen di `SOUL.md`.

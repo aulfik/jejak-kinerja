@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { SkemaHapusKunciAi, SkemaSimpanKunciAi, samarkanKunci, validasiFormatKunci } from "@/lib/kunci-ai";
+import {
+  SkemaHapusKunciAi,
+  SkemaSimpanKunciAi,
+  SkemaUjiKunciAi,
+  samarkanKunci,
+  validasiFormatKunci,
+} from "@/lib/kunci-ai";
 import { dekripsiKunci, enkripsiKunci } from "@/lib/kunci-ai-kripto";
 
 describe("kunci API pribadi (BYOK) & kripto AES-256-GCM", () => {
@@ -39,9 +45,26 @@ describe("kunci API pribadi (BYOK) & kripto AES-256-GCM", () => {
     }
   });
 
-  it("memvalidasi skema simpan dan hapus pengaturan kunci", () => {
+  it("memvalidasi skema simpan, uji koneksi, dan hapus pengaturan kunci termasuk openai_kompatibel", () => {
     expect(SkemaSimpanKunciAi.safeParse({ penyedia: "anthropic", modelAnthropic: "claude-sonnet-4-5" }).success).toBe(true);
     expect(SkemaSimpanKunciAi.safeParse({ penyedia: "openai", modelOpenai: "model-palsu" }).success).toBe(false);
+    expect(
+      SkemaSimpanKunciAi.safeParse({
+        penyedia: "openai_kompatibel",
+        kustomBaseUrl: "https://openrouter.ai/api/v1",
+        modelKustom: "google/gemini-2.5-flash",
+      }).success,
+    ).toBe(true);
     expect(SkemaHapusKunciAi.safeParse({ target: "semua" }).success).toBe(true);
+    expect(SkemaHapusKunciAi.safeParse({ target: "openai_kompatibel" }).success).toBe(true);
+
+    expect(validasiFormatKunci("openai_kompatibel", "kunci-kustom-1234567890").ok).toBe(true);
+    expect(validasiFormatKunci("openai_kompatibel", "pendek").ok).toBe(false);
+    expect(
+      SkemaUjiKunciAi.safeParse({
+        penyedia: "openai_kompatibel",
+        baseUrl: "https://api.river.ai/v1",
+      }).success,
+    ).toBe(true);
   });
 });

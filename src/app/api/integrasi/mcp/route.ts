@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { buatTokenMcpBaru } from "@/lib/mcp-auth";
-import { SkemaBuatTokenMcp, type BarisTokenMcp } from "@/lib/mcp-token";
+import { SkemaBuatTokenMcp, type BarisAuditMcp, type BarisTokenMcp, type StatusAuditMcp } from "@/lib/mcp-token";
 import { createClient } from "@/lib/supabase/server";
 
 const MAKS_TOKEN_AKTIF = 10;
@@ -19,6 +19,22 @@ function petakanBaris(row: Record<string, unknown>): BarisTokenMcp {
   };
 }
 
+function petakanAudit(row: Record<string, unknown>): BarisAuditMcp {
+  const s = row.status as string;
+  const status: StatusAuditMcp =
+    s === "galat" || s === "ditolak_scope" || s === "duplikat" ? s : "sukses";
+  return {
+    id: row.id as string,
+    tokenId: (row.token_id as string | null) ?? null,
+    tokenNama: (row.token_nama as string | null) ?? null,
+    tool: row.tool as string,
+    status,
+    durasiMs: (row.durasi_ms as number | null) ?? null,
+    ringkasan: (row.ringkasan as string | null) ?? null,
+    createdAt: row.created_at as string,
+  };
+}
+
 export async function GET() {
   const supabase = await createClient();
   const {
@@ -26,10 +42,17 @@ export async function GET() {
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ galat: "Silakan masuk dulu." }, { status: 401 });
 
-  const { data, error } = await supabase
-    .from("mcp_token")
-    .select("id, nama, prefix, scope, berlaku_sampai, terakhir_dipakai_at, revoked_at, created_at")
-    .order("created_at", { ascending: false });
+  const [{ data, error }, { data: auditData }] = await Promise.all([
+    supabase
+      .from("mcp_token")
+      .select("id, nama, prefix, scope, berlaku_sampai, terakhir_dipakai_at, revoked_at, created_at")
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("mcp_audit_log")
+      .select("id, token_id, token_nama, tool, status, durasi_ms, ringkasan, created_at")
+      .order("created_at", { ascending: false })
+      .limit(25),
+  ]);
 
   if (error) {
     return NextResponse.json({ galat: "Gagal memuat daftar token MCP." }, { status: 500 });
@@ -37,6 +60,7 @@ export async function GET() {
 
   return NextResponse.json({
     tokens: (data ?? []).map((r) => petakanBaris(r as Record<string, unknown>)),
+    audit: (auditData ?? []).map((r) => petakanAudit(r as Record<string, unknown>)),
   });
 }
 

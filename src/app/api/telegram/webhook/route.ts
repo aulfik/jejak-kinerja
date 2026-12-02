@@ -239,6 +239,7 @@ export async function POST(request: Request) {
     userId,
     pesan: perintah.teks,
     gunakanServiceScope: true,
+    saluran: "telegram",
   });
 
   if (!hasil.ok) {

@@ -9,6 +9,7 @@ import { hariIniJakarta, PERIODE, periodeBerjalan, rentangPeriode } from "@/lib/
 import { tahanKreditAtauTolak } from "@/lib/kredit-server";
 import { periksaNarasiRealisasi, rapikanItem } from "@/lib/narasi";
 import { siapkanKonteksRealisasi } from "@/lib/realisasi-konteks";
+import { ambilSlotRateLimit, BATAS_AI_PENGGUNA } from "@/lib/rate-limit";
 
 // Batas Vercel Hobby dengan Fluid Compute: 300 detik per permintaan.
 export const maxDuration = 300;
@@ -71,9 +72,18 @@ export async function POST(request: Request) {
   const tolak = await tahanKreditAtauTolak(supabase, "realisasi", idPutaran);
   if (tolak) return tolak;
 
+  const slot = ambilSlotRateLimit(BATAS_AI_PENGGUNA, user.id);
+  if (!slot.ok) {
+    return NextResponse.json(
+      { galat: slot.pesan },
+      { status: 429, headers: { "Retry-After": String(slot.retryAfterDetik) } },
+    );
+  }
+
   try {
     const item = await panggilTerstruktur({
       fitur: "realisasi",
+      saluran: "web",
       system: SYSTEM_REALISASI_RHK,
       konten: [{ type: "text", text: konteks }],
       skema: SkemaItemRealisasi,
@@ -95,5 +105,7 @@ export async function POST(request: Request) {
     const pesan = e instanceof GalatAI ? e.message : "Narasi realisasi belum bisa disusun. Coba ulangi beberapa saat lagi.";
     if (!(e instanceof GalatAI)) console.error("realisasi gagal", e);
     return NextResponse.json({ galat: pesan }, { status: 502 });
+  } finally {
+    slot.lepas();
   }
 }

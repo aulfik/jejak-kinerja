@@ -11,6 +11,10 @@ interface BarisKunciDb {
   anthropic_hint: string | null;
   openai_ciphertext: string | null;
   openai_hint: string | null;
+  kustom_base_url: string | null;
+  model_kustom: string | null;
+  kustom_ciphertext: string | null;
+  kustom_hint: string | null;
 }
 
 const BAWAAN_RINGKAS: RingkasanKunciAi = {
@@ -21,13 +25,19 @@ const BAWAAN_RINGKAS: RingkasanKunciAi = {
   hintAnthropic: null,
   adaOpenai: false,
   hintOpenai: null,
+  kustomBaseUrl: "",
+  modelKustom: "",
+  adaKustom: false,
+  hintKustom: null,
 };
 
 /** Ringkasan aman untuk UI/API tanpa pernah mengirim plaintext maupun ciphertext ke klien. */
 export async function ambilRingkasanKunciAi(supabase: SupabaseClient): Promise<RingkasanKunciAi> {
   const { data, error } = await supabase
     .from("pengguna_kunci_ai")
-    .select("penyedia, model_anthropic, model_openai, anthropic_hint, openai_hint")
+    .select(
+      "penyedia, model_anthropic, model_openai, anthropic_hint, openai_hint, kustom_base_url, model_kustom, kustom_hint",
+    )
     .maybeSingle();
 
   if (error || !data) {
@@ -43,6 +53,10 @@ export async function ambilRingkasanKunciAi(supabase: SupabaseClient): Promise<R
     hintAnthropic: (data.anthropic_hint as string | null) ?? null,
     adaOpenai: Boolean(data.openai_hint),
     hintOpenai: (data.openai_hint as string | null) ?? null,
+    kustomBaseUrl: (data.kustom_base_url as string | null) ?? "",
+    modelKustom: (data.model_kustom as string | null) ?? "",
+    adaKustom: Boolean(data.kustom_hint),
+    hintKustom: (data.kustom_hint as string | null) ?? null,
   };
 }
 
@@ -50,7 +64,9 @@ export async function ambilRingkasanKunciAi(supabase: SupabaseClient): Promise<R
 export async function ambilKunciAiAktif(supabase: SupabaseClient, userId?: string): Promise<KunciAiAktif | null> {
   let kueri = supabase
     .from("pengguna_kunci_ai")
-    .select("penyedia, model_anthropic, model_openai, anthropic_ciphertext, openai_ciphertext");
+    .select(
+      "penyedia, model_anthropic, model_openai, anthropic_ciphertext, openai_ciphertext, kustom_base_url, model_kustom, kustom_ciphertext",
+    );
   if (userId) kueri = kueri.eq("user_id", userId);
   const { data, error } = await kueri.maybeSingle();
 
@@ -71,6 +87,14 @@ export async function ambilKunciAiAktif(supabase: SupabaseClient, userId?: strin
         penyedia: "openai",
         apiKey: dekripsiKunci(baris.openai_ciphertext),
         model: baris.model_openai || null,
+      };
+    }
+    if (baris.penyedia === "openai_kompatibel" && baris.kustom_ciphertext && baris.kustom_base_url) {
+      return {
+        penyedia: "openai_kompatibel",
+        apiKey: dekripsiKunci(baris.kustom_ciphertext),
+        model: baris.model_kustom || null,
+        baseUrl: baris.kustom_base_url,
       };
     }
   } catch (err) {

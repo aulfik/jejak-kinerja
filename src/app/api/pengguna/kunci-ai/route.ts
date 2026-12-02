@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { verifikasiUrlDanDnsAman } from "@/lib/ai-penyedia-server";
 import {
   SkemaHapusKunciAi,
   SkemaSimpanKunciAi,
@@ -28,19 +29,38 @@ export async function PATCH(request: Request) {
 
   const parsed = SkemaSimpanKunciAi.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
-    return NextResponse.json({ galat: parsed.error.issues[0]?.message ?? "Isian pengaturan AI tidak sah." }, { status: 400 });
+    return NextResponse.json(
+      { galat: parsed.error.issues[0]?.message ?? "Isian pengaturan AI tidak sah." },
+      { status: 400 },
+    );
   }
 
   const body = parsed.data;
   const { data: lama } = await supabase
     .from("pengguna_kunci_ai")
-    .select("anthropic_ciphertext, anthropic_hint, openai_ciphertext, openai_hint, model_anthropic, model_openai")
+    .select(
+      "anthropic_ciphertext, anthropic_hint, openai_ciphertext, openai_hint, model_anthropic, model_openai, kustom_base_url, kustom_ciphertext, kustom_hint, model_kustom",
+    )
     .maybeSingle();
 
   let anthropicCipher = (lama?.anthropic_ciphertext as string | null) ?? null;
   let anthropicHint = (lama?.anthropic_hint as string | null) ?? null;
   let openaiCipher = (lama?.openai_ciphertext as string | null) ?? null;
   let openaiHint = (lama?.openai_hint as string | null) ?? null;
+  let kustomCipher = (lama?.kustom_ciphertext as string | null) ?? null;
+  let kustomHint = (lama?.kustom_hint as string | null) ?? null;
+  let kustomBaseUrl = (lama?.kustom_base_url as string | null) ?? null;
+
+  if (body.kustomBaseUrl !== undefined) {
+    const bersihUrl = body.kustomBaseUrl.trim();
+    if (!bersihUrl) {
+      kustomBaseUrl = null;
+    } else {
+      const cekUrl = await verifikasiUrlDanDnsAman(bersihUrl);
+      if (!cekUrl.ok) return NextResponse.json({ galat: cekUrl.galat }, { status: 400 });
+      kustomBaseUrl = cekUrl.url;
+    }
+  }
 
   if (body.anthropicKey && body.anthropicKey.trim().length > 0) {
     const cek = validasiFormatKunci("anthropic", body.anthropicKey);
@@ -56,11 +76,38 @@ export async function PATCH(request: Request) {
     openaiHint = cek.hint;
   }
 
+  if (body.kustomKey && body.kustomKey.trim().length > 0) {
+    const cek = validasiFormatKunci("openai_kompatibel", body.kustomKey);
+    if (!cek.ok) return NextResponse.json({ galat: cek.galat }, { status: 400 });
+    kustomCipher = enkripsiKunci(cek.nilai);
+    kustomHint = cek.hint;
+  }
+
+  const modelKustomBaru =
+    body.modelKustom !== undefined ? body.modelKustom || null : ((lama?.model_kustom as string | null) ?? null);
+
   if (body.penyedia === "anthropic" && !anthropicCipher) {
-    return NextResponse.json({ galat: "Masukkan kunci API Anthropic terlebih dahulu sebelum mengaktifkannya." }, { status: 400 });
+    return NextResponse.json(
+      { galat: "Masukkan kunci API Anthropic terlebih dahulu sebelum mengaktifkannya." },
+      { status: 400 },
+    );
   }
   if (body.penyedia === "openai" && !openaiCipher) {
-    return NextResponse.json({ galat: "Masukkan kunci API OpenAI terlebih dahulu sebelum mengaktifkannya." }, { status: 400 });
+    return NextResponse.json(
+      { galat: "Masukkan kunci API OpenAI terlebih dahulu sebelum mengaktifkannya." },
+      { status: 400 },
+    );
+  }
+  if (body.penyedia === "openai_kompatibel") {
+    if (!kustomBaseUrl) {
+      return NextResponse.json({ galat: "Masukkan Base URL OpenAI-kompatibel terlebih dahulu." }, { status: 400 });
+    }
+    if (!kustomCipher) {
+      return NextResponse.json({ galat: "Masukkan API Key penyedia OpenAI-kompatibel terlebih dahulu." }, { status: 400 });
+    }
+    if (!modelKustomBaru) {
+      return NextResponse.json({ galat: "Masukkan nama model OpenAI-kompatibel terlebih dahulu." }, { status: 400 });
+    }
   }
 
   const { error } = await supabase.from("pengguna_kunci_ai").upsert(
@@ -75,6 +122,10 @@ export async function PATCH(request: Request) {
       anthropic_hint: anthropicHint,
       openai_ciphertext: openaiCipher,
       openai_hint: openaiHint,
+      kustom_base_url: kustomBaseUrl,
+      model_kustom: modelKustomBaru,
+      kustom_ciphertext: kustomCipher,
+      kustom_hint: kustomHint,
       updated_at: new Date().toISOString(),
     },
     { onConflict: "user_id" },
@@ -121,12 +172,21 @@ export async function DELETE(request: Request) {
           ...(lama.penyedia === "anthropic" ? { penyedia: "bawaan" } : {}),
           updated_at: new Date().toISOString(),
         }
-      : {
-          openai_ciphertext: null,
-          openai_hint: null,
-          ...(lama.penyedia === "openai" ? { penyedia: "bawaan" } : {}),
-          updated_at: new Date().toISOString(),
-        };
+      : target === "openai"
+        ? {
+            openai_ciphertext: null,
+            openai_hint: null,
+            ...(lama.penyedia === "openai" ? { penyedia: "bawaan" } : {}),
+            updated_at: new Date().toISOString(),
+          }
+        : {
+            kustom_ciphertext: null,
+            kustom_hint: null,
+            kustom_base_url: null,
+            model_kustom: null,
+            ...(lama.penyedia === "openai_kompatibel" ? { penyedia: "bawaan" } : {}),
+            updated_at: new Date().toISOString(),
+          };
 
   const { error } = await supabase.from("pengguna_kunci_ai").update(patch).eq("user_id", user.id);
   if (error) return NextResponse.json({ galat: "Gagal menghapus kunci API." }, { status: 500 });

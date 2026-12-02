@@ -45,6 +45,7 @@ export function DashboardToken({
   const [river, setRiver] = useState<SnapshotRiverConsole>(riverAwal);
   const [harga, setHarga] = useState<HargaLayananKredit>(hargaLayananAwal);
   const [hari, setHari] = useState<number>(awal.ringkasan.hari || 30);
+  const [filterSaluran, setFilterSaluran] = useState<string>("semua");
   const [sibuk, setSibuk] = useState<string | null>(null);
   const [pesan, setPesan] = useState<{ jenis: "sukses" | "galat"; teks: string } | null>(null);
 
@@ -879,15 +880,65 @@ export function DashboardToken({
         </section>
       </div>
 
-      {/* 6. Log Audit Request */}
-      <section aria-labelledby="judul-log-audit" className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">
+      {/* 5b. Ringkasan per Saluran (Web / Telegram / MCP) */}
+      <section aria-labelledby="judul-per-saluran" className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">
         <div>
-          <h2 id="judul-log-audit" className="text-[15px] font-semibold text-slate-900">
-            Log Audit Request AI Terbaru
+          <h2 id="judul-per-saluran" className="text-[15px] font-semibold text-slate-900">
+            Pemakaian per Saluran (Web / Telegram / MCP)
           </h2>
           <p className="text-[12px] text-slate-600">
-            Menampilkan ID pelacakan penyedia (<code className="rounded bg-slate-100 px-1">x-river-request-id</code>) tanpa isi chat atau log pribadi pengguna.
+            Memantau beban panggilan AI dan tingkat keberhasilan lintas saluran dalam {r.hari} hari terakhir.
           </p>
+        </div>
+        {(data.perSaluran?.length ?? 0) === 0 ? (
+          <p className="text-slate-600">Belum ada data pemakaian per saluran.</p>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-3">
+            {(data.perSaluran ?? []).map((s) => (
+              <div key={s.saluran} className="rounded-md border border-slate-200 bg-slate-50/70 p-3 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12px] font-semibold uppercase tracking-wide text-slate-800">{s.saluran}</span>
+                  <Tag color={s.gagal > 0 ? "yellow" : "green"}>
+                    {s.sukses} sukses / {s.gagal} gagal
+                  </Tag>
+                </div>
+                <p className="text-[14px] font-semibold tabular-nums text-slate-900">{formatUsd(s.biayaUsd, 4)}</p>
+                <p className="text-[11px] tabular-nums text-slate-500">
+                  {s.panggilan} panggilan · {s.inputBaru.toLocaleString("id-ID")} in /{" "}
+                  {s.outputTokens.toLocaleString("id-ID")} out
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* 6. Log Audit Request */}
+      <section aria-labelledby="judul-log-audit" className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 id="judul-log-audit" className="text-[15px] font-semibold text-slate-900">
+              Log Audit Request AI Terbaru
+            </h2>
+            <p className="text-[12px] text-slate-600">
+              Menampilkan ID pelacakan penyedia (<code className="rounded bg-slate-100 px-1">x-river-request-id</code>) tanpa isi chat atau log pribadi pengguna.
+            </p>
+          </div>
+          <label className="flex items-center gap-1.5 text-[12px] text-slate-600">
+            <span>Saluran:</span>
+            <select
+              value={filterSaluran}
+              onChange={(e) => setFilterSaluran(e.target.value)}
+              className="h-7 rounded border border-slate-300 bg-white px-2 text-[12px] text-slate-800"
+            >
+              <option value="semua">Semua</option>
+              <option value="web">web</option>
+              <option value="telegram">telegram</option>
+              <option value="mcp">mcp</option>
+              <option value="ekstensi">ekstensi</option>
+              <option value="skrip">skrip</option>
+            </select>
+          </label>
         </div>
         {data.logTerbaru.length === 0 ? (
           <p className="text-slate-600">Belum ada panggilan model yang tercatat.</p>
@@ -898,6 +949,7 @@ export function DashboardToken({
                 <tr className="border-b border-slate-200">
                   <th className="px-2.5 py-2">Waktu</th>
                   <th className="px-2.5 py-2">Fitur &amp; Model</th>
+                  <th className="px-2.5 py-2">Saluran</th>
                   <th className="px-2.5 py-2">Penyedia</th>
                   <th className="px-2.5 py-2">Request ID</th>
                   <th className="px-2.5 py-2 text-right">Token (In / Cache / Out)</th>
@@ -907,7 +959,9 @@ export function DashboardToken({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 tabular-nums">
-                {data.logTerbaru.map((l) => (
+                {data.logTerbaru
+                  .filter((l) => filterSaluran === "semua" || (l.saluran ?? "web") === filterSaluran)
+                  .map((l) => (
                   <tr key={l.id}>
                     <td className="px-2.5 py-1.5 whitespace-nowrap text-slate-600">
                       {waktuSingkat(l.createdAt)}
@@ -916,6 +970,9 @@ export function DashboardToken({
                     <td className="px-2.5 py-1.5">
                       <span className="font-medium text-slate-900">{l.fitur}</span>
                       <span className="block font-mono text-[11px] text-slate-500">{l.model}</span>
+                    </td>
+                    <td className="px-2.5 py-1.5">
+                      <Tag color="gray">{l.saluran ?? "web"}</Tag>
                     </td>
                     <td className="px-2.5 py-1.5 text-slate-700">{l.konfigLabel || l.penyedia}</td>
                     <td className="px-2.5 py-1.5 font-mono text-[11px] text-slate-600">

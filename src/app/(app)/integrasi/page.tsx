@@ -7,7 +7,7 @@ import { konteksTahun } from "@/lib/tahun-server";
 import { NavPengaturan } from "../pengaturan/nav-pengaturan";
 import { KartuIntegrasi } from "./kartu-integrasi";
 import { KartuMcp } from "./kartu-mcp";
-import type { BarisTokenMcp } from "@/lib/mcp-token";
+import type { BarisAuditMcp, BarisTokenMcp, StatusAuditMcp } from "@/lib/mcp-token";
 
 export const metadata = { title: "Integrasi · Jejak Kinerja" };
 
@@ -32,6 +32,7 @@ export default async function HalamanIntegrasi({
     { data: tautanTelegram },
     { data: kodeTelegram },
     { data: mcpTokensRaw },
+    { data: mcpAuditRaw },
     driveAwal,
     kontakAdmin,
   ] = await Promise.all([
@@ -55,6 +56,11 @@ export default async function HalamanIntegrasi({
       .from("mcp_token")
       .select("id, nama, prefix, scope, berlaku_sampai, terakhir_dipakai_at, revoked_at, created_at")
       .order("created_at", { ascending: false }),
+    supabase
+      .from("mcp_audit_log")
+      .select("id, token_id, token_nama, tool, status, durasi_ms, ringkasan, created_at")
+      .order("created_at", { ascending: false })
+      .limit(25),
     user ? ambilStatusDrive(supabase, user.id) : null,
     ambilKontakAdmin(),
   ]);
@@ -69,6 +75,21 @@ export default async function HalamanIntegrasi({
     revokedAt: (row.revoked_at as string | null) ?? null,
     createdAt: row.created_at as string,
   }));
+  const mcpAuditAwal: BarisAuditMcp[] = (mcpAuditRaw ?? []).map((row) => {
+    const s = row.status as string;
+    const status: StatusAuditMcp =
+      s === "galat" || s === "ditolak_scope" || s === "duplikat" ? s : "sukses";
+    return {
+      id: row.id as string,
+      tokenId: (row.token_id as string | null) ?? null,
+      tokenNama: (row.token_nama as string | null) ?? null,
+      tool: row.tool as string,
+      status,
+      durasiMs: (row.durasi_ms as number | null) ?? null,
+      ringkasan: (row.ringkasan as string | null) ?? null,
+      createdAt: row.created_at as string,
+    };
+  });
   const appUrl =
     process.env.APP_URL?.trim() || process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://jejakkinerja.id";
 
@@ -105,7 +126,7 @@ export default async function HalamanIntegrasi({
           berlakuSampai: (kodeTelegram?.berlaku_sampai as string | null) ?? null,
         }}
       />
-      <KartuMcp tokensAwal={mcpTokensAwal} appUrl={appUrl} />
+      <KartuMcp tokensAwal={mcpTokensAwal} auditAwal={mcpAuditAwal} appUrl={appUrl} />
     </div>
   );
 }

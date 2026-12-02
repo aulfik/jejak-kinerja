@@ -21,11 +21,12 @@ import {
 import { konteksPengguna, ambilIngatan } from "@/lib/konteks-pengguna";
 import { tahanKreditAtauTolak } from "@/lib/kredit-server";
 import { ambilKunciAiAktif } from "@/lib/kunci-ai-server";
-import type { ScopeMcp } from "@/lib/mcp-token";
+import type { ScopeMcp, StatusAuditMcp } from "@/lib/mcp-token";
 import { periksaNarasiRealisasi, rapikanItem } from "@/lib/narasi";
 import { hariIniJakarta, PERIODE, periodeBerjalan, rentangPeriode, type Periode } from "@/lib/periode";
 import { saringPemetaan, type LogMenunggu } from "@/lib/petakan-log";
 import { amanXml } from "@/lib/privasi";
+import { ambilSlotRateLimit, BATAS_AI_PENGGUNA } from "@/lib/rate-limit";
 import { siapkanKonteksRealisasi } from "@/lib/realisasi-konteks";
 import { tentukanRhkLog } from "@/lib/rhk-log";
 import { tahunDari } from "@/lib/tahun";
@@ -48,16 +49,20 @@ function teksJson(data: unknown) {
   };
 }
 
-function galatTool(pesan: string) {
+function galatTool(pesan: string, statusAudit: StatusAuditMcp = "galat") {
   return {
-    isError: true,
+    isError: true as const,
     content: [{ type: "text" as const, text: pesan }],
+    _audit: { status: statusAudit, ringkasan: pesan.slice(0, 180) },
   };
 }
 
 function wajibScopeTulis(scope: ScopeMcp) {
   if (scope !== "tulis") {
-    return galatTool("Token MCP ini hanya memiliki izin 'baca'. Buat token berizin 'tulis' di /integrasi untuk aksi ini.");
+    return galatTool(
+      "Token MCP ini hanya memiliki izin 'baca'. Buat token berizin 'tulis' di /integrasi untuk aksi ini.",
+      "ditolak_scope",
+    );
   }
   return null;
 }
@@ -66,13 +71,77 @@ export function buatServerMcp(konteks: {
   supabase: SupabaseClient;
   userId: string;
   scope: ScopeMcp;
+  tokenId?: string | null;
+  tokenNama?: string | null;
 }): McpServer {
-  const { supabase, userId, scope } = konteks;
+  const { supabase, userId, scope, tokenId = null, tokenNama = null } = konteks;
 
   const server = new McpServer({
     name: "jejak-kinerja",
     version: "1.0.0",
   });
+
+  async function catatAudit(
+    tool: string,
+    status: StatusAuditMcp,
+    durasiMs: number,
+    ringkasan?: string | null,
+  ): Promise<void> {
+    try {
+      await supabase.from("mcp_audit_log").insert({
+        user_id: userId,
+        token_id: tokenId,
+        token_nama: tokenNama,
+        tool,
+        status,
+        durasi_ms: Math.max(0, Math.round(durasiMs)),
+        ringkasan: ringkasan ? ringkasan.slice(0, 240) : null,
+      });
+    } catch {
+      // Audit log bersifat best-effort, tidak boleh menghentikan balasan MCP.
+    }
+  }
+
+  function daftarTool<InputSchema extends Record<string, z.ZodTypeAny>>(
+    nama: string,
+    konfig: {
+      title: string;
+      description: string;
+      inputSchema: InputSchema;
+      annotations?: { readOnlyHint?: boolean };
+    },
+    handler: (
+      args: z.infer<z.ZodObject<InputSchema>>,
+    ) => Promise<{
+      content: { type: "text"; text: string }[];
+      isError?: boolean;
+      _audit?: { status: StatusAuditMcp; ringkasan?: string };
+    }>,
+  ) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (server.registerTool as any)(nama, konfig, async (args: z.infer<z.ZodObject<InputSchema>>) => {
+      const mulai = Date.now();
+      try {
+        const res = await handler(args);
+        const durasi = Date.now() - mulai;
+        const status: StatusAuditMcp = res._audit?.status ?? (res.isError ? "galat" : "sukses");
+        const ringkasan = res._audit?.ringkasan ?? (res.isError ? res.content[0]?.text?.slice(0, 180) : null);
+        void catatAudit(nama, status, durasi, ringkasan);
+        return {
+          content: res.content,
+          ...(res.isError ? { isError: true } : {}),
+        };
+      } catch (e) {
+        const durasi = Date.now() - mulai;
+        const pesan = e instanceof Error ? e.message : "Terjadi galat internal pada tool MCP.";
+        void catatAudit(nama, "galat", durasi, pesan);
+        return {
+          isError: true,
+          content: [{ type: "text" as const, text: pesan }],
+        };
+      }
+    });
+  }
 
   // ============================================================================
   // 1. RESOURCES (Konteks SOUL, SKILL, Rencana SKP, dan Ingatan)
@@ -184,7 +253,7 @@ export function buatServerMcp(konteks: {
   // 2. TOOLS — Baca & Manajemen Data (Tanpa Kredit)
   // ============================================================================
 
-  server.registerTool(
+  daftarTool(
     "ambil_rencana_skp",
     {
       title: "Ambil Rencana SKP",
@@ -228,7 +297,7 @@ export function buatServerMcp(konteks: {
     },
   );
 
-  server.registerTool(
+  daftarTool(
     "cari_log",
     {
       title: "Cari Log Harian",
@@ -291,7 +360,7 @@ export function buatServerMcp(konteks: {
     },
   );
 
-  server.registerTool(
+  daftarTool(
     "cek_hari_kosong",
     {
       title: "Cek Hari Kerja Kosong",
@@ -348,7 +417,7 @@ export function buatServerMcp(konteks: {
     },
   );
 
-  server.registerTool(
+  daftarTool(
     "cek_saldo_kredit",
     {
       title: "Cek Saldo Kredit",
@@ -376,7 +445,7 @@ export function buatServerMcp(konteks: {
     },
   );
 
-  server.registerTool(
+  daftarTool(
     "daftar_ingatan",
     {
       title: "Daftar Ingatan",
@@ -393,7 +462,7 @@ export function buatServerMcp(konteks: {
     },
   );
 
-  server.registerTool(
+  daftarTool(
     "ekspor_csv",
     {
       title: "Ekspor Log CSV",
@@ -440,7 +509,7 @@ export function buatServerMcp(konteks: {
   // 3. TOOLS — Mutasi & Pemrosesan AI Server (Wajib Scope 'tulis')
   // ============================================================================
 
-  server.registerTool(
+  daftarTool(
     "simpan_ingatan",
     {
       title: "Simpan Ingatan",
@@ -491,7 +560,7 @@ export function buatServerMcp(konteks: {
     },
   );
 
-  server.registerTool(
+  daftarTool(
     "susun_draf_log",
     {
       title: "Susun Draf Log (AI Server)",
@@ -505,25 +574,33 @@ export function buatServerMcp(konteks: {
       const tolakScope = wajibScopeTulis(scope);
       if (tolakScope) return tolakScope;
 
-      const hasil = await jalankanCatat({
-        supabase,
-        userId,
-        pesan,
-        gunakanServiceScope: true,
-      });
+      const slot = ambilSlotRateLimit(BATAS_AI_PENGGUNA, userId);
+      if (!slot.ok) return galatTool(slot.pesan);
 
-      if (!hasil.ok) return galatTool(hasil.galat);
-      return teksJson({
-        pesanId: hasil.pesanId ?? null,
-        tanpaKuota: Boolean(hasil.tanpaKuota),
-        draf: hasil.draf,
-        catatanPersetujuan:
-          "Draf belum disimpan ke tabel logs. Tampilkan entri draf kepada pengguna untuk disetujui, lalu panggil simpan_log_terverifikasi.",
-      });
+      try {
+        const hasil = await jalankanCatat({
+          supabase,
+          userId,
+          pesan,
+          gunakanServiceScope: true,
+          saluran: "mcp",
+        });
+
+        if (!hasil.ok) return galatTool(hasil.galat);
+        return teksJson({
+          pesanId: hasil.pesanId ?? null,
+          tanpaKuota: Boolean(hasil.tanpaKuota),
+          draf: hasil.draf,
+          catatanPersetujuan:
+            "Draf belum disimpan ke tabel logs. Tampilkan entri draf kepada pengguna untuk disetujui, lalu panggil simpan_log_terverifikasi.",
+        });
+      } finally {
+        slot.lepas();
+      }
     },
   );
 
-  server.registerTool(
+  daftarTool(
     "susun_realisasi_ai",
     {
       title: "Susun Draf Realisasi RHK (AI Server)",
@@ -569,16 +646,20 @@ export function buatServerMcp(konteks: {
         return teksJson({ item: bahan.item, berjalan, tahun: rencana.tahun, rhkId: targetRhk.id });
       }
 
-      const permintaanId = crypto.randomUUID();
-      const tolak = await tahanKreditAtauTolak(supabase, "realisasi", permintaanId, userId);
-      if (tolak) {
-        const jsonTolak = (await tolak.json().catch(() => ({}))) as { galat?: string };
-        return galatTool(jsonTolak.galat ?? "Kredit tidak mencukupi.");
-      }
+      const slot = ambilSlotRateLimit(BATAS_AI_PENGGUNA, userId);
+      if (!slot.ok) return galatTool(slot.pesan);
 
       try {
+        const permintaanId = crypto.randomUUID();
+        const tolak = await tahanKreditAtauTolak(supabase, "realisasi", permintaanId, userId);
+        if (tolak) {
+          const jsonTolak = (await tolak.json().catch(() => ({}))) as { galat?: string };
+          return galatTool(jsonTolak.galat ?? "Kredit tidak mencukupi.");
+        }
+
         const item = await panggilTerstruktur({
           fitur: "realisasi",
+          saluran: "mcp",
           system: SYSTEM_REALISASI_RHK,
           konten: [{ type: "text", text: bahan.konteks }],
           skema: SkemaItemRealisasi,
@@ -598,11 +679,13 @@ export function buatServerMcp(konteks: {
         return teksJson({ item: rapi, berjalan, tahun: rencana.tahun, rhkId: targetRhk.id });
       } catch (e) {
         return galatTool(e instanceof GalatAI ? e.message : "Narasi realisasi belum bisa disusun.");
+      } finally {
+        slot.lepas();
       }
     },
   );
 
-  server.registerTool(
+  daftarTool(
     "usulkan_pemetaan_rhk",
     {
       title: "Usulkan Pemetaan RHK (AI Server)",
@@ -660,19 +743,23 @@ export function buatServerMcp(konteks: {
         `</log_menunggu>`,
       ].join("\n");
 
-      const p = await konteksPengguna(supabase, userId, "petakan-log");
-      const permintaanId = crypto.randomUUID();
-      const tolak = await tahanKreditAtauTolak(supabase, "petakan_log", permintaanId, userId);
-      if (tolak) {
-        const jsonTolak = (await tolak.json().catch(() => ({}))) as { galat?: string };
-        return galatTool(jsonTolak.galat ?? "Kredit tidak mencukupi.");
-      }
+      const slot = ambilSlotRateLimit(BATAS_AI_PENGGUNA, userId);
+      if (!slot.ok) return galatTool(slot.pesan);
 
       try {
+        const p = await konteksPengguna(supabase, userId, "petakan-log");
+        const permintaanId = crypto.randomUUID();
+        const tolak = await tahanKreditAtauTolak(supabase, "petakan_log", permintaanId, userId);
+        if (tolak) {
+          const jsonTolak = (await tolak.json().catch(() => ({}))) as { galat?: string };
+          return galatTool(jsonTolak.galat ?? "Kredit tidak mencukupi.");
+        }
+
         const hasil = await panggilTerstruktur({
           permintaanId,
           fitur: "log",
           fiturCatat: "petakan_log",
+          saluran: "mcp",
           system: SYSTEM_PETAKAN_LOG,
           konten: [{ type: "text", text: `${p.teks}\n${konteksStr}` }],
           skema: SkemaPetakanLog,
@@ -684,6 +771,8 @@ export function buatServerMcp(konteks: {
         return teksJson({ usulan });
       } catch (e) {
         return galatTool(e instanceof GalatAI ? e.message : "Usulan pemetaan RHK belum bisa disusun.");
+      } finally {
+        slot.lepas();
       }
     },
   );
@@ -692,11 +781,11 @@ export function buatServerMcp(konteks: {
   // 4. TOOLS — Simpan Terverifikasi (Patuh SOUL.md: Wajib Persetujuan Manusia)
   // ============================================================================
 
-  server.registerTool(
+  daftarTool(
     "simpan_log_terverifikasi",
     {
       title: "Simpan Log Terverifikasi",
-      description: "Menyimpan satu log kegiatan harian ke database setelah diperiksa dan disetujui langsung oleh pengguna (mewajibkan konfirmasiPengguna = true). Bisa dipakai baik dari draf susun_draf_log maupun mode Harness-Native.",
+      description: "Menyimpan satu log kegiatan harian ke database setelah diperiksa dan disetujui langsung oleh pengguna (mewajibkan konfirmasiPengguna = true). Mendukung idempotencyKey agar pemanggilan ulang jaringan tidak menggandakan log.",
       inputSchema: {
         konfirmasiPengguna: z.literal(true),
         ringkasanPersetujuan: z.string().trim().min(3).max(300),
@@ -711,12 +800,51 @@ export function buatServerMcp(konteks: {
         isHoliday: z.boolean().optional().default(false),
         pesanId: z.string().uuid().optional(),
         indeks: z.number().int().min(0).optional(),
+        idempotencyKey: z.string().trim().min(4).max(120).optional(),
       },
       annotations: { readOnlyHint: false },
     },
     async (args) => {
       const tolakScope = wajibScopeTulis(scope);
       if (tolakScope) return tolakScope;
+
+      if (args.idempotencyKey) {
+        const { data: sudahAda } = await supabase
+          .from("logs")
+          .select("id, tanggal, rhk_id, menunggu_rhk, nama_aktivitas")
+          .eq("user_id", userId)
+          .eq("idempotency_key", args.idempotencyKey)
+          .maybeSingle();
+        if (sudahAda) {
+          return {
+            ...teksJson({ ok: true, duplikat: true, log: sudahAda, persetujuan: args.ringkasanPersetujuan }),
+            _audit: { status: "duplikat" as const, ringkasan: `Idempotency: ${args.idempotencyKey}` },
+          };
+        }
+      }
+
+      let drafChatSebelumnya: ({ tersimpan?: Record<number, string> } & Record<string, unknown>) | null = null;
+      if (args.pesanId !== undefined && args.indeks !== undefined) {
+        const { data: pesan } = await supabase
+          .from("chat_messages")
+          .select("draf")
+          .eq("id", args.pesanId)
+          .eq("user_id", userId)
+          .maybeSingle();
+        drafChatSebelumnya = pesan?.draf as ({ tersimpan?: Record<number, string> } & Record<string, unknown>) | null;
+        const idTersimpan = drafChatSebelumnya?.tersimpan?.[args.indeks];
+        if (idTersimpan) {
+          return {
+            ...teksJson({
+              ok: true,
+              duplikat: true,
+              logId: idTersimpan,
+              persetujuan: args.ringkasanPersetujuan,
+            }),
+            _audit: { status: "duplikat" as const, ringkasan: `Draf chat sudah tersimpan: ${idTersimpan}` },
+          };
+        }
+      }
 
       let targetRhkId = args.rhkId ?? null;
       if (!targetRhkId && args.rhkCode && !args.isHoliday) {
@@ -749,31 +877,45 @@ export function buatServerMcp(konteks: {
           dokumen_pendukung: args.dokumenPendukung,
           is_holiday: args.isHoliday,
           sumber_chat_id: args.pesanId ?? null,
+          idempotency_key: args.idempotencyKey ?? null,
         })
         .select("id, tanggal, rhk_id, menunggu_rhk, nama_aktivitas")
         .single();
 
+      if (error?.code === "23505" && args.idempotencyKey) {
+        const { data: ulangAda } = await supabase
+          .from("logs")
+          .select("id, tanggal, rhk_id, menunggu_rhk, nama_aktivitas")
+          .eq("user_id", userId)
+          .eq("idempotency_key", args.idempotencyKey)
+          .maybeSingle();
+        if (ulangAda) {
+          return {
+            ...teksJson({ ok: true, duplikat: true, log: ulangAda, persetujuan: args.ringkasanPersetujuan }),
+            _audit: { status: "duplikat" as const, ringkasan: `Race idempotency: ${args.idempotencyKey}` },
+          };
+        }
+      }
+
       if (error || !log) return galatTool("Gagal menyimpan log ke database.");
 
-      if (args.pesanId !== undefined && args.indeks !== undefined) {
-        const { data: pesan } = await supabase
+      if (args.pesanId !== undefined && args.indeks !== undefined && drafChatSebelumnya) {
+        drafChatSebelumnya.tersimpan = {
+          ...(drafChatSebelumnya.tersimpan ?? {}),
+          [args.indeks]: log.id as string,
+        };
+        await supabase
           .from("chat_messages")
-          .select("draf")
+          .update({ draf: drafChatSebelumnya })
           .eq("id", args.pesanId)
-          .eq("user_id", userId)
-          .maybeSingle();
-        const draf = pesan?.draf as ({ tersimpan?: Record<number, string> } & Record<string, unknown>) | null;
-        if (draf) {
-          draf.tersimpan = { ...(draf.tersimpan ?? {}), [args.indeks]: log.id as string };
-          await supabase.from("chat_messages").update({ draf }).eq("id", args.pesanId).eq("user_id", userId);
-        }
+          .eq("user_id", userId);
       }
 
       return teksJson({ ok: true, log, persetujuan: args.ringkasanPersetujuan });
     },
   );
 
-  server.registerTool(
+  daftarTool(
     "simpan_realisasi_terverifikasi",
     {
       title: "Simpan Realisasi Terverifikasi",

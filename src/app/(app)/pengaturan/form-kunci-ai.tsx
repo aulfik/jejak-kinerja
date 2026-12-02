@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, KeyRound, Trash2 } from "lucide-react";
+import { Eye, EyeOff, KeyRound, PlugZap, Trash2 } from "lucide-react";
 import { Button, Tag, inputClass, selectClass } from "@/components/notion/ui";
 import { usePenjagaPerubahan } from "@/components/penjaga-perubahan";
 import {
@@ -14,17 +14,28 @@ import {
   type RingkasanKunciAi,
 } from "@/lib/kunci-ai";
 
+type HasilUjiKunci = {
+  ok: boolean;
+  teks: string;
+};
+
 export function FormKunciAi({ awal }: { awal: RingkasanKunciAi }) {
   const router = useRouter();
   const [ringkas, setRingkas] = useState<RingkasanKunciAi>(awal);
   const [penyedia, setPenyedia] = useState<PenyediaKunciAi>(awal.penyedia);
   const [modelAnthropic, setModelAnthropic] = useState(awal.modelAnthropic);
   const [modelOpenai, setModelOpenai] = useState(awal.modelOpenai);
+  const [kustomBaseUrl, setKustomBaseUrl] = useState(awal.kustomBaseUrl);
+  const [modelKustom, setModelKustom] = useState(awal.modelKustom);
   const [anthropicKey, setAnthropicKey] = useState("");
   const [openaiKey, setOpenaiKey] = useState("");
+  const [kustomKey, setKustomKey] = useState("");
   const [lihatAnthropic, setLihatAnthropic] = useState(false);
   const [lihatOpenai, setLihatOpenai] = useState(false);
+  const [lihatKustom, setLihatKustom] = useState(false);
   const [sibuk, setSibuk] = useState(false);
+  const [menguji, setMenguji] = useState<"anthropic" | "openai" | "openai_kompatibel" | null>(null);
+  const [hasilUji, setHasilUji] = useState<Record<string, HasilUjiKunci | undefined>>({});
   const [status, setStatus] = useState<string | null>(null);
   const [galat, setGalat] = useState<string | null>(null);
 
@@ -32,8 +43,11 @@ export function FormKunciAi({ awal }: { awal: RingkasanKunciAi }) {
     penyedia !== ringkas.penyedia ||
     modelAnthropic !== ringkas.modelAnthropic ||
     modelOpenai !== ringkas.modelOpenai ||
+    kustomBaseUrl !== ringkas.kustomBaseUrl ||
+    modelKustom !== ringkas.modelKustom ||
     anthropicKey.trim().length > 0 ||
-    openaiKey.trim().length > 0;
+    openaiKey.trim().length > 0 ||
+    kustomKey.trim().length > 0;
 
   usePenjagaPerubahan({
     aktif: adaPerubahan,
@@ -54,8 +68,11 @@ export function FormKunciAi({ awal }: { awal: RingkasanKunciAi }) {
           penyedia,
           modelAnthropic,
           modelOpenai,
+          kustomBaseUrl: kustomBaseUrl.trim(),
+          modelKustom: modelKustom.trim(),
           ...(anthropicKey.trim() ? { anthropicKey: anthropicKey.trim() } : {}),
           ...(openaiKey.trim() ? { openaiKey: openaiKey.trim() } : {}),
+          ...(kustomKey.trim() ? { kustomKey: kustomKey.trim() } : {}),
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -65,8 +82,11 @@ export function FormKunciAi({ awal }: { awal: RingkasanKunciAi }) {
       setPenyedia(baru.penyedia);
       setModelAnthropic(baru.modelAnthropic);
       setModelOpenai(baru.modelOpenai);
+      setKustomBaseUrl(baru.kustomBaseUrl);
+      setModelKustom(baru.modelKustom);
       setAnthropicKey("");
       setOpenaiKey("");
+      setKustomKey("");
       setStatus("Pengaturan kunci API pribadi tersimpan.");
       router.refresh();
     } catch (err) {
@@ -76,7 +96,7 @@ export function FormKunciAi({ awal }: { awal: RingkasanKunciAi }) {
     }
   }
 
-  async function hapusKunci(target: "anthropic" | "openai") {
+  async function hapusKunci(target: "anthropic" | "openai" | "openai_kompatibel") {
     setSibuk(true);
     setStatus(null);
     setGalat(null);
@@ -89,16 +109,79 @@ export function FormKunciAi({ awal }: { awal: RingkasanKunciAi }) {
       setPenyedia(baru.penyedia);
       if (target === "anthropic") setAnthropicKey("");
       if (target === "openai") setOpenaiKey("");
+      if (target === "openai_kompatibel") {
+        setKustomKey("");
+        setKustomBaseUrl(baru.kustomBaseUrl);
+        setModelKustom(baru.modelKustom);
+      }
+      setHasilUji((prev) => ({ ...prev, [target]: undefined }));
       setStatus(
         target === "anthropic"
           ? "Kunci API Anthropic pribadi dihapus."
-          : "Kunci API OpenAI pribadi dihapus.",
+          : target === "openai"
+            ? "Kunci API OpenAI pribadi dihapus."
+            : "Konfigurasi OpenAI-kompatibel pribadi dihapus.",
       );
       router.refresh();
     } catch (err) {
       setGalat(err instanceof Error ? err.message : "Gagal menghapus kunci API.");
     } finally {
       setSibuk(false);
+    }
+  }
+
+  async function ujiKoneksi(target: "anthropic" | "openai" | "openai_kompatibel") {
+    if (menguji) return;
+    setMenguji(target);
+    setHasilUji((prev) => ({ ...prev, [target]: undefined }));
+
+    try {
+      const keyDikirim =
+        target === "anthropic"
+          ? anthropicKey.trim()
+          : target === "openai"
+            ? openaiKey.trim()
+            : kustomKey.trim();
+
+      const res = await fetch("/api/pengguna/kunci-ai/uji", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          penyedia: target,
+          ...(keyDikirim ? { apiKey: keyDikirim } : {}),
+          ...(target === "openai_kompatibel" && kustomBaseUrl.trim() ? { baseUrl: kustomBaseUrl.trim() } : {}),
+        }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        durasiMs?: number;
+        modelTersedia?: string[];
+        galat?: string;
+      };
+
+      if (!res.ok || !json.ok) {
+        setHasilUji((prev) => ({
+          ...prev,
+          [target]: { ok: false, teks: json.galat ?? "Koneksi gagal. Periksa API key atau Base URL." },
+        }));
+        return;
+      }
+
+      const contoh = json.modelTersedia?.slice(0, 3).join(", ");
+      setHasilUji((prev) => ({
+        ...prev,
+        [target]: {
+          ok: true,
+          teks: `Terhubung (${json.durasiMs ?? 0} ms)${contoh ? ` · Model: ${contoh}` : ""}`,
+        },
+      }));
+    } catch {
+      setHasilUji((prev) => ({
+        ...prev,
+        [target]: { ok: false, teks: "Gangguan jaringan saat menguji koneksi." },
+      }));
+    } finally {
+      setMenguji(null);
     }
   }
 
@@ -185,17 +268,34 @@ export function FormKunciAi({ awal }: { awal: RingkasanKunciAi }) {
             </select>
           </label>
 
-          {ringkas.adaAnthropic && (
+          <div className="flex flex-wrap gap-2">
             <Button
               type="button"
               variant="white"
               size="xs"
-              disabled={sibuk}
-              onClick={() => hapusKunci("anthropic")}
+              disabled={sibuk || menguji === "anthropic" || (!anthropicKey.trim() && !ringkas.adaAnthropic)}
+              onClick={() => void ujiKoneksi("anthropic")}
             >
-              <Trash2 className="size-3.5" aria-hidden="true" />
-              <span>Hapus kunci Anthropic</span>
+              <PlugZap className="size-3.5" aria-hidden="true" />
+              <span>{menguji === "anthropic" ? "Menguji..." : "Uji koneksi"}</span>
             </Button>
+            {ringkas.adaAnthropic && (
+              <Button
+                type="button"
+                variant="white"
+                size="xs"
+                disabled={sibuk}
+                onClick={() => void hapusKunci("anthropic")}
+              >
+                <Trash2 className="size-3.5" aria-hidden="true" />
+                <span>Hapus kunci</span>
+              </Button>
+            )}
+          </div>
+          {hasilUji.anthropic && (
+            <p className={`text-[11px] ${hasilUji.anthropic.ok ? "text-emerald-700" : "text-red-700"}`}>
+              {hasilUji.anthropic.teks}
+            </p>
           )}
         </div>
 
@@ -253,17 +353,142 @@ export function FormKunciAi({ awal }: { awal: RingkasanKunciAi }) {
             </select>
           </label>
 
-          {ringkas.adaOpenai && (
+          <div className="flex flex-wrap gap-2">
             <Button
               type="button"
               variant="white"
               size="xs"
-              disabled={sibuk}
-              onClick={() => hapusKunci("openai")}
+              disabled={sibuk || menguji === "openai" || (!openaiKey.trim() && !ringkas.adaOpenai)}
+              onClick={() => void ujiKoneksi("openai")}
             >
-              <Trash2 className="size-3.5" aria-hidden="true" />
-              <span>Hapus kunci OpenAI</span>
+              <PlugZap className="size-3.5" aria-hidden="true" />
+              <span>{menguji === "openai" ? "Menguji..." : "Uji koneksi"}</span>
             </Button>
+            {ringkas.adaOpenai && (
+              <Button
+                type="button"
+                variant="white"
+                size="xs"
+                disabled={sibuk}
+                onClick={() => void hapusKunci("openai")}
+              >
+                <Trash2 className="size-3.5" aria-hidden="true" />
+                <span>Hapus kunci</span>
+              </Button>
+            )}
+          </div>
+          {hasilUji.openai && (
+            <p className={`text-[11px] ${hasilUji.openai.ok ? "text-emerald-700" : "text-red-700"}`}>
+              {hasilUji.openai.teks}
+            </p>
+          )}
+        </div>
+
+        {/* Kartu OpenAI-kompatibel (Base URL kustom) */}
+        <div className="rounded-lg border border-slate-200 bg-slate-50/40 p-4 space-y-3 md:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="text-[13px] font-semibold text-slate-900">
+                OpenAI-kompatibel (OpenRouter, Gemini, River, dll.)
+              </span>
+              <p className="text-[11px] text-slate-500">
+                Mendukung penyedia pihak ketiga yang menyediakan endpoint chat completions kompatibel OpenAI (wajib HTTPS).
+              </p>
+            </div>
+            {ringkas.adaKustom ? (
+              <Tag color="green" className="shrink-0">
+                Tersimpan ({ringkas.hintKustom})
+              </Tag>
+            ) : (
+              <Tag color="gray" className="shrink-0">
+                Belum diisi
+              </Tag>
+            )}
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-3">
+            <label className="block text-[12px] font-medium text-slate-700">
+              Base URL
+              <input
+                type="url"
+                value={kustomBaseUrl}
+                onChange={(e) => setKustomBaseUrl(e.target.value)}
+                placeholder="https://openrouter.ai/api/v1"
+                aria-label="Base URL OpenAI-kompatibel"
+                className={`${inputClass} mt-1 w-full`}
+              />
+            </label>
+
+            <label className="block text-[12px] font-medium text-slate-700">
+              API Key penyedia kustom
+              <div className="mt-1 flex gap-1.5">
+                <input
+                  type={lihatKustom ? "text" : "password"}
+                  autoComplete="off"
+                  value={kustomKey}
+                  onChange={(e) => setKustomKey(e.target.value)}
+                  placeholder={ringkas.adaKustom ? "Isi untuk mengganti kunci tersimpan" : "Kunci API penyedia..."}
+                  aria-label="API Key OpenAI-kompatibel"
+                  className={`${inputClass} flex-1`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setLihatKustom((v) => !v)}
+                  aria-label={lihatKustom ? "Sembunyikan kunci kustom" : "Tampilkan kunci kustom"}
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                >
+                  {lihatKustom ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                </button>
+              </div>
+            </label>
+
+            <label className="block text-[12px] font-medium text-slate-700">
+              Nama model
+              <input
+                type="text"
+                maxLength={120}
+                value={modelKustom}
+                onChange={(e) => setModelKustom(e.target.value)}
+                placeholder="Misalnya: google/gemini-2.5-flash"
+                aria-label="Nama model OpenAI-kompatibel"
+                className={`${inputClass} mt-1 w-full`}
+              />
+            </label>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="white"
+              size="xs"
+              disabled={
+                sibuk ||
+                menguji === "openai_kompatibel" ||
+                (!kustomKey.trim() && !ringkas.adaKustom) ||
+                (!kustomBaseUrl.trim() && !ringkas.kustomBaseUrl)
+              }
+              onClick={() => void ujiKoneksi("openai_kompatibel")}
+            >
+              <PlugZap className="size-3.5" aria-hidden="true" />
+              <span>{menguji === "openai_kompatibel" ? "Menguji..." : "Uji koneksi"}</span>
+            </Button>
+            {ringkas.adaKustom && (
+              <Button
+                type="button"
+                variant="white"
+                size="xs"
+                disabled={sibuk}
+                onClick={() => void hapusKunci("openai_kompatibel")}
+              >
+                <Trash2 className="size-3.5" aria-hidden="true" />
+                <span>Hapus konfigurasi kustom</span>
+              </Button>
+            )}
+          </div>
+          {hasilUji.openai_kompatibel && (
+            <p className={`text-[11px] ${hasilUji.openai_kompatibel.ok ? "text-emerald-700" : "text-red-700"}`}>
+              {hasilUji.openai_kompatibel.teks}
+            </p>
           )}
         </div>
       </div>

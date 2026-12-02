@@ -1,12 +1,13 @@
 import { z } from "zod";
 
-export const PENYEDIA_KUNCI_AI = ["bawaan", "anthropic", "openai"] as const;
+export const PENYEDIA_KUNCI_AI = ["bawaan", "anthropic", "openai", "openai_kompatibel"] as const;
 export type PenyediaKunciAi = (typeof PENYEDIA_KUNCI_AI)[number];
 
 export const LABEL_PENYEDIA_KUNCI_AI: Record<PenyediaKunciAi, string> = {
   bawaan: "Bawaan layanan (pakai kredit)",
   anthropic: "Anthropic (kunci sendiri)",
   openai: "OpenAI (kunci sendiri)",
+  openai_kompatibel: "OpenAI-kompatibel (Base URL kustom)",
 };
 
 export const PILIHAN_MODEL_ANTHROPIC = [
@@ -45,18 +46,22 @@ export function samarkanKunci(kunci: string): string {
 }
 
 export function validasiFormatKunci(
-  penyedia: "anthropic" | "openai",
+  penyedia: "anthropic" | "openai" | "openai_kompatibel",
   kunci: string,
 ): { ok: true; nilai: string; hint: string } | { ok: false; galat: string } {
   const bersih = kunci.trim();
-  if (bersih.length < 20 || bersih.length > 300 || /\s/.test(bersih)) {
-    return { ok: false, galat: "Format kunci API tidak valid (panjang 20–300 karakter tanpa spasi)." };
+  const minPanjang = penyedia === "openai_kompatibel" ? 12 : 20;
+  if (bersih.length < minPanjang || bersih.length > 300 || /\s/.test(bersih)) {
+    return {
+      ok: false,
+      galat: `Format kunci API tidak valid (panjang ${minPanjang}–300 karakter tanpa spasi).`,
+    };
   }
   if (penyedia === "anthropic") {
     if (!bersih.startsWith("sk-ant-")) {
       return { ok: false, galat: "Kunci API Anthropic harus diawali dengan sk-ant-." };
     }
-  } else {
+  } else if (penyedia === "openai") {
     if (!bersih.startsWith("sk-") || bersih.startsWith("sk-ant-")) {
       return { ok: false, galat: "Kunci API OpenAI harus diawali dengan sk- (bukan kunci Anthropic)." };
     }
@@ -78,12 +83,21 @@ export const SkemaSimpanKunciAi = z.object({
     .max(80)
     .refine((v) => MODEL_OPENAI_SAH.has(v), "Model OpenAI tidak dikenal.")
     .optional(),
+  kustomBaseUrl: z.string().trim().max(300).optional(),
+  modelKustom: z.string().trim().max(120).optional(),
   anthropicKey: z.string().optional(),
   openaiKey: z.string().optional(),
+  kustomKey: z.string().optional(),
 });
 
 export const SkemaHapusKunciAi = z.object({
-  target: z.enum(["anthropic", "openai", "semua"]),
+  target: z.enum(["anthropic", "openai", "openai_kompatibel", "semua"]),
+});
+
+export const SkemaUjiKunciAi = z.object({
+  penyedia: z.enum(["anthropic", "openai", "openai_kompatibel"]),
+  apiKey: z.string().optional(),
+  baseUrl: z.string().trim().max(300).nullable().optional(),
 });
 
 export interface RingkasanKunciAi {
@@ -94,10 +108,15 @@ export interface RingkasanKunciAi {
   hintAnthropic: string | null;
   adaOpenai: boolean;
   hintOpenai: string | null;
+  kustomBaseUrl: string;
+  modelKustom: string;
+  adaKustom: boolean;
+  hintKustom: string | null;
 }
 
 export interface KunciAiAktif {
-  penyedia: "anthropic" | "openai";
+  penyedia: "anthropic" | "openai" | "openai_kompatibel";
   apiKey: string;
   model: string | null;
+  baseUrl?: string | null;
 }

@@ -7,7 +7,8 @@ import { normalisasiKode } from "@/lib/rencana";
 import { PdfTidakTerbaca, teksPdf } from "@/lib/ai/konversi";
 import { mintaRevisiRencana, permintaanLengkapi } from "@/lib/ai/revisi-rencana";
 import { periksaRhkBersumber } from "@/lib/periksa-impor";
-import { amanXml, bersihkanNipDraf, redaksiNip } from "@/lib/privasi";
+import { amanXml, bersihkanNipDraf, redaksiSensitif } from "@/lib/privasi";
+import { ambilSlotRateLimit, BATAS_AI_PENGGUNA } from "@/lib/rate-limit";
 
 export const maxDuration = 300;
 
@@ -55,8 +56,8 @@ export async function POST(request: Request) {
       const galat = e instanceof PdfTidakTerbaca ? e.message : "PDF tidak bisa dibaca.";
       return NextResponse.json({ galat }, { status: 400 });
     }
-    // Redaksi NIP sebelum teks keluar ke penyedia AI (AMAN-09).
-    sumber = redaksiNip(teksAsli);
+    // Redaksi PII & kunci rahasia sebelum teks keluar ke penyedia AI (AMAN-09).
+    sumber = redaksiSensitif(teksAsli);
     if (sumber.length > BATAS_TEKS_IMPOR) {
       return NextResponse.json(
         { galat: "Teks di dalam PDF terlalu panjang (maksimal 100.000 karakter)." },
@@ -75,7 +76,7 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   } else if (teks.length >= MIN_TEKS_IMPOR) {
-    const bersih = redaksiNip(teks);
+    const bersih = redaksiSensitif(teks);
     sumber = bersih;
     konten = [
       {
@@ -90,14 +91,26 @@ export async function POST(request: Request) {
     );
   }
 
+  const slot = ambilSlotRateLimit(BATAS_AI_PENGGUNA, user.id);
+  if (!slot.ok) {
+    return NextResponse.json(
+      { galat: slot.pesan },
+      { status: 429, headers: { "Retry-After": String(slot.retryAfterDetik) } },
+    );
+  }
+
   const permintaanId = crypto.randomUUID();
   const tolak = await tahanKreditAtauTolak(supabase, "impor", permintaanId);
-  if (tolak) return tolak;
+  if (tolak) {
+    slot.lepas();
+    return tolak;
+  }
 
   try {
     const draf = await panggilTerstruktur({
       permintaanId,
       fitur: "impor",
+      saluran: "web",
       system: SYSTEM_IMPOR,
       konten,
       skema: SkemaDrafRencana,
@@ -146,5 +159,7 @@ export async function POST(request: Request) {
     const pesan = e instanceof GalatAI ? e.message : "Dokumen belum bisa dibaca. Coba unggah ulang atau tempel teks Rencana SKP.";
     if (!(e instanceof GalatAI)) console.error("impor gagal", e);
     return NextResponse.json({ galat: pesan }, { status: 502 });
+  } finally {
+    slot.lepas();
   }
 }

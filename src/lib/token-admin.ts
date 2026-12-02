@@ -67,10 +67,21 @@ export interface DataTokenAdmin {
     rataDurasiMs: number;
     biayaUsd: number;
   }[];
+  perSaluran?: {
+    saluran: string;
+    panggilan: number;
+    sukses: number;
+    gagal: number;
+    inputBaru: number;
+    cacheRead: number;
+    outputTokens: number;
+    biayaUsd: number;
+  }[];
   logTerbaru: {
     id: string;
     createdAt: string;
     fitur: string;
+    saluran?: string;
     model: string;
     penyedia: string;
     konfigLabel: string | null;

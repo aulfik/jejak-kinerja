@@ -1,4 +1,5 @@
 import "server-only";
+import { kirimAlertAdmin } from "@/lib/alert-admin";
 import { serverSupabase } from "@/lib/sesi-server";
 import { HARGA_LAYANAN_BAWAAN, uraiHargaLayanan, type HargaLayananKredit } from "@/lib/kredit";
 import type { DataTokenAdmin } from "@/lib/token-admin";
@@ -43,6 +44,15 @@ export async function ambilSnapshotRiverConsole(): Promise<SnapshotRiverConsole>
     tarikUsageLiveRiver(86_400, 3_600),
     daftarEksporRiver(),
   ]);
+
+  if (saldo.ok && (saldo.status !== "active" || saldo.balanceUsd <= 1)) {
+    void kirimAlertAdmin({
+      kunci: "river_saldo_kritis",
+      judul: "Saldo River AI Kritis",
+      detail: `Status wallet: ${saldo.status}, saldo: $${saldo.balanceUsd.toFixed(4)} (tersedia: $${saldo.availableUsd.toFixed(4)}).`,
+      cooldownMs: 6 * 3600_000,
+    });
+  }
 
   return {
     saldo,

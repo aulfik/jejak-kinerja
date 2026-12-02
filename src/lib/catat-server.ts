@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { GalatAI, panggilTerstruktur } from "@/lib/ai/klien";
+import { GalatAI, panggilTerstruktur, type SaluranAi } from "@/lib/ai/klien";
 import type { BlokKonten } from "@/lib/ai/konversi";
 import { SkemaDrafLog, SYSTEM_LOG, type DrafLog } from "@/lib/ai/log";
 import { ambilRencanaAktif, mundurHari, namaHari } from "@/lib/data";
@@ -102,6 +102,7 @@ export async function jalankanCatat(p: {
   pdfLampiran?: string[];
   gambarLampiran?: BlokKonten[];
   gunakanServiceScope?: boolean;
+  saluran?: SaluranAi;
 }): Promise<HasilCatat> {
   const {
     supabase,
@@ -111,6 +112,7 @@ export async function jalankanCatat(p: {
     pdfLampiran = [],
     gambarLampiran = [],
     gunakanServiceScope = false,
+    saluran = "web",
   } = p;
 
   // "ingat: …" disimpan langsung ke ingatan, tanpa AI dan tanpa kredit (hanya pesan teks murni).
@@ -246,6 +248,7 @@ export async function jalankanCatat(p: {
     let draf = await panggilTerstruktur({
       permintaanId,
       fitur: "log",
+      saluran,
       system: SYSTEM_LOG,
       konten: kontenAi,
       skema: SkemaDrafLog,

@@ -10,7 +10,8 @@ import { kontenKeOpenAiParts, PdfTidakTerbaca, uraiJson, type BagianKontenOpenAi
 import { buatKeluaranPalsu } from "./palsu";
 import { rekamanBaru, simpanRekaman, type RekamanAI } from "./jejak";
 import { BATAS_SPASI_MACET, spasiUjung } from "./macet";
-import { redaksiNip } from "@/lib/privasi";
+import { redaksiSensitif } from "@/lib/privasi";
+import { kirimAlertAdmin } from "@/lib/alert-admin";
 import { MODEL_BAWAAN_OPENAI, type KunciAiAktif } from "@/lib/kunci-ai";
 import { ambilKunciAiAktif } from "@/lib/kunci-ai-server";
 import { BASE_URL_BAWAAN, MODEL_BAWAAN_PENYEDIA, sedangProduksi } from "@/lib/ai-penyedia";
@@ -18,12 +19,14 @@ import {
   ambilDariCacheKlien,
   ambilResolusiPenyediaAdmin,
   catatStatusRuntimePenyedia,
+  verifikasiUrlDanDnsAman,
   type PenyediaTerpecahkan,
 } from "@/lib/ai-penyedia-server";
 
 export type Fitur = "log" | "impor" | "realisasi";
 /** Pesan perbaikan lewat chat dan pemetaan log; dicatat dengan nama fitur sendiri di ai_usage. */
 export type FiturRevisi = "revisi_rencana" | "revisi_log" | "revisi_realisasi" | "petakan_log" | "impor_log";
+export type SaluranAi = "web" | "telegram" | "mcp" | "ekstensi" | "skrip";
 
 /**
  * Penyedia AI dipilih dari konfigurasi admin (admin_penyedia_ai + ai_konfig_global)
@@ -125,6 +128,8 @@ type Opsi<S extends z.ZodType> = {
   periksaLunak?: boolean;
   /** Nama fitur di ai_usage dan jejak bila berbeda dari `fitur` (dipakai untuk revisi lewat chat). */
   fiturCatat?: FiturRevisi;
+  /** Saluran asal panggilan AI untuk observabilitas dashboard token. */
+  saluran?: SaluranAi;
   /** Ganti tingkat penalaran River untuk panggilan ini (mis. "low" untuk melengkapi draf). */
   effort?: "low" | "high";
   /** Hanya untuk `npm run pantau:ulang`: id rekaman asal yang diuji ulang. */
@@ -148,7 +153,7 @@ type Pemakaian = {
 };
 
 function redaksiKonten(konten: BlokKonten[]): BlokKonten[] {
-  return konten.map((b) => (b.type === "text" ? { ...b, text: redaksiNip(b.text) } : b));
+  return konten.map((b) => (b.type === "text" ? { ...b, text: redaksiSensitif(b.text) } : b));
 }
 
 async function catatPemakaianAi<S extends z.ZodType>(
@@ -159,6 +164,7 @@ async function catatPemakaianAi<S extends z.ZodType>(
   const baris = {
     user_id: opsi.userId,
     fitur: opsi.fiturCatat ?? opsi.fitur,
+    saluran: opsi.saluran ?? "web",
     model: pemakaian.model,
     input_tokens: pemakaian.input,
     output_tokens: pemakaian.output,
@@ -391,7 +397,7 @@ async function sekaliDenganFailover<S extends z.ZodType>(
     }
     try {
       const { hasil, pemakaian } =
-        kunciAktif.penyedia === "openai"
+        kunciAktif.penyedia === "openai" || kunciAktif.penyedia === "openai_kompatibel"
           ? await lewatOpenAiByok(opsiAman, rekaman, kunciAktif)
           : await lewatAnthropic(opsiAman, rekaman, kunciAktif, null);
       return validasiHasil(opsi, hasil, pemakaian, rekaman);
@@ -427,8 +433,18 @@ async function sekaliDenganFailover<S extends z.ZodType>(
         void catatStatusRuntimePenyedia(k.id, "gagal", e.message);
         if (masihAdaCadangan) {
           console.warn(`AI ${opsi.fitur} gagal di ${k.label} (${e.message}), failover ke cadangan berikutnya.`);
+          void kirimAlertAdmin({
+            kunci: `failover:${k.id ?? k.label}`,
+            judul: `Failover Penyedia AI (${k.label})`,
+            detail: `Fitur ${opsi.fitur} mengalihkan panggilan dari ${k.label} (${k.penyedia}) karena: ${e.message}`,
+          });
           continue;
         }
+        void kirimAlertAdmin({
+          kunci: `ai_gagal_total:${k.penyedia}`,
+          judul: `Semua Penyedia AI Gagal (${k.label})`,
+          detail: `Fitur ${opsi.fitur} gagal tanpa cadangan tersisa: ${e.message}`,
+        });
         throw e.galatAsli;
       }
       throw e;
@@ -471,8 +487,8 @@ function ringkasKonten(konten: BlokKonten[]): string {
 }
 
 function redaksiParts(parts: string | BagianKontenOpenAi[]): string | BagianKontenOpenAi[] {
-  if (typeof parts === "string") return redaksiNip(parts);
-  return parts.map((p) => (p.type === "text" ? { ...p, text: redaksiNip(p.text) } : p));
+  if (typeof parts === "string") return redaksiSensitif(parts);
+  return parts.map((p) => (p.type === "text" ? { ...p, text: redaksiSensitif(p.text) } : p));
 }
 
 async function lewatPalsu<S extends z.ZodType>(
@@ -880,7 +896,19 @@ async function lewatOpenAiByok<S extends z.ZodType>(
   const maxTokens = opsi.maxTokens ?? 16000;
   rekaman.maxTokens = maxTokens;
   const pakaiMaxCompletion = model.startsWith("o") || model.startsWith("gpt-5");
-  const klien = new OpenAI({ apiKey: kunciAktif.apiKey, timeout: 10 * 60 * 1000 });
+  let baseURL: string | undefined;
+  if (kunciAktif.penyedia === "openai_kompatibel") {
+    const cekUrl = await verifikasiUrlDanDnsAman(kunciAktif.baseUrl);
+    if (!cekUrl.ok || !cekUrl.url) {
+      throw new GalatAI(cekUrl.ok ? "Base URL BYOK tidak valid." : cekUrl.galat);
+    }
+    baseURL = cekUrl.url;
+  }
+  const klien = new OpenAI({
+    apiKey: kunciAktif.apiKey,
+    ...(baseURL ? { baseURL } : {}),
+    timeout: 10 * 60 * 1000,
+  });
 
   let isi = "";
   let finish: string | null = null;
@@ -937,7 +965,7 @@ async function lewatOpenAiByok<S extends z.ZodType>(
         input: 0,
         output: 0,
         cache: 0,
-        penyedia: "openai",
+        penyedia: kunciAktif.penyedia,
         konfigPenyediaId: null,
         providerRequestId: requestId ?? ekstrakRequestIdGalat(e),
         statusPanggilan: "gagal_api",
@@ -947,13 +975,13 @@ async function lewatOpenAiByok<S extends z.ZodType>(
     );
 
     if (e instanceof OpenAI.RateLimitError) {
-      throw new GalatAI("Layanan OpenAI sedang sibuk. Coba lagi sebentar lagi.");
+      throw new GalatAI("Layanan AI pribadi sedang sibuk. Coba lagi sebentar lagi.");
     }
     if (e instanceof OpenAI.APIError) {
       if (e.status === 401 || e.status === 403) {
         throw new GalatAI("Kunci API pribadi Anda ditolak penyedia. Periksa kembali kunci di Pengaturan → Asisten.");
       }
-      console.error(`AI ${opsi.fitur} (OpenAI ${model}) ditolak (${e.status}):`, e.message);
+      console.error(`AI ${opsi.fitur} (${kunciAktif.penyedia} ${model}) ditolak (${e.status}):`, e.message);
       throw new GalatAI(`Layanan AI menolak permintaan (${e.status}). Coba lagi.`);
     }
     throw e;
@@ -967,7 +995,7 @@ async function lewatOpenAiByok<S extends z.ZodType>(
     input,
     output,
     cache,
-    penyedia: "openai",
+    penyedia: kunciAktif.penyedia,
     konfigPenyediaId: null,
     providerRequestId: requestId,
     durasiMs: Date.now() - mulai,

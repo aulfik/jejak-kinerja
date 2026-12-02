@@ -9,6 +9,7 @@ import { ambilRencanaAktif } from "@/lib/data";
 import { saringPemetaan, type LogMenunggu } from "@/lib/petakan-log";
 import { buangIdInternal } from "@/lib/usulan-log";
 import { amanXml } from "@/lib/privasi";
+import { ambilSlotRateLimit, BATAS_AI_PENGGUNA } from "@/lib/rate-limit";
 
 import { rentangBulan } from "@/lib/kalender";
 
@@ -75,15 +76,27 @@ export async function POST(request: Request) {
     `</log_menunggu>`,
   ].join("\n");
 
+  const slot = ambilSlotRateLimit(BATAS_AI_PENGGUNA, user.id);
+  if (!slot.ok) {
+    return NextResponse.json(
+      { galat: slot.pesan },
+      { status: 429, headers: { "Retry-After": String(slot.retryAfterDetik) } },
+    );
+  }
+
   const p = await konteksPengguna(supabase, user.id, "petakan-log");
   const permintaanId = crypto.randomUUID();
   const tolak = await tahanKreditAtauTolak(supabase, "petakan_log", permintaanId);
-  if (tolak) return tolak;
+  if (tolak) {
+    slot.lepas();
+    return tolak;
+  }
   try {
     const hasil = await panggilTerstruktur({
       permintaanId,
       fitur: "log",
       fiturCatat: "petakan_log",
+      saluran: "web",
       system: SYSTEM_PETAKAN_LOG,
       konten: [{ type: "text", text: `${p.teks}\n${konteks}` }],
       skema: SkemaPetakanLog,
@@ -97,6 +110,8 @@ export async function POST(request: Request) {
     const galat = e instanceof GalatAI ? e.message : "Usulan RHK belum bisa disusun. Coba ulangi beberapa saat lagi.";
     if (!(e instanceof GalatAI)) console.error("petakan log gagal", e);
     return NextResponse.json({ galat }, { status: 502 });
+  } finally {
+    slot.lepas();
   }
 }
 
