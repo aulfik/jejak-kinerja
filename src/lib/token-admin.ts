@@ -194,6 +194,11 @@ export interface HasilUraiCsvRiver {
   totalInputTokens: number;
   totalOutputTokens: number;
   totalCacheTokens: number;
+  perRequest: {
+    requestId: string;
+    costUsd: number | null;
+    billing: string | null;
+  }[];
 }
 
 /** Mengurai CSV ekspor usage dari River Console untuk direkonsiliasikan dengan catatan ai_usage server. */
@@ -214,10 +219,12 @@ export function uraiCsvRiverConsole(teks: string): { ok: true; data: HasilUraiCs
 
   const cariKolom = (kandidat: string[]) => header.findIndex((h) => kandidat.some((k) => h === k || h.includes(k)));
   const idxTanggal = cariKolom(["date", "created_at", "timestamp", "time", "tanggal"]);
+  const idxRequestId = cariKolom(["request_id", "x_river_request_id", "provider_request_id"]);
+  const idxBilling = cariKolom(["billing"]);
   const idxCost = cariKolom(["cost_usd", "total_cost", "cost", "amount", "usd", "charge", "biaya"]);
   const idxInput = cariKolom(["prompt_tokens", "input_tokens", "input"]);
   const idxOutput = cariKolom(["completion_tokens", "output_tokens", "output"]);
-  const idxCache = cariKolom(["cached_tokens", "cache_read_tokens", "cache"]);
+  const idxCache = cariKolom(["cached_tokens", "cached_input_tokens", "cache_read_tokens", "cache"]);
 
   if (idxCost === -1 && idxInput === -1 && idxOutput === -1) {
     return {
@@ -233,16 +240,27 @@ export function uraiCsvRiverConsole(teks: string): { ok: true; data: HasilUraiCs
   let totalCacheTokens = 0;
   let minTgl: string | null = null;
   let maxTgl: string | null = null;
+  const perRequest: HasilUraiCsvRiver["perRequest"] = [];
 
   for (let i = 1; i < baris.length; i++) {
     const sel = pecahBarisCsv(baris[i], pemisah);
     if (sel.length === 0) continue;
     jumlahBaris++;
 
-    if (idxCost !== -1) totalUsd += angkaCsv(sel[idxCost]);
+    const biayaBaris = idxCost !== -1 ? angkaCsv(sel[idxCost]) : 0;
+    if (idxCost !== -1) totalUsd += biayaBaris;
     if (idxInput !== -1) totalInputTokens += Math.max(0, Math.round(angkaCsv(sel[idxInput])));
     if (idxOutput !== -1) totalOutputTokens += Math.max(0, Math.round(angkaCsv(sel[idxOutput])));
     if (idxCache !== -1) totalCacheTokens += Math.max(0, Math.round(angkaCsv(sel[idxCache])));
+
+    if (idxRequestId !== -1 && sel[idxRequestId]) {
+      const billingVal = idxBilling !== -1 ? sel[idxBilling] || null : null;
+      perRequest.push({
+        requestId: sel[idxRequestId],
+        costUsd: idxCost !== -1 && sel[idxCost] ? Number(biayaBaris.toFixed(8)) : null,
+        billing: billingVal,
+      });
+    }
 
     if (idxTanggal !== -1) {
       const tgl = tanggalIsoDari(sel[idxTanggal]);
@@ -264,6 +282,7 @@ export function uraiCsvRiverConsole(teks: string): { ok: true; data: HasilUraiCs
       totalInputTokens,
       totalOutputTokens,
       totalCacheTokens,
+      perRequest,
     },
   };
 }

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { PageHeader, Tag } from "@/components/notion/ui";
 import { ambilDaftarPembayaranAdmin, ambilRingkasanAdmin } from "@/lib/admin-server";
 import { ambilDataTokenAdmin } from "@/lib/token-admin-server";
+import { tarikSaldoRiver } from "@/lib/river-console-server";
 import { formatUsd } from "@/lib/token-admin";
 import { rupiah } from "@/lib/kredit";
 import { LABEL_METODE_BAYAR, type MetodeBayar } from "@/lib/admin";
@@ -20,11 +21,13 @@ function waktuSingkat(iso: string): string {
 }
 
 export default async function HalamanAdminIkhtisar() {
-  const [ringkas, pembayaran, tokenRingkas] = await Promise.all([
+  const [ringkas, pembayaran, tokenRingkas, saldoLive] = await Promise.all([
     ambilRingkasanAdmin(),
     ambilDaftarPembayaranAdmin(5),
     ambilDataTokenAdmin(30).catch(() => null),
+    tarikSaldoRiver().catch(() => ({ ok: false as const, galat: "Gagal memuat" })),
   ]);
+  const saldoRiverTampil = saldoLive.ok ? saldoLive.balanceUsd : (tokenRingkas?.saldoRiver.sisaSaldoUsd ?? 0);
 
   return (
     <div className="space-y-6">
@@ -91,11 +94,13 @@ export default async function HalamanAdminIkhtisar() {
           </div>
           <dl className="grid gap-3 text-[13px] sm:grid-cols-4">
             <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3">
-              <dt className="text-[11px] uppercase tracking-wider text-slate-500">Estimasi Sisa Saldo River</dt>
+              <dt className="text-[11px] uppercase tracking-wider text-slate-500">
+                {saldoLive.ok ? "Saldo River (Live)" : "Estimasi Sisa Saldo River"}
+              </dt>
               <dd className="mt-1 font-semibold text-slate-900 tabular-nums">
-                {formatUsd(tokenRingkas.saldoRiver.sisaSaldoUsd, 2)}
+                {formatUsd(saldoRiverTampil, 4)}
                 <span className="block text-[12px] font-normal text-slate-600">
-                  ≈ {rupiah(Math.round(tokenRingkas.saldoRiver.sisaSaldoUsd * (tokenRingkas.saldoRiver.kursIdr || 16000)))}
+                  ≈ {rupiah(Math.round(saldoRiverTampil * (tokenRingkas.saldoRiver.kursIdr || 16500)))}
                 </span>
               </dd>
             </div>

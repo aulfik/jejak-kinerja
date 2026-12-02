@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Calculator, RefreshCw, Trash2, Upload } from "lucide-react";
+import { Calculator, CloudDownload, RefreshCw, Trash2, Upload } from "lucide-react";
 import { inputClass, Tag } from "@/components/notion/ui";
-import { rupiah } from "@/lib/kredit";
+import { hitungKreditDariBiaya, rupiah, type HargaLayananKredit } from "@/lib/kredit";
 import {
   PENYEDIA_TARIF,
   formatUsd,
@@ -12,6 +12,7 @@ import {
   type JenisLedger,
   type PenyediaTarif,
 } from "@/lib/token-admin";
+import type { SnapshotRiverConsole } from "@/lib/token-admin-server";
 
 function waktuSingkat(iso: string): string {
   return new Date(iso).toLocaleString("id-ID", {
@@ -24,37 +25,58 @@ function waktuSingkat(iso: string): string {
 }
 
 function statusWarna(status: string): "green" | "yellow" | "red" | "gray" {
-  if (status === "sukses") return "green";
-  if (status === "macet" || status === "gagal_skema") return "yellow";
-  if (status === "gagal_api") return "red";
+  if (status === "sukses" || status === "active" || status === "ready") return "green";
+  if (status === "macet" || status === "gagal_skema" || status === "pending" || status === "running") return "yellow";
+  if (status === "gagal_api" || status === "frozen" || status === "closed" || status === "failed") return "red";
   return "gray";
 }
 
-export function DashboardToken({ awal }: { awal: DataTokenAdmin }) {
+export function DashboardToken({
+  awal,
+  riverAwal,
+  hargaLayananAwal,
+}: {
+  awal: DataTokenAdmin;
+  riverAwal: SnapshotRiverConsole;
+  hargaLayananAwal: HargaLayananKredit;
+}) {
   const router = useRouter();
   const [data, setData] = useState<DataTokenAdmin>(awal);
+  const [river, setRiver] = useState<SnapshotRiverConsole>(riverAwal);
+  const [harga, setHarga] = useState<HargaLayananKredit>(hargaLayananAwal);
   const [hari, setHari] = useState<number>(awal.ringkasan.hari || 30);
   const [sibuk, setSibuk] = useState<string | null>(null);
   const [pesan, setPesan] = useState<{ jenis: "sukses" | "galat"; teks: string } | null>(null);
 
+  // Rentang ekspor River Console API
+  const kemarinIso = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const [eksporDari, setEksporDari] = useState(kemarinIso);
+  const [eksporSampai, setEksporSampai] = useState(kemarinIso);
+  const [hasilEksporApi, setHasilEksporApi] = useState<{
+    csv: { jumlahBaris: number; totalUsd: number; dariTanggal: string; sampaiTanggal: string };
+    server: { panggilan: number; biayaUsd: number };
+    selisihSaldoUsd: number;
+    penerapan: { cocok: number; diperbarui: number };
+  } | null>(null);
+
   // Form Tarif Model
   const [tarifPenyedia, setTarifPenyedia] = useState<PenyediaTarif>("river");
   const [tarifModel, setTarifModel] = useState("");
-  const [tarifInput, setTarifInput] = useState("0.27");
-  const [tarifCache, setTarifCache] = useState("0.07");
-  const [tarifOutput, setTarifOutput] = useState("1.10");
+  const [tarifInput, setTarifInput] = useState("0.12");
+  const [tarifCache, setTarifCache] = useState("0.0024");
+  const [tarifOutput, setTarifOutput] = useState("0.48");
   const [tarifCatatan, setTarifCatatan] = useState("");
 
   // Form Ledger Top-Up / Rekonsiliasi
   const [ledgerPenyedia, setLedgerPenyedia] = useState<PenyediaTarif>("river");
   const [ledgerJenis, setLedgerJenis] = useState<JenisLedger>("topup");
   const [ledgerUsd, setLedgerUsd] = useState("");
-  const [ledgerKurs, setLedgerKurs] = useState(String(Math.round(awal.saldoRiver.kursIdr || 16000)));
+  const [ledgerKurs, setLedgerKurs] = useState(String(Math.round(awal.saldoRiver.kursIdr || 16500)));
   const [ledgerTanggal, setLedgerTanggal] = useState(new Date().toISOString().slice(0, 10));
   const [ledgerRef, setLedgerRef] = useState("");
   const [ledgerCatatan, setLedgerCatatan] = useState("");
 
-  // Impor CSV River Console
+  // Impor CSV Manual
   const [csvTeks, setCsvTeks] = useState("");
   const [hasilCsv, setHasilCsv] = useState<{
     rentang: { dari: string; sampai: string };
@@ -66,13 +88,121 @@ export function DashboardToken({ awal }: { awal: DataTokenAdmin }) {
   async function muatUlang(h = hari) {
     setSibuk("muat");
     try {
-      const res = await fetch(`/api/admin/token?hari=${h}`, { cache: "no-store" });
-      const json = await res.json().catch(() => null);
-      if (res.ok && json) {
-        setData(json as DataTokenAdmin);
+      const [resToken, resRiver] = await Promise.all([
+        fetch(`/api/admin/token?hari=${h}`, { cache: "no-store" }),
+        fetch("/api/admin/token/river", { cache: "no-store" }),
+      ]);
+      const jsonToken = await resToken.json().catch(() => null);
+      const jsonRiver = await resRiver.json().catch(() => null);
+      if (resToken.ok && jsonToken) {
+        setData(jsonToken as DataTokenAdmin);
         setHari(h);
       }
+      if (resRiver.ok && jsonRiver) {
+        setRiver(jsonRiver as SnapshotRiverConsole);
+      }
       router.refresh();
+    } finally {
+      setSibuk(null);
+    }
+  }
+
+  async function sinkronTarifRiver() {
+    setSibuk("sinkron-tarif");
+    setPesan(null);
+    try {
+      const res = await fetch("/api/admin/token/river", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ aksi: "sinkron_tarif", hitungUlang: true }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.galat ?? "Gagal menyinkronkan tarif River.");
+      await muatUlang();
+      setPesan({
+        jenis: "sukses",
+        teks: `${json.tersimpan ?? 0} model River disinkronkan dari API resmi, dan ${json.terubah ?? 0} baris riwayat diperbarui.`,
+      });
+    } catch (e) {
+      setPesan({ jenis: "galat", teks: e instanceof Error ? e.message : "Gagal menyinkronkan tarif." });
+    } finally {
+      setSibuk(null);
+    }
+  }
+
+  async function buatEksporRiverApi(e: React.FormEvent) {
+    e.preventDefault();
+    setSibuk("buat-ekspor");
+    setPesan(null);
+    try {
+      const res = await fetch("/api/admin/token/river", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ aksi: "buat_ekspor", dariTanggal: eksporDari, sampaiTanggal: eksporSampai }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.galat ?? "Gagal membuat ekspor River.");
+      await muatUlang();
+      setPesan({
+        jenis: "sukses",
+        teks: `Ekspor River ${json.ekspor?.id?.slice(0, 8) ?? ""} dibuat (status: ${json.ekspor?.status ?? "pending"}).`,
+      });
+    } catch (e) {
+      setPesan({ jenis: "galat", teks: e instanceof Error ? e.message : "Gagal membuat ekspor River." });
+    } finally {
+      setSibuk(null);
+    }
+  }
+
+  async function tarikEksporRiverApi(exportId: string) {
+    setSibuk(`tarik-${exportId}`);
+    setPesan(null);
+    setHasilEksporApi(null);
+    try {
+      const res = await fetch("/api/admin/token/river", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ aksi: "tarik_ekspor", exportId, terapkanBiaya: true }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.galat ?? "Gagal menarik ekspor River.");
+      await muatUlang();
+      if (!json.siap) {
+        setPesan({
+          jenis: "sukses",
+          teks: `Ekspor masih berstatus "${json.ekspor?.status}". Coba tarik lagi sebentar lagi.`,
+        });
+      } else {
+        setHasilEksporApi(json);
+        setPesan({
+          jenis: "sukses",
+          teks: `Ekspor River ditarik (${json.csv?.jumlahBaris ?? 0} baris). ${json.penerapan?.cocok ?? 0} request cocok dengan database server.`,
+        });
+      }
+    } catch (e) {
+      setPesan({ jenis: "galat", teks: e instanceof Error ? e.message : "Gagal menarik ekspor." });
+    } finally {
+      setSibuk(null);
+    }
+  }
+
+  async function simpanHargaLayanan(e: React.FormEvent) {
+    e.preventDefault();
+    setSibuk("harga-layanan");
+    setPesan(null);
+    try {
+      const res = await fetch("/api/admin/token/harga-layanan", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(harga),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.galat ?? "Gagal menyimpan harga layanan.");
+      if (json.hargaLayanan) setHarga(json.hargaLayanan);
+      router.refresh();
+      setPesan({ jenis: "sukses", teks: "Rumus harga layanan dan konversi kredit pengguna diperbarui." });
+    } catch (e) {
+      setPesan({ jenis: "galat", teks: e instanceof Error ? e.message : "Gagal menyimpan harga layanan." });
     } finally {
       setSibuk(null);
     }
@@ -210,8 +340,8 @@ export function DashboardToken({ awal }: { awal: DataTokenAdmin }) {
     }
   }
 
-  async function catatSelisihCsv() {
-    if (!hasilCsv || hasilCsv.selisihSaldoUsd === 0) return;
+  async function catatSelisihCsv(selisih: number, dari: string, sampai: string, catatan: string) {
+    if (selisih === 0) return;
     setSibuk("catat-csv");
     setPesan(null);
     try {
@@ -221,19 +351,20 @@ export function DashboardToken({ awal }: { awal: DataTokenAdmin }) {
         body: JSON.stringify({
           penyedia: "river",
           jenis: "impor_csv",
-          jumlahUsd: hasilCsv.selisihSaldoUsd,
-          kursIdr: data.saldoRiver.kursIdr || 16000,
-          referensi: `CSV ${hasilCsv.rentang.dari}..${hasilCsv.rentang.sampai}`,
-          catatan: `Rekonsiliasi CSV (${hasilCsv.csv.jumlahBaris} baris): CSV $${hasilCsv.csv.totalUsd} vs server $${hasilCsv.server.biayaUsd}`,
-          tanggal: hasilCsv.rentang.sampai,
+          jumlahUsd: selisih,
+          kursIdr: harga.kursIdr || data.saldoRiver.kursIdr || 16500,
+          referensi: `CSV ${dari}..${sampai}`,
+          catatan,
+          tanggal: sampai,
         }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.galat ?? "Gagal menyimpan penyesuaian CSV.");
       setHasilCsv(null);
+      setHasilEksporApi(null);
       setCsvTeks("");
       await muatUlang();
-      setPesan({ jenis: "sukses", teks: "Selisih rekonsiliasi CSV dicatat ke ledger." });
+      setPesan({ jenis: "sukses", teks: "Selisih rekonsiliasi dicatat ke ledger." });
     } catch (e) {
       setPesan({ jenis: "galat", teks: e instanceof Error ? e.message : "Gagal mencatat selisih." });
     } finally {
@@ -243,21 +374,57 @@ export function DashboardToken({ awal }: { awal: DataTokenAdmin }) {
 
   const saldo = data.saldoRiver;
   const r = data.ringkasan;
-  const kurs = saldo.kursIdr || 16000;
+  const kurs = harga.kursIdr || saldo.kursIdr || 16500;
   const estimasiSaldoRp = Math.round(saldo.sisaSaldoUsd * kurs);
   const estimasiPendapatanKreditRp = Math.round(r.kreditTerpakai * r.hargaRataPerKreditIdr);
   const totalBiayaRp = Math.round(r.totalBiayaUsd * kurs);
   const marginKotorRp = estimasiPendapatanKreditRp - totalBiayaRp;
   const maxTrenBiaya = Math.max(...data.trenHarian.map((t) => t.biayaUsd), 0.0001);
 
+  const riverSaldoLive = river.saldo.ok ? river.saldo : null;
+  const saldoUtamaUsd = riverSaldoLive ? riverSaldoLive.balanceUsd : saldo.sisaSaldoUsd;
+  const runwayLive =
+    saldo.rataHarian7Usd > 0 && saldoUtamaUsd > 0 ? Math.floor(saldoUtamaUsd / saldo.rataHarian7Usd) : saldo.runwayHari;
+
   const statusSaldo =
-    saldo.totalLedgerUsd <= 0
-      ? { warna: "yellow" as const, label: "Belum ada top-up tercatat" }
-      : saldo.sisaSaldoUsd <= 1 || (saldo.runwayHari !== null && saldo.runwayHari <= 5)
-        ? { warna: "red" as const, label: "Saldo kritis — segera top-up" }
-        : saldo.runwayHari !== null && saldo.runwayHari <= 14
-          ? { warna: "yellow" as const, label: "Perlu perhatian" }
-          : { warna: "green" as const, label: "Sehat" };
+    riverSaldoLive && riverSaldoLive.status !== "active"
+      ? { warna: "red" as const, label: `Wallet ${riverSaldoLive.status}` }
+      : !riverSaldoLive && saldo.totalLedgerUsd <= 0
+        ? { warna: "yellow" as const, label: "Belum ada top-up tercatat" }
+        : saldoUtamaUsd <= 1 || (runwayLive !== null && runwayLive <= 5)
+          ? { warna: "red" as const, label: "Saldo kritis — segera top-up" }
+          : runwayLive !== null && runwayLive <= 14
+            ? { warna: "yellow" as const, label: "Perlu perhatian" }
+            : { warna: "green" as const, label: "Sehat" };
+
+  // Tarif DeepSeek-V4.1-Flash untuk kalkulator pratinjau harga layanan
+  const tarifContoh =
+    data.tarif.find((t) => t.penyedia === "river" && t.model.includes("DeepSeek-V4.1-Flash")) ??
+    data.tarif.find((t) => t.penyedia === "river") ?? {
+      model: "deepseek-ai/DeepSeek-V4.1-Flash",
+      hargaInput1m: 0.12,
+      hargaCache1m: 0.0024,
+      hargaOutput1m: 0.48,
+    };
+
+  const contohSimulasi = [
+    { nama: "Catat Log Harian", inputBaru: 2000, cache: 6000, output: 600 },
+    { nama: "Realisasi 1 RHK", inputBaru: 3000, cache: 8000, output: 4000 },
+    { nama: "Impor Rencana SKP", inputBaru: 4000, cache: 8000, output: 8000 },
+  ].map((s) => {
+    const biayaUsd =
+      (s.inputBaru * tarifContoh.hargaInput1m +
+        s.cache * tarifContoh.hargaCache1m +
+        s.output * tarifContoh.hargaOutput1m) /
+      1_000_000;
+    const hasil = hitungKreditDariBiaya(biayaUsd, harga, {
+      model: tarifContoh.model,
+      input: s.inputBaru + s.cache,
+      output: s.output,
+      cache: s.cache,
+    });
+    return { ...s, biayaUsd, ...hasil };
+  });
 
   return (
     <div className="space-y-6 text-[13px]">
@@ -274,7 +441,7 @@ export function DashboardToken({ awal }: { awal: DataTokenAdmin }) {
         </div>
       )}
 
-      {/* Filter rentang & tombol segarkan */}
+      {/* Filter rentang & tombol sinkronisasi */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <span className="text-[12px] text-slate-600">Rentang analisis:</span>
@@ -294,69 +461,230 @@ export function DashboardToken({ awal }: { awal: DataTokenAdmin }) {
             </button>
           ))}
         </div>
-        <button
-          type="button"
-          disabled={sibuk === "muat"}
-          onClick={() => void muatUlang()}
-          className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1 text-[12px] text-slate-700 hover:bg-slate-50"
-        >
-          <RefreshCw className={`size-3.5 ${sibuk === "muat" ? "animate-spin" : ""}`} />
-          Segarkan
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={sibuk === "sinkron-tarif"}
+            onClick={() => void sinkronTarifRiver()}
+            className="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-3 py-1 text-[12px] font-medium text-blue-800 hover:bg-blue-100 disabled:opacity-50"
+          >
+            <CloudDownload className="size-3.5" />
+            {sibuk === "sinkron-tarif" ? "Menyinkronkan…" : "Sinkronkan Tarif Resmi River"}
+          </button>
+          <button
+            type="button"
+            disabled={sibuk === "muat"}
+            onClick={() => void muatUlang()}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1 text-[12px] text-slate-700 hover:bg-slate-50"
+          >
+            <RefreshCw className={`size-3.5 ${sibuk === "muat" ? "animate-spin" : ""}`} />
+            Segarkan
+          </button>
+        </div>
       </div>
 
-      {/* 1. Panel Kesehatan Saldo River AI */}
+      {/* 1. Panel Live River Console API + Kesehatan Saldo */}
       <section aria-labelledby="judul-saldo-river" className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 id="judul-saldo-river" className="text-[15px] font-semibold text-slate-900">
-              Kesehatan Saldo River AI
+              Saldo &amp; Status Live River Console
             </h2>
             <p className="text-[12px] text-slate-600">
-              Total top-up + penyesuaian ledger dikurangi akumulasi biaya terhitung River AI (kurs acuan {rupiah(Math.round(kurs))}/USD).
+              Terhubung ke <code className="rounded bg-slate-100 px-1">console.river.ai/api/billing/balance</code> dan{" "}
+              <code className="rounded bg-slate-100 px-1">/api/usage/live</code> (kurs acuan {rupiah(Math.round(kurs))}/USD).
             </p>
           </div>
           <Tag color={statusSaldo.warna}>{statusSaldo.label}</Tag>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3.5">
-            <p className="text-[11px] uppercase tracking-wider text-slate-500">Estimasi Sisa Saldo River</p>
-            <p className="mt-1 text-[22px] font-bold text-slate-900 tabular-nums">{formatUsd(saldo.sisaSaldoUsd, 2)}</p>
-            <p className="text-[12px] text-slate-600 tabular-nums">≈ {rupiah(estimasiSaldoRp)}</p>
-          </div>
-
-          <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3.5">
-            <p className="text-[11px] uppercase tracking-wider text-slate-500">Ledger vs Pemakaian</p>
-            <p className="mt-1 font-semibold text-slate-900 tabular-nums">
-              Masuk {formatUsd(saldo.totalLedgerUsd, 2)} · Terpakai {formatUsd(saldo.totalBiayaRiverUsd, 4)}
+          <div className="rounded-md border border-blue-200 bg-blue-50/40 p-3.5">
+            <p className="text-[11px] uppercase tracking-wider text-slate-600">
+              {riverSaldoLive ? "Saldo Wallet River (Live)" : "Estimasi Saldo Ledger"}
             </p>
-            <p className="text-[12px] text-slate-600 tabular-nums">
-              Top-up {formatUsd(saldo.totalTopupUsd, 2)} · Penyesuaian {formatUsd(saldo.totalPenyesuaianUsd, 2)}
-            </p>
-          </div>
-
-          <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3.5">
-            <p className="text-[11px] uppercase tracking-wider text-slate-500">Rata-rata Pemakaian Harian</p>
-            <p className="mt-1 font-semibold text-slate-900 tabular-nums">
-              7h: {formatUsd(saldo.rataHarian7Usd, 4)}/hari
-            </p>
-            <p className="text-[12px] text-slate-600 tabular-nums">
-              30h: {formatUsd(saldo.rataHarian30Usd, 4)}/hari
-            </p>
-          </div>
-
-          <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3.5">
-            <p className="text-[11px] uppercase tracking-wider text-slate-500">Proyeksi Runway</p>
             <p className="mt-1 text-[22px] font-bold text-slate-900 tabular-nums">
-              {saldo.runwayHari !== null ? `${saldo.runwayHari} hari` : "—"}
+              {formatUsd(saldoUtamaUsd, 4)}
             </p>
-            <p className="text-[12px] text-slate-600">Berdasarkan laju 7 hari terakhir</p>
+            <p className="text-[12px] text-slate-600 tabular-nums">
+              ≈ {rupiah(Math.round(saldoUtamaUsd * kurs))}
+              {riverSaldoLive && ` · tersedia ${formatUsd(riverSaldoLive.availableUsd, 2)}`}
+            </p>
+            {!river.saldo.ok && <p className="mt-1 text-[11px] text-amber-800">{river.saldo.galat}</p>}
+          </div>
+
+          <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3.5">
+            <p className="text-[11px] uppercase tracking-wider text-slate-500">Ledger vs Catatan Server</p>
+            <p className="mt-1 font-semibold text-slate-900 tabular-nums">
+              Ledger {formatUsd(saldo.totalLedgerUsd, 2)} · Pakai {formatUsd(saldo.totalBiayaRiverUsd, 4)}
+            </p>
+            <p className="text-[12px] text-slate-600 tabular-nums">
+              Sisa versi ledger: {formatUsd(saldo.sisaSaldoUsd, 2)} ({rupiah(estimasiSaldoRp)})
+            </p>
+          </div>
+
+          <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3.5">
+            <p className="text-[11px] uppercase tracking-wider text-slate-500">Usage Live River (24 Jam)</p>
+            {river.live.ok ? (
+              <>
+                <p className="mt-1 font-semibold text-slate-900 tabular-nums">
+                  {(river.live.totalInputTokens + river.live.totalOutputTokens).toLocaleString("id-ID")} token
+                </p>
+                <p className="text-[12px] text-slate-600 tabular-nums">
+                  Sukses {river.live.errors.success} · Gagal/429{" "}
+                  {river.live.errors.rateLimited + river.live.errors.clientError + river.live.errors.serverError + river.live.errors.timeout}
+                </p>
+              </>
+            ) : (
+              <p className="mt-1 text-[12px] text-amber-800">{river.live.galat}</p>
+            )}
+          </div>
+
+          <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3.5">
+            <p className="text-[11px] uppercase tracking-wider text-slate-500">Proyeksi Runway (Laju 7h)</p>
+            <p className="mt-1 text-[22px] font-bold text-slate-900 tabular-nums">
+              {runwayLive !== null ? `${runwayLive} hari` : "—"}
+            </p>
+            <p className="text-[12px] text-slate-600 tabular-nums">
+              7h: {formatUsd(saldo.rataHarian7Usd, 4)}/hari · 30h: {formatUsd(saldo.rataHarian30Usd, 4)}/hari
+            </p>
           </div>
         </div>
       </section>
 
-      {/* 2. Ringkasan Token, Cache Hit, Overhead & Margin */}
+      {/* 2. Harga Tambahan Layanan & Rumus Kredit Pengguna */}
+      <section aria-labelledby="judul-harga-layanan" className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
+        <div>
+          <h2 id="judul-harga-layanan" className="text-[15px] font-semibold text-slate-900">
+            Harga Tambahan Layanan &amp; Rumus Kredit Pengguna
+          </h2>
+          <p className="text-[12px] text-slate-600">
+            Menentukan bagaimana biaya dasar token dari tarif resmi diubah menjadi potongan kredit pengguna serta ditampilkan secara transparan di halaman <code className="rounded bg-slate-100 px-1">/langganan</code>.
+          </p>
+        </div>
+
+        <form onSubmit={simpanHargaLayanan} className="grid gap-3 rounded-md border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-3">
+          <label className="block">
+            <span className="text-[11px] font-medium text-slate-600">Mode Perhitungan Kredit</span>
+            <select
+              value={harga.mode}
+              onChange={(e) => setHarga({ ...harga, mode: e.target.value as HargaLayananKredit["mode"] })}
+              className={inputClass}
+            >
+              <option value="tarif_plus_layanan">Tarif Token Resmi + Tambahan Layanan</option>
+              <option value="pengali_tetap">Rumus Pengali Model Tetap (Bawaan Lama)</option>
+            </select>
+          </label>
+
+          <label className="block">
+            <span className="text-[11px] font-medium text-slate-600">Kurs Acuan (IDR / USD)</span>
+            <input
+              type="number"
+              min="1000"
+              step="100"
+              required
+              value={harga.kursIdr}
+              onChange={(e) => setHarga({ ...harga, kursIdr: Number(e.target.value) })}
+              className={inputClass}
+            />
+          </label>
+
+          <label className="block">
+            <span className="text-[11px] font-medium text-slate-600">Nilai per 1 Kredit (IDR)</span>
+            <input
+              type="number"
+              min="1"
+              step="1"
+              required
+              value={harga.nilaiPerKreditIdr}
+              onChange={(e) => setHarga({ ...harga, nilaiPerKreditIdr: Number(e.target.value) })}
+              className={inputClass}
+            />
+          </label>
+
+          <label className="block">
+            <span className="text-[11px] font-medium text-slate-600">Tambahan Layanan / Margin (%)</span>
+            <input
+              type="number"
+              min="0"
+              step="1"
+              required
+              value={harga.markupPersen}
+              onChange={(e) => setHarga({ ...harga, markupPersen: Number(e.target.value) })}
+              className={inputClass}
+            />
+          </label>
+
+          <label className="block">
+            <span className="text-[11px] font-medium text-slate-600">Biaya Tetap per Panggilan (IDR)</span>
+            <input
+              type="number"
+              min="0"
+              step="1"
+              required
+              value={harga.biayaTetapIdr}
+              onChange={(e) => setHarga({ ...harga, biayaTetapIdr: Number(e.target.value) })}
+              className={inputClass}
+            />
+          </label>
+
+          <label className="block">
+            <span className="text-[11px] font-medium text-slate-600">Minimal Kredit per Panggilan</span>
+            <input
+              type="number"
+              min="1"
+              step="1"
+              required
+              value={harga.minimalKredit}
+              onChange={(e) => setHarga({ ...harga, minimalKredit: Number(e.target.value) })}
+              className={inputClass}
+            />
+          </label>
+
+          <div className="sm:col-span-3 rounded-md border border-slate-200 bg-white p-3 space-y-2">
+            <p className="text-[12px] font-medium text-slate-800">
+              Pratinjau Perhitungan ({tarifContoh.model}: ${tarifContoh.hargaInput1m}/1M in · ${tarifContoh.hargaCache1m}/1M cache · ${tarifContoh.hargaOutput1m}/1M out)
+            </p>
+            <div className="grid gap-2 sm:grid-cols-3 text-[12px] tabular-nums">
+              {contohSimulasi.map((s) => (
+                <div key={s.nama} className="rounded border border-slate-100 bg-slate-50/70 p-2.5">
+                  <p className="font-semibold text-slate-900">{s.nama}</p>
+                  <p className="text-[11px] text-slate-500">
+                    {s.inputBaru} in + {s.cache} cache + {s.output} out ({formatUsd(s.biayaUsd, 5)})
+                  </p>
+                  <p className="mt-1 text-slate-700">
+                    {s.dasarIdr != null && s.layananIdr != null ? (
+                      <>
+                        Dasar Rp {s.dasarIdr.toFixed(1)} + Layanan Rp {s.layananIdr.toFixed(1)} →{" "}
+                        <strong className="text-blue-700">{s.kredit} kredit</strong>
+                      </>
+                    ) : (
+                      <>
+                        Rumus tetap → <strong className="text-blue-700">{s.kredit} kredit</strong>
+                      </>
+                    )}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="sm:col-span-3 flex flex-wrap items-center gap-2">
+            <button
+              type="submit"
+              disabled={sibuk === "harga-layanan"}
+              className="rounded-md bg-slate-900 px-3.5 py-1.5 font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+            >
+              {sibuk === "harga-layanan" ? "Menyimpan…" : "Simpan Pengaturan Harga Layanan"}
+            </button>
+            <span className="text-[12px] text-slate-500">
+              Berlaku langsung untuk panggilan AI berikutnya dan tampil di halaman /langganan.
+            </span>
+          </div>
+        </form>
+      </section>
+
+      {/* 3. Ringkasan Token, Cache Hit, Overhead & Margin */}
       <section aria-label="Metrik token dan margin" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-1">
           <p className="text-[12px] font-medium text-slate-600">Total Panggilan ({hari} hari)</p>
@@ -393,7 +721,7 @@ export function DashboardToken({ awal }: { awal: DataTokenAdmin }) {
         </div>
       </section>
 
-      {/* 3. Tren Harian */}
+      {/* 4. Tren Harian */}
       <section aria-labelledby="judul-tren" className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">
         <div>
           <h2 id="judul-tren" className="text-[15px] font-semibold text-slate-900">
@@ -459,7 +787,7 @@ export function DashboardToken({ awal }: { awal: DataTokenAdmin }) {
         )}
       </section>
 
-      {/* 4. Margin per Fitur/Model & Perbandingan Konfig Penyedia */}
+      {/* 5. Margin per Fitur/Model & Perbandingan Konfig Penyedia */}
       <div className="grid gap-4 lg:grid-cols-2">
         <section aria-labelledby="judul-per-fitur" className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">
           <h2 id="judul-per-fitur" className="text-[15px] font-semibold text-slate-900">
@@ -551,7 +879,7 @@ export function DashboardToken({ awal }: { awal: DataTokenAdmin }) {
         </section>
       </div>
 
-      {/* 5. Log Audit Request (tanpa teks pribadi pengguna) */}
+      {/* 6. Log Audit Request */}
       <section aria-labelledby="judul-log-audit" className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">
         <div>
           <h2 id="judul-log-audit" className="text-[15px] font-semibold text-slate-900">
@@ -589,12 +917,13 @@ export function DashboardToken({ awal }: { awal: DataTokenAdmin }) {
                       <span className="font-medium text-slate-900">{l.fitur}</span>
                       <span className="block font-mono text-[11px] text-slate-500">{l.model}</span>
                     </td>
-                    <td className="px-2.5 py-1.5 text-slate-700">
-                      {l.konfigLabel || l.penyedia}
-                    </td>
+                    <td className="px-2.5 py-1.5 text-slate-700">{l.konfigLabel || l.penyedia}</td>
                     <td className="px-2.5 py-1.5 font-mono text-[11px] text-slate-600">
                       {l.providerRequestId ? (
-                        <span title={l.providerRequestId}>{l.providerRequestId.slice(0, 22)}{l.providerRequestId.length > 22 ? "…" : ""}</span>
+                        <span title={l.providerRequestId}>
+                          {l.providerRequestId.slice(0, 22)}
+                          {l.providerRequestId.length > 22 ? "…" : ""}
+                        </span>
                       ) : (
                         <span className="text-slate-400">—</span>
                       )}
@@ -619,7 +948,7 @@ export function DashboardToken({ awal }: { awal: DataTokenAdmin }) {
         )}
       </section>
 
-      {/* 6. Manajemen Tarif Model */}
+      {/* 7. Manajemen Tarif Model */}
       <section aria-labelledby="judul-tarif" className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -627,28 +956,35 @@ export function DashboardToken({ awal }: { awal: DataTokenAdmin }) {
               Tarif Model (USD per 1 Juta Token)
             </h2>
             <p className="text-[12px] text-slate-600">
-              Perbarui sesuai tarif terbaru di <code className="rounded bg-slate-100 px-1">console.river.ai → Billing → Pricing</code>.
+              Sinkron otomatis dari <code className="rounded bg-slate-100 px-1">console.river.ai/api/public/pricing</code> atau ubah manual per model.
             </p>
           </div>
-          <button
-            type="button"
-            disabled={sibuk === "hitung-ulang"}
-            onClick={() => void hitungUlangBiaya()}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[12px] font-medium text-slate-700 hover:bg-slate-50"
-          >
-            <Calculator className="size-3.5" />
-            {sibuk === "hitung-ulang" ? "Menghitung…" : "Hitung Ulang Biaya Riwayat"}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={sibuk === "sinkron-tarif"}
+              onClick={() => void sinkronTarifRiver()}
+              className="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-3 py-1.5 text-[12px] font-medium text-blue-800 hover:bg-blue-100"
+            >
+              <CloudDownload className="size-3.5" />
+              Sinkron API River
+            </button>
+            <button
+              type="button"
+              disabled={sibuk === "hitung-ulang"}
+              onClick={() => void hitungUlangBiaya()}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[12px] font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <Calculator className="size-3.5" />
+              {sibuk === "hitung-ulang" ? "Menghitung…" : "Hitung Ulang Biaya Riwayat"}
+            </button>
+          </div>
         </div>
 
         <form onSubmit={simpanTarif} className="grid gap-2.5 rounded-md border border-slate-200 bg-slate-50/70 p-3.5 sm:grid-cols-6">
           <label className="block">
             <span className="text-[11px] font-medium text-slate-600">Penyedia</span>
-            <select
-              value={tarifPenyedia}
-              onChange={(e) => setTarifPenyedia(e.target.value as PenyediaTarif)}
-              className={inputClass}
-            >
+            <select value={tarifPenyedia} onChange={(e) => setTarifPenyedia(e.target.value as PenyediaTarif)} className={inputClass}>
               {PENYEDIA_TARIF.map((p) => (
                 <option key={p} value={p}>{p}</option>
               ))}
@@ -656,13 +992,7 @@ export function DashboardToken({ awal }: { awal: DataTokenAdmin }) {
           </label>
           <label className="block sm:col-span-2">
             <span className="text-[11px] font-medium text-slate-600">Nama Model</span>
-            <input
-              required
-              value={tarifModel}
-              onChange={(e) => setTarifModel(e.target.value)}
-              placeholder="deepseek-ai/DeepSeek-V4.1-Flash"
-              className={inputClass}
-            />
+            <input required value={tarifModel} onChange={(e) => setTarifModel(e.target.value)} placeholder="deepseek-ai/DeepSeek-V4.1-Flash" className={inputClass} />
           </label>
           <label className="block">
             <span className="text-[11px] font-medium text-slate-600">Input / 1M ($)</span>
@@ -681,11 +1011,7 @@ export function DashboardToken({ awal }: { awal: DataTokenAdmin }) {
             <input value={tarifCatatan} onChange={(e) => setTarifCatatan(e.target.value)} placeholder="Sumber tarif atau tanggal berlaku" className={inputClass} />
           </label>
           <div className="flex items-end sm:col-span-2">
-            <button
-              type="submit"
-              disabled={sibuk === "tarif"}
-              className="w-full rounded-md bg-slate-900 px-3 py-1.5 font-medium text-white hover:bg-slate-800 disabled:opacity-50"
-            >
+            <button type="submit" disabled={sibuk === "tarif"} className="w-full rounded-md bg-slate-900 px-3 py-1.5 font-medium text-white hover:bg-slate-800 disabled:opacity-50">
               {sibuk === "tarif" ? "Menyimpan…" : "Simpan Tarif"}
             </button>
           </div>
@@ -745,7 +1071,7 @@ export function DashboardToken({ awal }: { awal: DataTokenAdmin }) {
         </div>
       </section>
 
-      {/* 7. Ledger Top-Up & Rekonsiliasi CSV River Console */}
+      {/* 8. Ledger Top-Up & Rekonsiliasi River Console (API Exports + CSV Manual) */}
       <div className="grid gap-4 lg:grid-cols-2">
         <section aria-labelledby="judul-ledger" className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">
           <h2 id="judul-ledger" className="text-[15px] font-semibold text-slate-900">
@@ -789,11 +1115,7 @@ export function DashboardToken({ awal }: { awal: DataTokenAdmin }) {
               <span className="text-[11px] font-medium text-slate-600">Catatan (opsional)</span>
               <input value={ledgerCatatan} onChange={(e) => setLedgerCatatan(e.target.value)} placeholder="Keterangan top-up atau selisih" className={inputClass} />
             </label>
-            <button
-              type="submit"
-              disabled={sibuk === "ledger"}
-              className="sm:col-span-2 rounded-md bg-slate-900 px-3 py-1.5 font-medium text-white hover:bg-slate-800 disabled:opacity-50"
-            >
+            <button type="submit" disabled={sibuk === "ledger"} className="sm:col-span-2 rounded-md bg-slate-900 px-3 py-1.5 font-medium text-white hover:bg-slate-800 disabled:opacity-50">
               {sibuk === "ledger" ? "Menyimpan…" : "Catat Transaksi Ledger"}
             </button>
           </form>
@@ -803,9 +1125,7 @@ export function DashboardToken({ awal }: { awal: DataTokenAdmin }) {
               {data.ledger.slice(0, 10).map((l) => (
                 <li key={l.id} className="flex items-center justify-between gap-2 py-2">
                   <div>
-                    <span className="font-medium text-slate-900">
-                      {l.jenis} · {l.penyedia}
-                    </span>
+                    <span className="font-medium text-slate-900">{l.jenis} · {l.penyedia}</span>
                     <span className="ml-2 text-slate-500">{l.tanggal}</span>
                     {(l.referensi || l.catatan) && (
                       <p className="text-[11px] text-slate-500">{[l.referensi, l.catatan].filter(Boolean).join(" · ")}</p>
@@ -816,13 +1136,7 @@ export function DashboardToken({ awal }: { awal: DataTokenAdmin }) {
                       {l.jumlahUsd >= 0 ? "+" : ""}
                       {formatUsd(l.jumlahUsd, 2)}
                     </span>
-                    <button
-                      type="button"
-                      disabled={sibuk === l.id}
-                      onClick={() => void hapusLedger(l.id)}
-                      aria-label="Hapus entri ledger"
-                      className="rounded border border-red-200 p-1 text-red-700 hover:bg-red-50"
-                    >
+                    <button type="button" disabled={sibuk === l.id} onClick={() => void hapusLedger(l.id)} aria-label="Hapus entri ledger" className="rounded border border-red-200 p-1 text-red-700 hover:bg-red-50">
                       <Trash2 className="size-3" />
                     </button>
                   </div>
@@ -832,20 +1146,80 @@ export function DashboardToken({ awal }: { awal: DataTokenAdmin }) {
           )}
         </section>
 
-        <section aria-labelledby="judul-rekonsiliasi-csv" className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">
+        <section aria-labelledby="judul-rekonsiliasi-csv" className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
           <div>
             <h2 id="judul-rekonsiliasi-csv" className="text-[15px] font-semibold text-slate-900">
-              Impor CSV Usage &amp; Rekonsiliasi River Console
+              Rekonsiliasi Otomatis River Console &amp; Impor CSV
             </h2>
             <p className="text-[12px] text-slate-600">
-              Unggah atau tempel CSV ekspor dari <code className="rounded bg-slate-100 px-1">console.river.ai</code> untuk mencocokkan tagihan resmi vs hitungan server.
+              Tarik ekspor per-request langsung dari <code className="rounded bg-slate-100 px-1">/api/usage/requests/exports</code> atau tempel berkas CSV manual.
             </p>
           </div>
 
-          <form onSubmit={periksaCsv} className="space-y-2.5">
+          <form onSubmit={buatEksporRiverApi} className="grid gap-2 rounded-md border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-3">
+            <label className="block">
+              <span className="text-[11px] font-medium text-slate-600">Dari Tanggal (WIB)</span>
+              <input type="date" required value={eksporDari} onChange={(e) => setEksporDari(e.target.value)} className={inputClass} />
+            </label>
+            <label className="block">
+              <span className="text-[11px] font-medium text-slate-600">Sampai Tanggal (WIB)</span>
+              <input type="date" required value={eksporSampai} onChange={(e) => setEksporSampai(e.target.value)} className={inputClass} />
+            </label>
+            <div className="flex items-end">
+              <button
+                type="submit"
+                disabled={sibuk === "buat-ekspor"}
+                className="w-full rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+              >
+                {sibuk === "buat-ekspor" ? "Membuat…" : "Minta Ekspor River"}
+              </button>
+            </div>
+          </form>
+
+          {river.exports.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Daftar Ekspor River Terbaru</p>
+              <ul className="divide-y divide-slate-100 rounded border border-slate-100 text-[12px]">
+                {river.exports.slice(0, 5).map((ex) => (
+                  <li key={ex.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                    <div>
+                      <span className="font-mono text-[11px] text-slate-800">{ex.start.slice(0, 10)} → {ex.end.slice(0, 10)}</span>
+                      <span className="ml-2"><Tag color={statusWarna(ex.status)}>{ex.status}</Tag></span>
+                      {ex.requests_written != null && <span className="ml-2 text-[11px] text-slate-500">{ex.requests_written} baris</span>}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={sibuk === `tarik-${ex.id}`}
+                      onClick={() => void tarikEksporRiverApi(ex.id)}
+                      className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      {sibuk === `tarik-${ex.id}` ? "Menarik…" : "Tarik & Cocokkan"}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {hasilEksporApi && (
+            <div className="rounded-md border border-emerald-200 bg-emerald-50/60 p-3 space-y-1.5 text-[12px]">
+              <p className="font-semibold text-slate-900">
+                Sinkronisasi Ekspor River ({hasilEksporApi.csv.dariTanggal} s.d. {hasilEksporApi.csv.sampaiTanggal})
+              </p>
+              <p className="text-slate-700 tabular-nums">
+                CSV Resmi: <strong>{formatUsd(hasilEksporApi.csv.totalUsd, 5)}</strong> ({hasilEksporApi.csv.jumlahBaris} baris) ·
+                Server: <strong>{formatUsd(hasilEksporApi.server.biayaUsd, 5)}</strong> ({hasilEksporApi.server.panggilan} panggilan)
+              </p>
+              <p className="text-slate-700">
+                Cocok by <code className="rounded bg-white px-1">request_id</code>: {hasilEksporApi.penerapan.cocok} baris ({hasilEksporApi.penerapan.diperbarui} diperbarui).
+              </p>
+            </div>
+          )}
+
+          <form onSubmit={periksaCsv} className="space-y-2 border-t border-slate-100 pt-3">
             <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-[12px] font-medium text-slate-700 hover:bg-slate-50">
               <Upload className="size-3.5" />
-              Pilih berkas CSV
+              Atau pilih berkas CSV manual
               <input
                 type="file"
                 accept=".csv,text/csv"
@@ -857,19 +1231,15 @@ export function DashboardToken({ awal }: { awal: DataTokenAdmin }) {
               />
             </label>
             <textarea
-              rows={5}
+              rows={3}
               required
               value={csvTeks}
               onChange={(e) => setCsvTeks(e.target.value)}
-              placeholder="Tempel isi CSV dari River Console (header mis. date,model,prompt_tokens,completion_tokens,cached_tokens,cost_usd)"
-              className="w-full rounded-md border border-slate-200 bg-slate-50/60 p-2.5 font-mono text-[11px] text-slate-800"
+              placeholder="Tempel isi CSV dari River Console bila ingin membandingkan secara manual"
+              className="w-full rounded-md border border-slate-200 bg-slate-50/60 p-2 font-mono text-[11px] text-slate-800"
             />
-            <button
-              type="submit"
-              disabled={sibuk === "csv"}
-              className="rounded-md bg-slate-900 px-3.5 py-1.5 font-medium text-white hover:bg-slate-800 disabled:opacity-50"
-            >
-              {sibuk === "csv" ? "Memeriksa…" : "Bandingkan dengan Server"}
+            <button type="submit" disabled={sibuk === "csv"} className="rounded-md bg-slate-900 px-3.5 py-1.5 font-medium text-white hover:bg-slate-800 disabled:opacity-50">
+              {sibuk === "csv" ? "Memeriksa…" : "Bandingkan CSV Manual"}
             </button>
           </form>
 
@@ -899,7 +1269,14 @@ export function DashboardToken({ awal }: { awal: DataTokenAdmin }) {
                 <button
                   type="button"
                   disabled={sibuk === "catat-csv"}
-                  onClick={() => void catatSelisihCsv()}
+                  onClick={() =>
+                    void catatSelisihCsv(
+                      hasilCsv.selisihSaldoUsd,
+                      hasilCsv.rentang.dari,
+                      hasilCsv.rentang.sampai,
+                      `Rekonsiliasi CSV (${hasilCsv.csv.jumlahBaris} baris): CSV $${hasilCsv.csv.totalUsd} vs server $${hasilCsv.server.biayaUsd}`,
+                    )
+                  }
                   className="rounded-md bg-blue-600 px-3 py-1 font-medium text-white hover:bg-blue-700"
                 >
                   {sibuk === "catat-csv" ? "Menyimpan…" : "Catat Selisih ke Ledger"}

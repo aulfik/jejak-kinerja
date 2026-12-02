@@ -1,12 +1,12 @@
 import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/notion/ui";
 import { ambilKredit } from "@/lib/kredit-server";
-import { rupiah } from "@/lib/kredit";
+import { rupiah, uraiHargaLayanan } from "@/lib/kredit";
 import { DaftarPaket } from "@/components/kredit-habis";
 import { ambilKontakAdmin } from "@/lib/kontak-server";
 import { FileDown } from "lucide-react";
 import { NavPengaturan } from "../pengaturan/nav-pengaturan";
-import { RiwayatKredit, type ItemMutasiKredit } from "./riwayat-kredit";
+import { RiwayatKredit, type ItemMutasiKredit, type TarifPublikItem } from "./riwayat-kredit";
 
 export const metadata = { title: "Kredit & Paket · Jejak Kinerja" };
 
@@ -15,7 +15,15 @@ const waktu = (t: string) =>
 
 export default async function HalamanLangganan() {
   const supabase = await createClient();
-  const [kredit, { data: mutasi }, { data: bayar }, { data: pemakaianAi }, kontakAdmin] = await Promise.all([
+  const [
+    kredit,
+    { data: mutasi },
+    { data: bayar },
+    { data: pemakaianAi },
+    { data: hargaRow },
+    { data: tarifPublikRaw },
+    kontakAdmin,
+  ] = await Promise.all([
     ambilKredit(supabase),
     supabase
       .from("kredit_mutasi")
@@ -28,18 +36,29 @@ export default async function HalamanLangganan() {
       .order("created_at", { ascending: false }),
     supabase
       .from("ai_usage")
-      .select("permintaan_id, fitur, model, input_tokens, cache_read_tokens, output_tokens")
+      .select("permintaan_id, fitur, model, input_tokens, cache_read_tokens, output_tokens, biaya_dasar_idr, biaya_layanan_idr")
       .eq("tagih", true)
       .neq("model", "reservasi")
       .order("created_at", { ascending: false })
       .limit(100),
+    supabase.from("pengaturan_aplikasi").select("nilai").eq("kunci", "harga_layanan_kredit").maybeSingle(),
+    supabase.rpc("daftar_tarif_publik"),
     ambilKontakAdmin(),
   ]);
   const saldo = kredit?.saldo ?? 0;
+  const hargaLayanan = uraiHargaLayanan(hargaRow?.nilai);
+  const tarifPublik = Array.isArray(tarifPublikRaw) ? (tarifPublikRaw as TarifPublikItem[]) : [];
 
   const petaToken = new Map<
     string,
-    { model: string; inputBaru: number; cacheRead: number; output: number }
+    {
+      model: string;
+      inputBaru: number;
+      cacheRead: number;
+      output: number;
+      biayaDasarIdr: number | null;
+      biayaLayananIdr: number | null;
+    }
   >();
   for (const a of pemakaianAi ?? []) {
     if (!a.permintaan_id) continue;
@@ -49,13 +68,24 @@ export default async function HalamanLangganan() {
     const cacheRead = Number(a.cache_read_tokens ?? 0);
     const inputBaru = Math.max(Number(a.input_tokens ?? 0) - (isClaude ? 0 : cacheRead), 0);
     const output = Number(a.output_tokens ?? 0);
+    const dasar = a.biaya_dasar_idr != null ? Number(a.biaya_dasar_idr) : null;
+    const layanan = a.biaya_layanan_idr != null ? Number(a.biaya_layanan_idr) : null;
     const ada = petaToken.get(kunci);
     if (ada) {
       ada.inputBaru += inputBaru;
       ada.cacheRead += cacheRead;
       ada.output += output;
+      if (dasar != null) ada.biayaDasarIdr = (ada.biayaDasarIdr ?? 0) + dasar;
+      if (layanan != null) ada.biayaLayananIdr = (ada.biayaLayananIdr ?? 0) + layanan;
     } else {
-      petaToken.set(kunci, { model, inputBaru, cacheRead, output });
+      petaToken.set(kunci, {
+        model,
+        inputBaru,
+        cacheRead,
+        output,
+        biayaDasarIdr: dasar,
+        biayaLayananIdr: layanan,
+      });
     }
   }
 
@@ -140,7 +170,7 @@ export default async function HalamanLangganan() {
         <h2 id="judul-riwayat" className="text-[15px] font-semibold text-slate-800">
           Riwayat kredit
         </h2>
-        <RiwayatKredit daftar={daftarMutasi} />
+        <RiwayatKredit daftar={daftarMutasi} hargaLayanan={hargaLayanan} tarifPublik={tarifPublik} />
       </section>
     </div>
   );

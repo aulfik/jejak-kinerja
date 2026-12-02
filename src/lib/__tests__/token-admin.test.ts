@@ -27,7 +27,23 @@ describe("token-admin", () => {
       totalInputTokens: 5000,
       totalOutputTokens: 900,
       totalCacheTokens: 3500,
+      perRequest: [],
     });
+  });
+
+  it("mengurai format ekspor resmi River Console per request_id", () => {
+    const csv = [
+      "request_id,created_at,model,api_key_id,api_key_name,type,input_tokens,cached_input_tokens,output_tokens,training_tokens,billing,cost_usd",
+      "rv_req_1,2026-12-02T01:00:00Z,deepseek-ai/DeepSeek-V4.1-Flash,k1,utama,inference,4000,3000,500,0,rated,0.000367",
+    ].join("\n");
+
+    const res = uraiCsvRiverConsole(csv);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data.perRequest).toEqual([
+      { requestId: "rv_req_1", costUsd: 0.000367, billing: "rated" },
+    ]);
+    expect(res.data.totalCacheTokens).toBe(3000);
   });
 
   it("menolak CSV kosong atau tanpa kolom token/biaya", () => {

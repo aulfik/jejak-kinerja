@@ -1,6 +1,58 @@
+import { z } from "zod";
+
 // Sistem kredit (keputusan 10 November 2026): kredit dipotong sesuai token AI yang terpakai, paket kredit tidak
 // hangus, 100 kredit gratis untuk akun baru. Pemotongan sebenarnya terjadi di database (trigger ai_usage_tagih,
-// migrasi 0020); fungsi di sini cermin rumusnya untuk tampilan dan uji.
+// migrasi 0020 & perluasan harga layanan 0035); fungsi di sini cermin rumusnya untuk tampilan dan uji.
+
+export interface HargaLayananKredit {
+  mode: "tarif_plus_layanan" | "pengali_tetap";
+  kursIdr: number;
+  nilaiPerKreditIdr: number;
+  markupPersen: number;
+  biayaTetapIdr: number;
+  minimalKredit: number;
+}
+
+export const HARGA_LAYANAN_BAWAAN: HargaLayananKredit = {
+  mode: "tarif_plus_layanan",
+  kursIdr: 16500,
+  nilaiPerKreditIdr: 20,
+  markupPersen: 100,
+  biayaTetapIdr: 0,
+  minimalKredit: 1,
+};
+
+export const SkemaHargaLayananKredit = z.object({
+  mode: z.enum(["tarif_plus_layanan", "pengali_tetap"]),
+  kursIdr: z.coerce.number().min(1000).max(1_000_000),
+  nilaiPerKreditIdr: z.coerce.number().min(1).max(100_000),
+  markupPersen: z.coerce.number().min(0).max(10_000),
+  biayaTetapIdr: z.coerce.number().min(0).max(100_000),
+  minimalKredit: z.coerce.number().int().min(1).max(1000),
+});
+
+export function uraiHargaLayanan(raw: unknown): HargaLayananKredit {
+  const parsed = SkemaHargaLayananKredit.safeParse(raw);
+  return parsed.success ? parsed.data : HARGA_LAYANAN_BAWAAN;
+}
+
+/** Cermin public.hitung_kredit_layanan untuk pratinjau admin & rincian di /langganan. */
+export function hitungKreditDariBiaya(
+  biayaUsd: number | null,
+  harga: HargaLayananKredit,
+  fallbackArgs?: { model: string; input: number; output: number; cache: number },
+): { kredit: number; dasarIdr: number | null; layananIdr: number | null } {
+  if (harga.mode === "tarif_plus_layanan" && biayaUsd != null && biayaUsd >= 0) {
+    const dasarIdr = Number((biayaUsd * harga.kursIdr).toFixed(4));
+    const layananIdr = Number(((dasarIdr * harga.markupPersen) / 100 + harga.biayaTetapIdr).toFixed(4));
+    const kredit = Math.max(harga.minimalKredit, Math.ceil((dasarIdr + layananIdr) / harga.nilaiPerKreditIdr));
+    return { kredit, dasarIdr, layananIdr };
+  }
+  const kredit = fallbackArgs
+    ? kreditDariToken(fallbackArgs.model, fallbackArgs.input, fallbackArgs.output, fallbackArgs.cache)
+    : 0;
+  return { kredit, dasarIdr: null, layananIdr: null };
+}
 
 export type FiturKredit =
   | "log"

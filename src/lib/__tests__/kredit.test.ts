@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { kreditDariToken, pesanKreditKurang, rupiah } from "../kredit";
+import { HARGA_LAYANAN_BAWAAN, hitungKreditDariBiaya, kreditDariToken, pesanKreditKurang, rupiah } from "../kredit";
 
 describe("kreditDariToken (cermin SQL kredit_dari_token)", () => {
   it("rata-rata pemakaian DeepSeek di lokal", () => {
@@ -14,6 +14,19 @@ describe("kreditDariToken (cermin SQL kredit_dari_token)", () => {
   it("tanpa token → 0; sedikit token → 1", () => {
     expect(kreditDariToken("palsu", 0, 0, 0)).toBe(0);
     expect(kreditDariToken("palsu", 10, 5, 0)).toBe(1);
+  });
+  it("menghitung kredit dari biaya resmi + harga tambahan layanan", () => {
+    // $0.001 * 16500 = Rp 16.5 dasar; +100% layanan = Rp 16.5; total Rp 33 -> ceil(33 / 20) = 2 kredit
+    const res = hitungKreditDariBiaya(0.001, HARGA_LAYANAN_BAWAAN);
+    expect(res).toEqual({ kredit: 2, dasarIdr: 16.5, layananIdr: 16.5 });
+
+    // Mode pengali tetap fallback ke kreditDariToken
+    const tetap = hitungKreditDariBiaya(
+      0.001,
+      { ...HARGA_LAYANAN_BAWAAN, mode: "pengali_tetap" },
+      { model: "deepseek-ai/DeepSeek-V4.1-Flash", input: 8017, output: 569, cache: 6096 },
+    );
+    expect(tetap).toEqual({ kredit: 2, dasarIdr: null, layananIdr: null });
   });
 });
 
