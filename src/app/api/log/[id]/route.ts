@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { tentukanRhkLog } from "@/lib/rhk-log";
+import { picuWebhookPengguna } from "@/lib/webhook-server";
 
 const MasukanEdit = z
   .object({
@@ -62,6 +63,23 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 
   if (error) return NextResponse.json({ galat: "Gagal memperbarui log." }, { status: 500 });
   if (!count) return NextResponse.json({ galat: "Log tidak ditemukan." }, { status: 404 });
+
+  void picuWebhookPengguna({
+    userId: user.id,
+    event: "log.diperbarui",
+    payload: {
+      logId: id,
+      tanggal: m.tanggal,
+      rhkId: rhk.rhkId,
+      menungguRhk: rhk.menunggu,
+      namaAktivitas: m.namaAktivitas,
+      kuantitas: m.isHoliday ? null : (m.kuantitas ?? 1),
+      satuan: m.isHoliday ? null : (m.satuan ?? "Kegiatan"),
+      isHoliday: m.isHoliday,
+      saluran: "web",
+    },
+    ringkasan: `${m.tanggal} · ${m.namaAktivitas}`,
+  });
 
   return NextResponse.json({ ok: true });
 }

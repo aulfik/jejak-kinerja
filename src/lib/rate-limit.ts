@@ -33,6 +33,13 @@ export const BATAS_OAUTH_MCP: KonfigRateLimit = {
   maksKonkurensi: 5,
 };
 
+export const BATAS_WEBHOOK_UJI: KonfigRateLimit = {
+  nama: "webhook_uji",
+  maksPerJendela: 10,
+  jendelaMs: 60_000,
+  maksKonkurensi: 2,
+};
+
 export type HasilRateLimit =
   | {
       ok: true;

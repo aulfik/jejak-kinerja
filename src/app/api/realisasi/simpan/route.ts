@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { PERIODE } from "@/lib/periode";
+import { picuWebhookPengguna } from "@/lib/webhook-server";
 
 const Masukan = z.object({
   rhkId: z.string().uuid(),
@@ -31,5 +32,19 @@ export async function POST(request: Request) {
     { onConflict: "rhk_id,periode,tahun" },
   );
   if (error) return NextResponse.json({ galat: "Gagal menyimpan realisasi." }, { status: 500 });
+
+  void picuWebhookPengguna({
+    userId: user.id,
+    event: "realisasi.tersimpan",
+    payload: {
+      rhkId: m.rhkId,
+      periode: m.periode,
+      tahun: m.tahun,
+      panjangKarakter: m.teks.length,
+      saluran: "web",
+    },
+    ringkasan: `${m.periode} ${m.tahun} · RHK ${m.rhkId.slice(0, 8)}`,
+  });
+
   return NextResponse.json({ ok: true });
 }

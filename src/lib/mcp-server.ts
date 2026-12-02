@@ -31,6 +31,7 @@ import { siapkanKonteksRealisasi } from "@/lib/realisasi-konteks";
 import { tentukanRhkLog } from "@/lib/rhk-log";
 import { tahunDari } from "@/lib/tahun";
 import { buangIdInternal } from "@/lib/usulan-log";
+import { picuWebhookPengguna } from "@/lib/webhook-server";
 
 const DAFTAR_SKILL: NamaSkill[] = [
   "log-harian",
@@ -1031,6 +1032,23 @@ export function buatServerMcp(konteks: {
           .eq("user_id", userId);
       }
 
+      void picuWebhookPengguna({
+        userId,
+        event: "log.tersimpan",
+        payload: {
+          logId: log.id,
+          tanggal: log.tanggal,
+          rhkId: log.rhk_id,
+          menungguRhk: log.menunggu_rhk,
+          namaAktivitas: log.nama_aktivitas,
+          kuantitas: args.isHoliday ? null : args.kuantitas,
+          satuan: args.isHoliday ? null : args.satuan,
+          isHoliday: args.isHoliday,
+          saluran: "mcp",
+        },
+        ringkasan: `${String(log.tanggal)} · ${String(log.nama_aktivitas)}`,
+      });
+
       return teksTerstruktur({ ok: true, log, persetujuan: args.ringkasanPersetujuan });
     },
   );
@@ -1135,6 +1153,23 @@ export function buatServerMcp(konteks: {
         .single();
 
       if (error || !logBaru) return galatTool("Gagal memperbarui log di database.");
+
+      void picuWebhookPengguna({
+        userId,
+        event: "log.diperbarui",
+        payload: {
+          logId: logBaru.id,
+          tanggal: logBaru.tanggal,
+          rhkId: logBaru.rhk_id,
+          menungguRhk: logBaru.menunggu_rhk,
+          namaAktivitas: logBaru.nama_aktivitas,
+          kuantitas: logBaru.kuantitas,
+          satuan: logBaru.satuan,
+          saluran: "mcp",
+        },
+        ringkasan: `${String(logBaru.tanggal)} · ${String(logBaru.nama_aktivitas)}`,
+      });
+
       return teksTerstruktur({ ok: true, log: logBaru, persetujuan: args.ringkasanPersetujuan });
     },
   );
@@ -1193,6 +1228,20 @@ export function buatServerMcp(konteks: {
       );
 
       if (error) return galatTool("Gagal menyimpan narasi realisasi.");
+
+      void picuWebhookPengguna({
+        userId,
+        event: "realisasi.tersimpan",
+        payload: {
+          rhkId: targetRhkId,
+          periode: args.periode,
+          tahun: args.tahun,
+          panjangKarakter: args.teks.length,
+          saluran: "mcp",
+        },
+        ringkasan: `${args.periode} ${args.tahun} · RHK ${targetRhkId.slice(0, 8)}`,
+      });
+
       return teksTerstruktur({ ok: true, rhkId: targetRhkId, periode: args.periode, tahun: args.tahun });
     },
   );

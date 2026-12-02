@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import type { DrafLog } from "@/lib/ai/log";
 import { tentukanRhkLog } from "@/lib/rhk-log";
+import { picuWebhookPengguna } from "@/lib/webhook-server";
 
 const Masukan = z
   .object({
@@ -76,6 +77,23 @@ export async function POST(request: Request) {
       await supabase.from("chat_messages").update({ draf }).eq("id", m.pesanId);
     }
   }
+
+  void picuWebhookPengguna({
+    userId: user.id,
+    event: "log.tersimpan",
+    payload: {
+      logId: log.id,
+      tanggal: m.tanggal,
+      rhkId: rhk.rhkId,
+      menungguRhk: rhk.menunggu,
+      namaAktivitas: m.namaAktivitas,
+      kuantitas: m.isHoliday ? null : m.kuantitas,
+      satuan: m.isHoliday ? null : m.satuan,
+      isHoliday: m.isHoliday,
+      saluran: "web",
+    },
+    ringkasan: `${m.tanggal} · ${m.namaAktivitas}`,
+  });
 
   return NextResponse.json({ id: log.id });
 }

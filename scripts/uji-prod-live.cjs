@@ -2,11 +2,13 @@
 // Verifikasi live HTTP produksi (read-only + validasi penolakan auth/keamanan).
 // Pakai:
 //   node scripts/uji-prod-live.cjs
-//   node scripts/uji-prod-live.cjs --dengan-jalur-a
+//   node scripts/uji-prod-live.cjs --dengan-jalur-a --dengan-jalur-b
 //   TARGET_URL=http://127.0.0.1:3000 node scripts/uji-prod-live.cjs
 
 const TARGET = (process.env.TARGET_URL || "https://jejakkinerja.id").replace(/\/+$/, "");
-const CEK_JALUR_A = process.argv.includes("--dengan-jalur-a");
+const CEK_SEMUA = process.argv.includes("--semua");
+const CEK_JALUR_A = CEK_SEMUA || process.argv.includes("--dengan-jalur-a");
+const CEK_JALUR_B = CEK_SEMUA || process.argv.includes("--dengan-jalur-b");
 
 const hasil = [];
 
@@ -168,6 +170,15 @@ async function utama() {
         pesanId: "00000000-0000-0000-0000-000000000000",
         indeks: 0,
       });
+    }
+
+    if (CEK_JALUR_B) {
+      await cekEndpoint("/api/integrasi/webhook", "GET");
+      await cekEndpoint("/api/integrasi/webhook/uji", "POST", {
+        id: "00000000-0000-0000-0000-000000000000",
+      });
+      await cekEndpoint("/api/admin/cron", "GET");
+      await cekEndpoint("/api/cron/pemeliharaan", "POST");
     }
   });
 

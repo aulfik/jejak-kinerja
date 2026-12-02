@@ -26,7 +26,8 @@
     "skill:uji": "node scripts/pantau/skill-uji.cjs",
     "skill:usul": "node scripts/pantau/skill-usul.cjs",
     "admin:bayar": "node scripts/admin-bayar.cjs",
-    "admin:tambah": "node scripts/admin-kelola.cjs"
+    "admin:tambah": "node scripts/admin-kelola.cjs",
+    "cron:pemeliharaan": "node scripts/cron-pemeliharaan.cjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.3.0",

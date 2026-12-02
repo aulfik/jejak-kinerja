@@ -7,7 +7,14 @@ import { konteksTahun } from "@/lib/tahun-server";
 import { NavPengaturan } from "../pengaturan/nav-pengaturan";
 import { KartuIntegrasi } from "./kartu-integrasi";
 import { KartuMcp } from "./kartu-mcp";
+import { KartuWebhook } from "./kartu-webhook";
 import type { BarisAuditMcp, BarisTokenMcp, StatusAuditMcp } from "@/lib/mcp-token";
+import type {
+  BarisWebhookDelivery,
+  BarisWebhookEndpoint,
+  EventWebhook,
+  EventWebhookAtauUji,
+} from "@/lib/webhook";
 
 export const metadata = { title: "Integrasi · Jejak Kinerja" };
 
@@ -33,6 +40,8 @@ export default async function HalamanIntegrasi({
     { data: kodeTelegram },
     { data: mcpTokensRaw },
     { data: mcpAuditRaw },
+    { data: webhookEndpointsRaw },
+    { data: webhookDeliveriesRaw },
     driveAwal,
     kontakAdmin,
   ] = await Promise.all([
@@ -61,6 +70,17 @@ export default async function HalamanIntegrasi({
       .select("id, token_id, token_nama, tool, status, durasi_ms, ringkasan, created_at")
       .order("created_at", { ascending: false })
       .limit(25),
+    supabase
+      .from("webhook_endpoint")
+      .select(
+        "id, nama, url, events, secret_hint, aktif, terakhir_kirim_at, status_terakhir, galat_terakhir, gagal_beruntun, created_at, updated_at",
+      )
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("webhook_delivery")
+      .select("id, endpoint_id, event, delivery_id, status_http, berhasil, percobaan, durasi_ms, galat, ringkasan, created_at")
+      .order("created_at", { ascending: false })
+      .limit(20),
     user ? ambilStatusDrive(supabase, user.id) : null,
     ambilKontakAdmin(),
   ]);
@@ -90,6 +110,47 @@ export default async function HalamanIntegrasi({
       createdAt: row.created_at as string,
     };
   });
+  const webhookEndpointsAwal: BarisWebhookEndpoint[] = (webhookEndpointsRaw ?? []).map((row) => {
+    const eventsRaw = Array.isArray(row.events) ? row.events : [];
+    const events = eventsRaw.filter(
+      (e): e is EventWebhook => e === "log.tersimpan" || e === "log.diperbarui" || e === "realisasi.tersimpan",
+    );
+    return {
+      id: row.id as string,
+      nama: row.nama as string,
+      url: row.url as string,
+      events,
+      secretHint: row.secret_hint as string,
+      aktif: Boolean(row.aktif),
+      terakhirKirimAt: (row.terakhir_kirim_at as string | null) ?? null,
+      statusTerakhir: (row.status_terakhir as number | null) ?? null,
+      galatTerakhir: (row.galat_terakhir as string | null) ?? null,
+      gagalBeruntun: Number(row.gagal_beruntun ?? 0),
+      createdAt: row.created_at as string,
+      updatedAt: row.updated_at as string,
+    };
+  });
+  const webhookDeliveriesAwal: BarisWebhookDelivery[] = (webhookDeliveriesRaw ?? []).map((row) => {
+    const ev = row.event as string;
+    const event: EventWebhookAtauUji =
+      ev === "log.tersimpan" || ev === "log.diperbarui" || ev === "realisasi.tersimpan" || ev === "webhook.uji"
+        ? ev
+        : "webhook.uji";
+    return {
+      id: row.id as string,
+      endpointId: row.endpoint_id as string,
+      event,
+      deliveryId: row.delivery_id as string,
+      statusHttp: (row.status_http as number | null) ?? null,
+      berhasil: Boolean(row.berhasil),
+      percobaan: Number(row.percobaan ?? 1),
+      durasiMs: (row.durasi_ms as number | null) ?? null,
+      galat: (row.galat as string | null) ?? null,
+      ringkasan: (row.ringkasan as string | null) ?? null,
+      createdAt: row.created_at as string,
+    };
+  });
+
   const appUrl =
     process.env.APP_URL?.trim() || process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://jejakkinerja.id";
 
@@ -105,7 +166,7 @@ export default async function HalamanIntegrasi({
       <PageHeader
         icon="🔌"
         title="Integrasi"
-        description="Pusat tautan Google Drive, ekspor kalender iCal (.ics), ekstensi portal e-Kinerja, Bot Telegram, dan Server MCP."
+        description="Pusat tautan Google Drive, kalender iCal (.ics), ekstensi portal e-Kinerja, Bot Telegram, Server MCP, dan Outbound Webhook."
       />
       <KartuIntegrasi
         folderAwal={profile?.folder_drive_utama ?? ""}
@@ -127,6 +188,7 @@ export default async function HalamanIntegrasi({
         }}
       />
       <KartuMcp tokensAwal={mcpTokensAwal} auditAwal={mcpAuditAwal} appUrl={appUrl} />
+      <KartuWebhook endpointsAwal={webhookEndpointsAwal} deliveriesAwal={webhookDeliveriesAwal} />
     </div>
   );
 }

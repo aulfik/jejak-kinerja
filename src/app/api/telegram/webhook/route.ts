@@ -16,6 +16,7 @@ import {
   unduhBerkasTelegram,
 } from "@/lib/telegram-server";
 import { transkripAudioServer } from "@/lib/transkrip-server";
+import { picuWebhookPengguna } from "@/lib/webhook-server";
 
 export const maxDuration = 120;
 
@@ -127,6 +128,17 @@ export async function POST(request: Request) {
       await kirimPesanTelegram({
         chatId,
         text: `✅ Tersimpan ke Log SKP (${resJson.kode ?? "-"} · ${resJson.tanggal ?? "-"}): ${resJson.nama ?? "Kegiatan"}`,
+      });
+      void picuWebhookPengguna({
+        userId: tautan.user_id as string,
+        event: "log.tersimpan",
+        payload: {
+          tanggal: resJson.tanggal ?? null,
+          rhkCode: resJson.kode ?? null,
+          namaAktivitas: resJson.nama ?? "Kegiatan",
+          saluran: "telegram",
+        },
+        ringkasan: `${resJson.tanggal ?? "-"} · ${resJson.nama ?? "Kegiatan"}`,
       });
     }
     return NextResponse.json({ ok: true, aksi: "setujui" });

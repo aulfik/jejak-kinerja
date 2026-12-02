@@ -5,6 +5,7 @@ import { ambilRencanaAktif } from "@/lib/data";
 import { autentikasiEkstensi } from "@/lib/ekstensi";
 import { tentukanRhkLog } from "@/lib/rhk-log";
 import { tahunDari } from "@/lib/tahun";
+import { picuWebhookPengguna } from "@/lib/webhook-server";
 
 const SkemaSetujuiEkstensi = z.object({
   pesanId: z.string().uuid(),
@@ -91,6 +92,23 @@ export async function POST(request: Request) {
     .update({ draf: { ...draf, tersimpan: tersimpanBaru } })
     .eq("id", pesanId)
     .eq("user_id", user.id);
+
+  void picuWebhookPengguna({
+    userId: user.id,
+    event: "log.tersimpan",
+    payload: {
+      logId: log.id,
+      tanggal: log.tanggal,
+      rhkId: log.rhk_id,
+      menungguRhk: log.menunggu_rhk,
+      namaAktivitas: log.nama_aktivitas,
+      kuantitas: entri.isHoliday ? null : entri.kuantitas,
+      satuan: entri.isHoliday ? null : entri.satuan,
+      isHoliday: entri.isHoliday,
+      saluran: "ekstensi",
+    },
+    ringkasan: `${String(log.tanggal)} · ${String(log.nama_aktivitas)}`,
+  });
 
   return NextResponse.json({ ok: true, log });
 }
