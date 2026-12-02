@@ -35,6 +35,8 @@ const LABEL_TW: Record<Exclude<Periode, "Tahunan">, { nama: string; rentang: str
   TW4: { nama: "Triwulan IV", rentang: "Okt – Des" },
 };
 
+export const metadata = { title: "Beranda · Jejak Kinerja" };
+
 export default async function Beranda() {
   const [supabase, { tahun: tahunDibuka, denganRencana, hariIni }] = await Promise.all([
     serverSupabase(),

@@ -24,6 +24,8 @@ const KIAT_LOG = (
 
 const PILIHAN = PERIODE.filter((p) => p !== "Tahunan") as Exclude<Periode, "Tahunan">[];
 
+export const metadata = { title: "Log Harian · Jejak Kinerja" };
+
 export default async function HalamanLog({
   searchParams,
 }: {

@@ -9,6 +9,8 @@ import { PetakanLog } from "./petakan-log";
 
 const BATAS = 500;
 
+export const metadata = { title: "Petakan RHK · Log Harian · Jejak Kinerja" };
+
 export default async function HalamanPetakan({ searchParams }: { searchParams: Promise<{ tahun?: string }> }) {
   const supabase = await createClient();
   const { tahun: p } = await searchParams;

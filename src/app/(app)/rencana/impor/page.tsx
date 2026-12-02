@@ -2,6 +2,8 @@ import { PageHeader } from "@/components/notion/ui";
 import { ambilUserCached } from "@/lib/sesi-server";
 import { FormImpor } from "./form-impor";
 
+export const metadata = { title: "Impor Rencana SKP · Jejak Kinerja" };
+
 export default async function HalamanImpor() {
   const user = await ambilUserCached();
   return (

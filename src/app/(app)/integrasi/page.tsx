@@ -7,7 +7,7 @@ import { konteksTahun } from "@/lib/tahun-server";
 import { NavPengaturan } from "../pengaturan/nav-pengaturan";
 import { KartuIntegrasi } from "./kartu-integrasi";
 
-export const metadata = { title: "Integrasi — Jejak Kinerja" };
+export const metadata = { title: "Integrasi · Jejak Kinerja" };
 
 export default async function HalamanIntegrasi({
   searchParams,

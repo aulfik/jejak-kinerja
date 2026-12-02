@@ -4,7 +4,7 @@ import { labelMetodeMasuk } from "@/lib/profil";
 import { FileDown, LogOut } from "lucide-react";
 import { HapusAkun } from "../hapus-akun";
 
-export const metadata = { title: "Akun — Pengaturan — Jejak Kinerja" };
+export const metadata = { title: "Akun · Pengaturan · Jejak Kinerja" };
 
 const waktu = (t?: string | null) =>
   t ? new Date(t).toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Jakarta" }) : "-";

@@ -9,6 +9,8 @@ import { Realisasi, type LogRingkasRealisasi } from "./realisasi";
 import { KiatHalaman, Istilah } from "@/components/onboarding";
 import { ARTI_ISTILAH } from "@/lib/onboarding";
 
+export const metadata = { title: "Realisasi · Jejak Kinerja" };
+
 export default async function HalamanRealisasi({
   searchParams,
 }: {

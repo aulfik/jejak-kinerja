@@ -4,7 +4,7 @@ import { LABEL_METODE_BAYAR, type MetodeBayar } from "@/lib/admin";
 import { rupiah } from "@/lib/kredit";
 import { FormPembayaranAdmin } from "./form-pembayaran";
 
-export const metadata = { title: "Pembayaran — Admin — Jejak Kinerja" };
+export const metadata = { title: "Pembayaran · Admin · Jejak Kinerja" };
 
 function waktuLengkap(iso: string): string {
   return new Date(iso).toLocaleString("id-ID", {

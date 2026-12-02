@@ -11,6 +11,8 @@ import { bacaKontakAdmin } from "@/lib/kontak";
 import { RencanaBelumAda } from "@/components/rencana-belum-ada";
 import { KiatHalaman } from "@/components/onboarding";
 
+export const metadata = { title: "Catat · Jejak Kinerja" };
+
 export default async function HalamanCatat({
   searchParams,
 }: {

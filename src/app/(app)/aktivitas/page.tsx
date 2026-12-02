@@ -5,7 +5,7 @@ import { ambilUserCached, serverSupabase } from "@/lib/sesi-server";
 import { konteksTahun } from "@/lib/tahun-server";
 import { DaftarAktivitas } from "./daftar-aktivitas";
 
-export const metadata = { title: "Aktivitas & Notifikasi — Jejak Kinerja" };
+export const metadata = { title: "Aktivitas & Notifikasi · Jejak Kinerja" };
 
 export default async function HalamanAktivitas() {
   const [user, supabase, { tahun, hariIni }] = await Promise.all([

@@ -5,7 +5,7 @@ import { bersihkanCariAdmin } from "@/lib/admin";
 import { ambilDaftarPenggunaAdmin } from "@/lib/admin-server";
 import { TabelPenggunaAdmin } from "./tabel-pengguna";
 
-export const metadata = { title: "Pengguna — Admin — Jejak Kinerja" };
+export const metadata = { title: "Pengguna · Admin · Jejak Kinerja" };
 
 export default async function HalamanAdminPengguna({
   searchParams,

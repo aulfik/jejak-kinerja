@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/notion/ui";
 import type { RhkPilihan } from "@/lib/petakan-log";
 import { ImporLog } from "./impor-log";
 
-export const metadata = { title: "Impor Log — Jejak Kinerja" };
+export const metadata = { title: "Impor Log · Jejak Kinerja" };
 
 export default async function HalamanImporLog() {
   const supabase = await createClient();

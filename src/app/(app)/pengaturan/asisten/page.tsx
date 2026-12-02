@@ -9,7 +9,7 @@ import { FormIngatan } from "../form-ingatan";
 import { FormKunciAi } from "../form-kunci-ai";
 import { ambilRingkasanKunciAi } from "@/lib/kunci-ai-server";
 
-export const metadata = { title: "Asisten — Pengaturan — Jejak Kinerja" };
+export const metadata = { title: "Asisten · Pengaturan · Jejak Kinerja" };
 
 export default async function HalamanAsisten() {
   const [supabase, user, { tahun, denganRencana, hariIni }] = await Promise.all([

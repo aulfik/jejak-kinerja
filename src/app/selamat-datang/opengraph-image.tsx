@@ -28,7 +28,7 @@ export default function OgImage() {
             style={{
               width: "60px",
               height: "60px",
-              borderRadius: "12px",
+              borderRadius: "13px",
               backgroundColor: "#2563eb",
               display: "flex",
               alignItems: "center",
@@ -36,11 +36,11 @@ export default function OgImage() {
               color: "#ffffff",
             }}
           >
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
-              <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-              <path d="M9 12h6" />
-              <path d="M9 16h6" />
+            <svg width="60" height="60" viewBox="0 0 32 32" fill="none">
+              <rect x="8" y="6" width="16" height="20" rx="3" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M13 7h6" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M12 12.5h8" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M12 18.5l2.5 2.5 5.5-5.5" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </div>
           <span style={{ fontSize: "34px", fontWeight: "bold", color: "#0f172a", letterSpacing: "-0.02em" }}>

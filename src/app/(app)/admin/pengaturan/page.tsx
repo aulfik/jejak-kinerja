@@ -4,7 +4,7 @@ import { ambilIsianPersona } from "@/lib/persona-server";
 import { bacaKontakAdmin } from "@/lib/kontak";
 import { FormPersonaBawaan } from "./form-persona-bawaan";
 
-export const metadata = { title: "Pengaturan Global — Admin — Jejak Kinerja" };
+export const metadata = { title: "Pengaturan Global · Admin · Jejak Kinerja" };
 
 export default async function HalamanAdminPengaturan() {
   const supabase = await serverSupabase();

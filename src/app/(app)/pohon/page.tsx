@@ -7,7 +7,7 @@ import { PohonKinerja } from "../rencana/pohon-kinerja";
 import { konteksTahun } from "@/lib/tahun-server";
 import { RencanaBelumAda } from "@/components/rencana-belum-ada";
 
-export const metadata = { title: "Pohon Kinerja — Jejak Kinerja" };
+export const metadata = { title: "Pohon Kinerja · Jejak Kinerja" };
 
 export default async function HalamanPohon() {
   const [supabase, { tahun, denganRencana }] = await Promise.all([serverSupabase(), konteksTahun()]);

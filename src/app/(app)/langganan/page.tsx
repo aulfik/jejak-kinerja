@@ -7,7 +7,7 @@ import { bacaKontakAdmin } from "@/lib/kontak";
 import { FileDown } from "lucide-react";
 import { NavPengaturan } from "../pengaturan/nav-pengaturan";
 
-export const metadata = { title: "Kredit & Paket — Jejak Kinerja" };
+export const metadata = { title: "Kredit & Paket · Jejak Kinerja" };
 
 const waktu = (t: string) =>
   new Date(t).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });

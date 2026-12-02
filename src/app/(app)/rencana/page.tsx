@@ -9,6 +9,8 @@ import { RencanaBelumAda } from "@/components/rencana-belum-ada";
 import { deteksiIngatanPerluDitinjau, type Ingatan } from "@/lib/ingatan";
 import { DaftarRhk } from "./daftar-rhk";
 
+export const metadata = { title: "Rencana SKP · Jejak Kinerja" };
+
 export default async function HalamanRencana({
   searchParams,
 }: {

@@ -4,7 +4,7 @@ import { IsianFolder } from "@/components/isian-folder";
 import { PemilihTema } from "@/components/pilih-tema";
 import { FormProfil } from "./form-profil";
 
-export const metadata = { title: "Profil — Pengaturan — Jejak Kinerja" };
+export const metadata = { title: "Profil · Pengaturan · Jejak Kinerja" };
 
 export default async function HalamanProfil() {
   const [supabase, user] = await Promise.all([serverSupabase(), ambilUserCached()]);

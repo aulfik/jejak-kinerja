@@ -4,7 +4,7 @@ import { ambilDaftarPembayaranAdmin, ambilRingkasanAdmin } from "@/lib/admin-ser
 import { rupiah } from "@/lib/kredit";
 import { LABEL_METODE_BAYAR, type MetodeBayar } from "@/lib/admin";
 
-export const metadata = { title: "Admin — Jejak Kinerja" };
+export const metadata = { title: "Admin · Jejak Kinerja" };
 
 function waktuSingkat(iso: string): string {
   return new Date(iso).toLocaleString("id-ID", {
