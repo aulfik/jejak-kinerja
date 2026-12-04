@@ -15,24 +15,54 @@ export type BagianKontenOpenAi =
 export type OpsiTeksPdf = {
   minKarakter?: number;
   pesanGagal?: string;
+  maksHalaman?: number;
+  maksKarakter?: number;
+  maksByte?: number;
 };
 
 export class PdfTidakTerbaca extends Error {}
 
+const MAKS_HALAMAN_PDF_BAWAAN = 80;
+const MAKS_KARAKTER_PDF_BAWAAN = 120_000;
+const MAKS_BYTE_PDF_BAWAAN = 5 * 1024 * 1024;
+
 /** Teks per halaman dari PDF base64, diberi penanda halaman supaya footer "Hal. n" tetap bermakna. */
 export async function teksPdf(base64: string, opsi?: OpsiTeksPdf): Promise<string> {
-  const pdf = await getDocumentProxy(new Uint8Array(Buffer.from(base64, "base64")));
-  const { text } = await extractText(pdf, { mergePages: false });
-  const isi = text.map((t, i) => `--- Halaman ${i + 1} ---\n${t.trim()}`).join("\n\n");
-  const minKarakter = opsi?.minKarakter ?? 200;
-  // PDF hasil pindaian tidak punya lapisan teks.
-  if (text.join("").replace(/\s/g, "").length < minKarakter) {
-    throw new PdfTidakTerbaca(
-      opsi?.pesanGagal ??
-        "PDF ini sepertinya hasil pindaian (gambar), sehingga teksnya tidak terbaca. Salin teks Rencana SKP dari e-SKP lalu gunakan pilihan “Tempel teks”.",
-    );
+  const buf = Buffer.from(base64, "base64");
+  const maksByte = opsi?.maksByte ?? MAKS_BYTE_PDF_BAWAAN;
+  if (buf.byteLength > maksByte) {
+    throw new PdfTidakTerbaca("Ukuran PDF melebihi batas maksimal yang diizinkan.");
   }
-  return isi;
+
+  const maksHalaman = opsi?.maksHalaman ?? MAKS_HALAMAN_PDF_BAWAAN;
+  const maksKarakter = opsi?.maksKarakter ?? MAKS_KARAKTER_PDF_BAWAAN;
+  const pdf = await getDocumentProxy(new Uint8Array(buf));
+  try {
+    if (pdf.numPages > maksHalaman) {
+      throw new PdfTidakTerbaca(
+        `PDF memiliki ${pdf.numPages} halaman (maksimal ${maksHalaman} halaman). Pecah dokumen menjadi bagian yang lebih kecil.`,
+      );
+    }
+    const { text } = await extractText(pdf, { mergePages: false });
+    const isi = text.map((t, i) => `--- Halaman ${i + 1} ---\n${t.trim()}`).join("\n\n");
+    if (isi.length > maksKarakter) {
+      throw new PdfTidakTerbaca(
+        `Teks PDF terlalu panjang (melebihi ${maksKarakter.toLocaleString("id-ID")} karakter). Pecah dokumen atau salin bagian utamanya.`,
+      );
+    }
+    const minKarakter = opsi?.minKarakter ?? 200;
+    // PDF hasil pindaian tidak punya lapisan teks.
+    if (text.join("").replace(/\s/g, "").length < minKarakter) {
+      throw new PdfTidakTerbaca(
+        opsi?.pesanGagal ??
+          "PDF ini sepertinya hasil pindaian (gambar), sehingga teksnya tidak terbaca. Salin teks Rencana SKP dari e-SKP lalu gunakan pilihan “Tempel teks”.",
+      );
+    }
+    return isi;
+  } finally {
+    const pdfTutup = pdf as unknown as { destroy?: () => Promise<void>; cleanup?: () => Promise<void> };
+    await (pdfTutup.destroy?.() ?? pdfTutup.cleanup?.())?.catch(() => null);
+  }
 }
 
 /** Gabungkan blok konten menjadi satu teks; dokumen PDF diekstrak teksnya. */

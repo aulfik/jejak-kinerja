@@ -4,6 +4,7 @@ import { SkemaUjiKunciAi, validasiFormatKunci } from "@/lib/kunci-ai";
 import { dekripsiKunci } from "@/lib/kunci-ai-kripto";
 import { ambilSlotRateLimit, BATAS_UJI_KUNCI } from "@/lib/rate-limit";
 import { createClient } from "@/lib/supabase/server";
+import { serviceSupabase } from "@/lib/supabase/service";
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -28,7 +29,9 @@ export async function POST(request: Request) {
   try {
     const { penyedia } = parsed.data;
     let apiKey = parsed.data.apiKey?.trim() ?? "";
-    let baseUrl = parsed.data.baseUrl?.trim() ?? null;
+    const memakaiKunciTersimpan = !apiKey;
+    const baseUrlMasukan = parsed.data.baseUrl?.trim().replace(/\/+$/, "") ?? "";
+    let baseUrl = baseUrlMasukan || null;
 
     if (apiKey) {
       const cek = validasiFormatKunci(penyedia, apiKey);
@@ -36,13 +39,15 @@ export async function POST(request: Request) {
       apiKey = cek.nilai;
     }
 
-    if (!apiKey || (penyedia === "openai_kompatibel" && !baseUrl)) {
-      const { data: tersimpan } = await supabase
+    if (memakaiKunciTersimpan) {
+      const klienService = serviceSupabase() ?? supabase;
+      const { data: tersimpan } = await klienService
         .from("pengguna_kunci_ai")
         .select("anthropic_ciphertext, openai_ciphertext, kustom_ciphertext, kustom_base_url")
+        .eq("user_id", user.id)
         .maybeSingle();
 
-      if (!apiKey && tersimpan) {
+      if (tersimpan) {
         const cipher =
           penyedia === "anthropic"
             ? (tersimpan.anthropic_ciphertext as string | null)
@@ -51,15 +56,22 @@ export async function POST(request: Request) {
               : (tersimpan.kustom_ciphertext as string | null);
 
         if (cipher) {
+          if (penyedia === "openai_kompatibel") {
+            const urlTersimpan = ((tersimpan.kustom_base_url as string | null) ?? "").trim().replace(/\/+$/, "");
+            if (baseUrl && urlTersimpan && baseUrl !== urlTersimpan) {
+              return NextResponse.json(
+                { galat: "Untuk menguji Base URL baru dengan kunci tersimpan, masukkan ulang API Key." },
+                { status: 400 },
+              );
+            }
+            baseUrl = urlTersimpan || null;
+          }
           try {
-            apiKey = dekripsiKunci(cipher);
+            apiKey = dekripsiKunci(cipher, `pengguna_kunci_ai:${user.id}`);
           } catch {
             return NextResponse.json({ galat: "Gagal mendekripsi kunci tersimpan." }, { status: 500 });
           }
         }
-      }
-      if (penyedia === "openai_kompatibel" && !baseUrl && tersimpan?.kustom_base_url) {
-        baseUrl = tersimpan.kustom_base_url as string;
       }
     }
 

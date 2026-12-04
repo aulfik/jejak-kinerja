@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Plus, ChevronsLeft, LogOut, Settings, Coins, HelpCircle, Shield, Plug, Compass } from "lucide-react";
+import { bersihkanSemuaDrafImporLokal } from "@/lib/draf-impor";
 import { TombolUlangTur } from "@/components/onboarding";
 import {
   Sidebar,
@@ -234,7 +235,12 @@ export function AppSidebar({ profile, tahun, logCount, kredit, isAdmin = false }
                 <span>Admin</span>
               </Link>
             )}
-            <form action="/auth/keluar" method="post" className={isAdmin ? "" : "col-span-2"}>
+            <form
+              action="/auth/keluar"
+              method="post"
+              onSubmit={() => bersihkanSemuaDrafImporLokal()}
+              className={isAdmin ? "" : "col-span-2"}
+            >
               <button
                 type="submit"
                 className="inline-flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-[11.5px] text-slate-600 hover:bg-default/5 hover:text-red-600 transition-colors whitespace-nowrap"

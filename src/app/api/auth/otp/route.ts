@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { asalPublik } from "@/lib/asal";
+import { asalPublik, klienIpDariRequest } from "@/lib/asal";
+import { ambilSlotRateLimit, BATAS_OTP_KIRIM_EMAIL, BATAS_OTP_KIRIM_IP } from "@/lib/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 
 const SkemaOtp = z.object({
@@ -13,16 +14,41 @@ export async function POST(request: Request) {
     return NextResponse.json({ galat: "Kode belum terkirim. Periksa alamat email Anda." }, { status: 400 });
   }
 
-  const origin = asalPublik(request);
-  const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithOtp({
-    email: body.data.email,
-    options: { emailRedirectTo: `${origin}/auth/callback` },
-  });
+  const emailNormal = body.data.email.toLowerCase();
+  const ip = klienIpDariRequest(request);
 
-  if (error) {
-    return NextResponse.json({ galat: "Kode belum terkirim. Periksa alamat email Anda." }, { status: 400 });
+  const slotIp = ambilSlotRateLimit(BATAS_OTP_KIRIM_IP, ip);
+  if (!slotIp.ok) {
+    return NextResponse.json(
+      { galat: slotIp.pesan },
+      { status: 429, headers: { "Retry-After": String(slotIp.retryAfterDetik) } },
+    );
   }
 
-  return NextResponse.json({ ok: true });
+  const slotEmail = ambilSlotRateLimit(BATAS_OTP_KIRIM_EMAIL, emailNormal);
+  if (!slotEmail.ok) {
+    slotIp.lepas();
+    return NextResponse.json(
+      { galat: slotEmail.pesan },
+      { status: 429, headers: { "Retry-After": String(slotEmail.retryAfterDetik) } },
+    );
+  }
+
+  try {
+    const origin = asalPublik(request);
+    const supabase = await createClient();
+    const { error } = await supabase.auth.signInWithOtp({
+      email: emailNormal,
+      options: { emailRedirectTo: `${origin}/auth/callback` },
+    });
+
+    if (error) {
+      return NextResponse.json({ galat: "Kode belum terkirim. Periksa alamat email Anda." }, { status: 400 });
+    }
+
+    return NextResponse.json({ ok: true });
+  } finally {
+    slotEmail.lepas();
+    slotIp.lepas();
+  }
 }

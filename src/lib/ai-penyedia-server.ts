@@ -5,6 +5,7 @@ import OpenAI from "openai";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { serviceSupabase } from "@/lib/supabase/service";
 import { dekripsiKunci } from "@/lib/kunci-ai-kripto";
+import { buatFetchAmanTersemat } from "@/lib/ssrf-fetch";
 import {
   BASE_URL_BAWAAN,
   adalahIpPrivat,
@@ -156,9 +157,9 @@ export async function ambilResolusiPenyediaAdmin(supabasePengguna?: SupabaseClie
   const daftar: PenyediaTerpecahkan[] = [];
   for (const row of terurut) {
     try {
-      const apiKey = dekripsiKunci(row.api_key_ciphertext as string);
       const jenis = row.penyedia as JenisPenyediaAdmin;
-      const baseCek = validasiBaseUrlAman((row.base_url as string | null) ?? null);
+      const apiKey = dekripsiKunci(row.api_key_ciphertext as string, `admin_penyedia_ai:${jenis}`);
+      const baseCek = await verifikasiUrlDanDnsAman((row.base_url as string | null) ?? null);
       if (!baseCek.ok) {
         console.error(`Base URL tidak valid pada penyedia ${row.label}:`, baseCek.galat);
         continue;
@@ -222,12 +223,19 @@ export async function ujiKoneksiPenyediaServer(params: {
 
   const baseUrl = cekUrl.url ?? BASE_URL_BAWAAN[params.penyedia];
 
+  const fetchAman = buatFetchAmanTersemat({
+    timeoutMs: 12_000,
+    maksByteRespons: 2 * 1024 * 1024,
+    izinQuery: false,
+  });
+
   try {
     if (params.penyedia === "anthropic") {
       const klien = new Anthropic({
         apiKey: params.apiKey,
         ...(cekUrl.url ? { baseURL: cekUrl.url } : {}),
         timeout: 12_000,
+        fetch: fetchAman,
       });
       const daftar = await klien.models.list({ limit: 20 });
       const modelTersedia = daftar.data.map((m) => m.id).slice(0, 20);
@@ -238,6 +246,7 @@ export async function ujiKoneksiPenyediaServer(params: {
       apiKey: params.apiKey,
       baseURL: baseUrl,
       timeout: 12_000,
+      fetch: fetchAman,
     });
     const daftar = await klien.models.list();
     const modelTersedia: string[] = [];

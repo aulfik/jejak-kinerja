@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { serviceSupabase } from "@/lib/supabase/service";
 import { verifikasiUrlDanDnsAman } from "@/lib/ai-penyedia-server";
 import {
   SkemaHapusKunciAi,
@@ -36,11 +37,13 @@ export async function PATCH(request: Request) {
   }
 
   const body = parsed.data;
-  const { data: lama } = await supabase
+  const klienService = serviceSupabase() ?? supabase;
+  const { data: lama } = await klienService
     .from("pengguna_kunci_ai")
     .select(
       "anthropic_ciphertext, anthropic_hint, openai_ciphertext, openai_hint, model_anthropic, model_openai, kustom_base_url, kustom_ciphertext, kustom_hint, model_kustom",
     )
+    .eq("user_id", user.id)
     .maybeSingle();
 
   let anthropicCipher = (lama?.anthropic_ciphertext as string | null) ?? null;
@@ -49,6 +52,7 @@ export async function PATCH(request: Request) {
   let openaiHint = (lama?.openai_hint as string | null) ?? null;
   let kustomCipher = (lama?.kustom_ciphertext as string | null) ?? null;
   let kustomHint = (lama?.kustom_hint as string | null) ?? null;
+  const kustomBaseUrlLama = ((lama?.kustom_base_url as string | null) ?? null)?.replace(/\/+$/, "") || null;
   let kustomBaseUrl = (lama?.kustom_base_url as string | null) ?? null;
 
   if (body.kustomBaseUrl !== undefined) {
@@ -62,24 +66,38 @@ export async function PATCH(request: Request) {
     }
   }
 
+  const kustomKeyBaru = body.kustomKey?.trim() ?? "";
+  if (
+    body.kustomBaseUrl !== undefined &&
+    kustomCipher &&
+    !kustomKeyBaru &&
+    (kustomBaseUrl?.replace(/\/+$/, "") || null) !== kustomBaseUrlLama
+  ) {
+    return NextResponse.json(
+      { galat: "Masukkan ulang API Key saat mengubah Base URL penyedia kustom." },
+      { status: 400 },
+    );
+  }
+
+  const aadPengguna = `pengguna_kunci_ai:${user.id}`;
   if (body.anthropicKey && body.anthropicKey.trim().length > 0) {
     const cek = validasiFormatKunci("anthropic", body.anthropicKey);
     if (!cek.ok) return NextResponse.json({ galat: cek.galat }, { status: 400 });
-    anthropicCipher = enkripsiKunci(cek.nilai);
+    anthropicCipher = enkripsiKunci(cek.nilai, aadPengguna);
     anthropicHint = cek.hint;
   }
 
   if (body.openaiKey && body.openaiKey.trim().length > 0) {
     const cek = validasiFormatKunci("openai", body.openaiKey);
     if (!cek.ok) return NextResponse.json({ galat: cek.galat }, { status: 400 });
-    openaiCipher = enkripsiKunci(cek.nilai);
+    openaiCipher = enkripsiKunci(cek.nilai, aadPengguna);
     openaiHint = cek.hint;
   }
 
-  if (body.kustomKey && body.kustomKey.trim().length > 0) {
-    const cek = validasiFormatKunci("openai_kompatibel", body.kustomKey);
+  if (kustomKeyBaru.length > 0) {
+    const cek = validasiFormatKunci("openai_kompatibel", kustomKeyBaru);
     if (!cek.ok) return NextResponse.json({ galat: cek.galat }, { status: 400 });
-    kustomCipher = enkripsiKunci(cek.nilai);
+    kustomCipher = enkripsiKunci(cek.nilai, aadPengguna);
     kustomHint = cek.hint;
   }
 
@@ -110,7 +128,7 @@ export async function PATCH(request: Request) {
     }
   }
 
-  const { error } = await supabase.from("pengguna_kunci_ai").upsert(
+  const { error } = await klienService.from("pengguna_kunci_ai").upsert(
     {
       user_id: user.id,
       penyedia: body.penyedia,
@@ -152,6 +170,7 @@ export async function DELETE(request: Request) {
   if (!parsed.success) return NextResponse.json({ galat: "Target penghapusan tidak sah." }, { status: 400 });
 
   const { target } = parsed.data;
+  const klienService = serviceSupabase() ?? supabase;
   if (target === "semua") {
     const { error } = await supabase.from("pengguna_kunci_ai").delete().eq("user_id", user.id);
     if (error) return NextResponse.json({ galat: "Gagal menghapus pengaturan kunci API." }, { status: 500 });
@@ -161,6 +180,7 @@ export async function DELETE(request: Request) {
   const { data: lama } = await supabase
     .from("pengguna_kunci_ai")
     .select("penyedia")
+    .eq("user_id", user.id)
     .maybeSingle();
   if (!lama) return NextResponse.json(await ambilRingkasanKunciAi(supabase));
 
@@ -188,7 +208,7 @@ export async function DELETE(request: Request) {
             updated_at: new Date().toISOString(),
           };
 
-  const { error } = await supabase.from("pengguna_kunci_ai").update(patch).eq("user_id", user.id);
+  const { error } = await klienService.from("pengguna_kunci_ai").update(patch).eq("user_id", user.id);
   if (error) return NextResponse.json({ galat: "Gagal menghapus kunci API." }, { status: 500 });
 
   return NextResponse.json(await ambilRingkasanKunciAi(supabase));

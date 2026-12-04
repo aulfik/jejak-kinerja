@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { rapikanTujuanOauthDrive } from "@/lib/drive";
 import { asalAplikasiDrive, bangunUrlOauthDrive, konfigurasiDriveOauth } from "@/lib/drive-server";
+import { tandaTanganiCookieOauth } from "@/lib/kunci-ai-kripto";
 
 export async function GET(request: Request) {
   const supabase = await createClient();
@@ -30,7 +31,7 @@ export async function GET(request: Request) {
     state,
   });
 
-  const payload = Buffer.from(JSON.stringify({ state, dari }), "utf8").toString("base64url");
+  const payload = tandaTanganiCookieOauth(JSON.stringify({ state, dari, uid: user.id }));
   const res = NextResponse.redirect(authUrl);
   res.cookies.set("jk_drive_oauth", payload, {
     httpOnly: true,

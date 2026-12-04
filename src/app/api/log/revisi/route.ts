@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { GalatAI, panggilTerstruktur } from "@/lib/ai/klien";
+import { GalatAI, GalatDibatalkan, panggilTerstruktur } from "@/lib/ai/klien";
 import { SkemaRevisiLog, SYSTEM_REVISI_LOG } from "@/lib/ai/revisi";
 import { konteksPengguna } from "@/lib/konteks-pengguna";
-import { tahanKreditAtauTolak } from "@/lib/kredit-server";
+import { siapkanKreditAtauTolak } from "@/lib/kredit-server";
 import { saringUsulan } from "@/lib/ingatan";
 import { ambilRencanaAktif, namaHari } from "@/lib/data";
 import { tahunDari } from "@/lib/tahun";
@@ -12,6 +12,7 @@ import { hariIniJakarta } from "@/lib/periode";
 import { riwayatKeTeks, SkemaRiwayat } from "@/lib/chat-revisi";
 import { balasanTanpaPerubahan, buangIdInternal, susunUsulanLog, type LogTersimpan } from "@/lib/usulan-log";
 import { amanXml } from "@/lib/privasi";
+import { ambilSlotRateLimit, BATAS_AI_PENGGUNA } from "@/lib/rate-limit";
 
 export const maxDuration = 120;
 
@@ -79,13 +80,20 @@ export async function POST(request: Request) {
     `<permintaan>\n${amanXml(pesan)}\n</permintaan>`,
   ].join("\n");
 
-  const pengguna = await konteksPengguna(supabase, user.id, "revisi-log");
-
-  const permintaanId = crypto.randomUUID();
-  const tolak = await tahanKreditAtauTolak(supabase, "revisi_log", permintaanId);
-  if (tolak) return tolak;
+  const slot = ambilSlotRateLimit(BATAS_AI_PENGGUNA, user.id);
+  if (!slot.ok) {
+    return NextResponse.json(
+      { galat: slot.pesan },
+      { status: 429, headers: { "Retry-After": String(slot.retryAfterDetik) } },
+    );
+  }
 
   try {
+    const pengguna = await konteksPengguna(supabase, user.id, "revisi-log");
+    const permintaanId = crypto.randomUUID();
+    const kredit = await siapkanKreditAtauTolak(supabase, "revisi_log", permintaanId);
+    if (!kredit.ok) return kredit.response;
+
     const revisi = await panggilTerstruktur({
       permintaanId,
       fitur: "log",
@@ -95,6 +103,8 @@ export async function POST(request: Request) {
       skema: SkemaRevisiLog,
       supabase,
       userId: user.id,
+      signal: request.signal,
+      kunciAktifTerikat: kredit.kunciAktif,
     });
     const { usulan, ditolak, tanpaPerubahan } = susunUsulanLog(revisi.usulan, logs, daftarRhk, {
       tahunAktif: tahun,
@@ -109,8 +119,13 @@ export async function POST(request: Request) {
       ditolak,
     });
   } catch (e) {
+    if (e instanceof GalatDibatalkan || request.signal.aborted) {
+      return NextResponse.json({ galat: "Revisi log dibatalkan.", dibatalkan: true }, { status: 499 });
+    }
     const galat = e instanceof GalatAI ? e.message : "Usulan perubahan log belum bisa disusun. Coba kirim ulang permintaan Anda.";
     if (!(e instanceof GalatAI)) console.error("revisi log gagal", e);
     return NextResponse.json({ galat }, { status: 502 });
+  } finally {
+    slot.lepas();
   }
 }

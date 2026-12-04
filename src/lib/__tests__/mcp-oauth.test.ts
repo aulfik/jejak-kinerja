@@ -50,11 +50,13 @@ describe("OAuth 2.1 + PKCE MCP", () => {
     expect(normalisasiScopeOAuth("baca")).toBe("baca");
     expect(normalisasiScopeOAuth("mcp:read")).toBe("baca");
     expect(normalisasiScopeOAuth("baca tulis")).toBe("tulis");
-    expect(normalisasiScopeOAuth(undefined)).toBe("tulis");
+    expect(normalisasiScopeOAuth(undefined)).toBe("baca");
+    expect(normalisasiScopeOAuth("scope-tidak-dikenal")).toBe("baca");
 
     expect(tujuanNextAman("/mcp/oauth/authorize?client_id=abc")).toBe("/mcp/oauth/authorize?client_id=abc");
     expect(tujuanNextAman("https://evil.example")).toBe("/");
     expect(tujuanNextAman("//evil.example/phish")).toBe("/");
+    expect(tujuanNextAman("/\\evil.example/phish")).toBe("/");
     expect(tujuanNextAman(null)).toBe("/");
   });
 

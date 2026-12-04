@@ -47,12 +47,24 @@ export async function POST(request: Request) {
     }
 
     try {
-      apiKey = dekripsiKunci(baris.api_key_ciphertext);
+      apiKey = dekripsiKunci(baris.api_key_ciphertext, `admin_penyedia_ai:${baris.penyedia}`);
     } catch {
       return NextResponse.json({ galat: "Gagal mendekripsi kunci API tersimpan." }, { status: 500 });
     }
-    penyedia ??= baris.penyedia as JenisPenyediaAdmin;
-    if (baseUrl === undefined) baseUrl = baris.base_url;
+    const penyediaTersimpan = baris.penyedia as JenisPenyediaAdmin;
+    const urlTersimpan = baris.base_url?.trim().replace(/\/+$/, "") || null;
+    const urlMasukan = baseUrl?.trim().replace(/\/+$/, "") || null;
+    if (
+      (penyedia && penyedia !== penyediaTersimpan) ||
+      (baseUrl !== undefined && urlMasukan !== urlTersimpan)
+    ) {
+      return NextResponse.json(
+        { galat: "Untuk menguji penyedia atau Base URL berbeda dengan kunci tersimpan, masukkan ulang API Key." },
+        { status: 400 },
+      );
+    }
+    penyedia = penyediaTersimpan;
+    baseUrl = baris.base_url;
   }
 
   if (!penyedia || !apiKey) {

@@ -6,7 +6,7 @@
 //         npm run uji:e2e:prod -- e2e/09 --project=ponsel
 //         npm run uji:e2e:prod -- --tanpa-bangun e2e/22   → pakai build terakhir di .next-uji
 // Butuh Supabase lokal (`npm run db:start`). Port 3002 harus kosong.
-const { spawn, spawnSync } = require("node:child_process");
+const { execFileSync, spawn, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -17,6 +17,31 @@ const argumen = process.argv.slice(2);
 const tanpaBangun = argumen.includes("--tanpa-bangun");
 const argPlaywright = argumen.filter((a) => a !== "--tanpa-bangun");
 
+function ambilServiceRoleLokal() {
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) return process.env.SUPABASE_SERVICE_ROLE_KEY.trim();
+  const envLokal = path.join(REPO, ".env.local");
+  if (fs.existsSync(envLokal)) {
+    for (const baris of fs.readFileSync(envLokal, "utf8").split("\n")) {
+      if (baris.startsWith("SUPABASE_SERVICE_ROLE_KEY=") && baris.slice("SUPABASE_SERVICE_ROLE_KEY=".length).trim()) {
+        return baris.slice("SUPABASE_SERVICE_ROLE_KEY=".length).trim();
+      }
+    }
+  }
+  try {
+    const out = execFileSync("npx", ["supabase", "status", "-o", "json"], {
+      cwd: REPO,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    const m = out.match(/"SERVICE_ROLE_KEY"\s*:\s*"([^"]+)"/);
+    return m ? m[1] : "";
+  } catch {
+    return "";
+  }
+}
+
+const serviceRoleLokal = ambilServiceRoleLokal();
+
 // APP_URL dibaca saat build (metadataBase, URL og:image), jadi harus sama dengan port uji.
 // Kosongkan ADMIN_EMAILS di server uji supaya akun admin uji E2E tidak terblokir allowlist lokal.
 const env = {
@@ -26,6 +51,7 @@ const env = {
   AI_PROVIDER: "palsu",
   ADMIN_EMAILS: "",
   BYOK_ALLOW_DEV_FALLBACK: "1",
+  ...(serviceRoleLokal ? { SUPABASE_SERVICE_ROLE_KEY: serviceRoleLokal } : {}),
 };
 
 async function hidup(url) {
@@ -81,7 +107,11 @@ async function utama() {
   console.log(`Server produksi siap di ${APP_URL}. Menjalankan Playwright …`);
   const t = spawnSync("npx", ["playwright", "test", ...argPlaywright], {
     cwd: REPO,
-    env: { ...process.env, APP_URL },
+    env: {
+      ...process.env,
+      APP_URL,
+      ...(serviceRoleLokal ? { SUPABASE_SERVICE_ROLE_KEY: serviceRoleLokal } : {}),
+    },
     stdio: "inherit",
   });
   hentikan();

@@ -17,11 +17,11 @@ export interface BarisLogCsv {
   } | null;
 }
 
-/** Lindungi sel CSV dari formula injection (=, +, -, @, tab, CR) dan kutip ganda. */
+/** Lindungi sel CSV dari formula injection (=, +, -, @, tab, CR termasuk yang didahului spasi) dan kutip ganda. */
 export function amankanSelCsv(val: unknown): string {
   if (val === null || val === undefined) return '""';
   let str = String(val);
-  if (/^[=+\-@\t\r]/.test(str)) {
+  if (/^[\s\u00A0]*[=+\-@\t\r]/.test(str)) {
     str = `'${str}`;
   }
   return `"${str.replace(/"/g, '""')}"`;

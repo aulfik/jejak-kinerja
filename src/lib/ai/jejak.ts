@@ -41,7 +41,7 @@ export type RekamanAI = {
 };
 
 export function jejakAktif(): boolean {
-  return process.env.AI_JEJAK === "1" && !process.env.VERCEL;
+  return process.env.AI_JEJAK === "1" && !process.env.VERCEL && process.env.NODE_ENV !== "production";
 }
 
 function folder(): string {

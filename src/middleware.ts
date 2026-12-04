@@ -1,13 +1,50 @@
-import type { NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
+import { periksaCsrfOrigin } from "@/lib/asal";
 import { updateSession } from "@/lib/supabase/middleware";
 
+const METODE_MUTASI = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+const AWALAN_TANPA_CSRF_COOKIE = [
+  "/api/mcp",
+  "/api/telegram/webhook",
+  "/api/pembayaran/webhook",
+  "/api/cron/pemeliharaan",
+];
+
+function perluProteksiCsrf(request: NextRequest): boolean {
+  if (!METODE_MUTASI.has(request.method)) return false;
+  const path = request.nextUrl.pathname;
+  if (!path.startsWith("/api/") && !path.startsWith("/auth/")) return false;
+  if (AWALAN_TANPA_CSRF_COOKIE.some((p) => path === p || path.startsWith(`${p}/`))) {
+    return false;
+  }
+  // Permintaan Bearer token eksplisit (mis. ekstensi Chrome dari origin portal) tidak memakai auth cookie.
+  const auth = request.headers.get("authorization");
+  if (path.startsWith("/api/ekstensi/") && auth && /^bearer\s+\S+/i.test(auth)) {
+    return false;
+  }
+  return true;
+}
+
 export async function middleware(request: NextRequest) {
+  if (perluProteksiCsrf(request) && !periksaCsrfOrigin(request)) {
+    return NextResponse.json(
+      { galat: "Permintaan lintas asal (CSRF) ditolak." },
+      { status: 403 },
+    );
+  }
+
+  const path = request.nextUrl.pathname;
+  if (path.startsWith("/api/")) {
+    return NextResponse.next({ request });
+  }
+
   return updateSession(request);
 }
 
 export const config = {
   matcher: [
-    // Semua rute kecuali aset statis, gambar, API (memeriksa login sendiri), metadata OAuth/LLM, dan halaman publik statis.
-    "/((?!_next/static|_next/image|favicon.ico|manifest\\.webmanifest|tema\\.js|\\.well-known(?:/|$)|llms\\.txt|api(?:/|$)|bantuan(?:/|$)|fitur(?:/|$)|privasi(?:/|$)|syarat(?:/|$)|tentang(?:/|$)|kontak(?:/|$)|selamat-datang/opengraph-image|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    // Semua rute termasuk /api/* & /auth/* (kecuali aset statis & metadata publik).
+    "/((?!_next/static|_next/image|favicon.ico|manifest\\.webmanifest|tema\\.js|\\.well-known(?:/|$)|llms\\.txt|selamat-datang/opengraph-image|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

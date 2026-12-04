@@ -21,6 +21,7 @@ export interface DrafImporTersimpan {
 
 export const AWALAN_KUNCI_DRAF_IMPOR = "jk_draf_impor_skp_";
 const BATAS_KARAKTER_PENYIMPANAN = 200_000;
+const MAKS_UMUR_DRAF_MS = 24 * 60 * 60 * 1000;
 
 export function kunciDrafImpor(userId?: string | null): string {
   return `${AWALAN_KUNCI_DRAF_IMPOR}${userId?.trim() || "lokal"}`;
@@ -102,11 +103,21 @@ function adalahDrafValid(x: unknown): x is DrafImporTersimpan {
 
 export function bacaDrafImporLokal(userId?: string | null): DrafImporTersimpan | null {
   if (typeof window === "undefined") return null;
+  const kunci = kunciDrafImpor(userId);
   try {
-    const mentah = window.localStorage.getItem(kunciDrafImpor(userId));
+    const mentah = window.localStorage.getItem(kunci);
     if (!mentah) return null;
     const hasil = JSON.parse(mentah);
-    return adalahDrafValid(hasil) ? hasil : null;
+    if (!adalahDrafValid(hasil)) {
+      window.localStorage.removeItem(kunci);
+      return null;
+    }
+    const disimpanMs = Date.parse(hasil.disimpanPada);
+    if (Number.isNaN(disimpanMs) || Date.now() - disimpanMs > MAKS_UMUR_DRAF_MS) {
+      window.localStorage.removeItem(kunci);
+      return null;
+    }
+    return hasil;
   } catch {
     return null;
   }
@@ -140,6 +151,25 @@ export function hapusDrafImporLokal(userId?: string | null): void {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.removeItem(kunciDrafImpor(userId));
+  } catch {
+    // Abaikan bila penyimpanan lokal tidak tersedia.
+  }
+}
+
+/** Hapus semua draf impor sementara milik seluruh akun di peramban (saat keluar/hapus akun). */
+export function bersihkanSemuaDrafImporLokal(): void {
+  if (typeof window === "undefined") return;
+  try {
+    const kunciUntukHapus: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && k.startsWith(AWALAN_KUNCI_DRAF_IMPOR)) {
+        kunciUntukHapus.push(k);
+      }
+    }
+    for (const k of kunciUntukHapus) {
+      window.localStorage.removeItem(k);
+    }
   } catch {
     // Abaikan bila penyimpanan lokal tidak tersedia.
   }

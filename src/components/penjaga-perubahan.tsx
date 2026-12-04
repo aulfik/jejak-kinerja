@@ -104,7 +104,7 @@ export function PenjagaPerubahanProvider({ children }: { children: React.ReactNo
       const target = e.target as Element | null;
       const anchor = target?.closest("a[href]") as HTMLAnchorElement | null;
       if (!anchor) return;
-      if (anchor.hasAttribute("download")) return;
+      if (anchor.hasAttribute("download") || anchor.hasAttribute("data-tanpa-penjaga")) return;
       const targetAttr = anchor.getAttribute("target");
       if (targetAttr && targetAttr !== "_self") return;
 

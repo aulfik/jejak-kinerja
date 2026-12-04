@@ -285,6 +285,7 @@ export function FormKunciAi({ awal }: { awal: RingkasanKunciAi }) {
                 variant="white"
                 size="xs"
                 disabled={sibuk}
+                aria-label="Hapus kunci Anthropic"
                 onClick={() => void hapusKunci("anthropic")}
               >
                 <Trash2 className="size-3.5" aria-hidden="true" />
@@ -370,6 +371,7 @@ export function FormKunciAi({ awal }: { awal: RingkasanKunciAi }) {
                 variant="white"
                 size="xs"
                 disabled={sibuk}
+                aria-label="Hapus kunci OpenAI"
                 onClick={() => void hapusKunci("openai")}
               >
                 <Trash2 className="size-3.5" aria-hidden="true" />

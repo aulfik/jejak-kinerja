@@ -91,7 +91,7 @@ export function KreditHabis({
         </div>
       </div>
       <DaftarPaket waAdmin={waAdmin} telegramAdmin={telegramAdmin} />
-      <a href="/langganan" className="inline-block text-[12px] font-medium text-blue-700 hover:underline">
+      <a href="/langganan" data-tanpa-penjaga className="inline-block text-[12px] font-medium text-blue-700 hover:underline">
         Lihat saldo, pembayaran, dan riwayat kredit →
       </a>
     </div>

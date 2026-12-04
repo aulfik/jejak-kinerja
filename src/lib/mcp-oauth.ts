@@ -42,21 +42,28 @@ export function validasiRedirectUriOAuth(uri: string): boolean {
 }
 
 export function normalisasiScopeOAuth(raw?: string | null): ScopeMcp {
-  if (!raw || !raw.trim()) return "tulis";
+  if (!raw || !raw.trim()) return "baca";
   const bagian = raw.trim().toLowerCase().split(/\s+/);
   const mintaTulis = bagian.some((s) => s === "tulis" || s === "write" || s === "mcp:write");
   if (mintaTulis) return "tulis";
-  const mintaBaca = bagian.some((s) => s === "baca" || s === "read" || s === "mcp:read");
-  return mintaBaca ? "baca" : "tulis";
+  return "baca";
 }
 
 export function tujuanNextAman(raw: string | null | undefined): string {
   if (!raw) return "/";
   const trimmed = raw.trim();
-  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.length > 2000) {
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || /[\x00-\x1f\x7f\\]/.test(trimmed) || trimmed.length > 2000) {
     return "/";
   }
-  return trimmed;
+  try {
+    const parsed = new URL(trimmed, "https://app.invalid");
+    if (parsed.origin !== "https://app.invalid" || parsed.username || parsed.password) {
+      return "/";
+    }
+    return `${parsed.pathname}${parsed.search}`;
+  } catch {
+    return "/";
+  }
 }
 
 export const SkemaDaftarKlienOAuth = z.object({

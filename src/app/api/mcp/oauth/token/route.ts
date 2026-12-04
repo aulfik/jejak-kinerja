@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { klienIpDariRequest } from "@/lib/asal";
 import { buatTokenMcpBaru } from "@/lib/mcp-auth";
 import { SkemaTukarTokenOAuth } from "@/lib/mcp-oauth";
 import { hashKodeOAuth, verifikasiPkceS256 } from "@/lib/mcp-oauth-server";
@@ -14,12 +15,6 @@ const HEADER_TOKEN = {
 };
 
 const MASA_BERLAKU_DETIK = 90 * 86_400;
-
-function ipKlien(request: Request): string {
-  const xff = request.headers.get("x-forwarded-for");
-  if (xff) return xff.split(",")[0]?.trim() || "anon";
-  return request.headers.get("x-real-ip")?.trim() || "anon";
-}
 
 async function bacaPayloadToken(request: Request): Promise<Record<string, unknown> | null> {
   const ct = (request.headers.get("content-type") ?? "").toLowerCase();
@@ -37,7 +32,7 @@ export async function OPTIONS() {
 }
 
 export async function POST(request: Request) {
-  const slot = ambilSlotRateLimit(BATAS_OAUTH_MCP, `tok:${ipKlien(request)}`);
+  const slot = ambilSlotRateLimit(BATAS_OAUTH_MCP, `tok:${klienIpDariRequest(request)}`);
   if (!slot.ok) {
     return NextResponse.json(
       { error: "invalid_request", error_description: slot.pesan },

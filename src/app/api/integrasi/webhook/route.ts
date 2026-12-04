@@ -128,7 +128,7 @@ export async function POST(request: Request) {
 
   const secret = buatRahasiaWebhook();
   const secretHint = samarkanRahasiaWebhook(secret);
-  const secretCiphertext = enkripsiKunci(secret);
+  const secretCiphertext = enkripsiKunci(secret, `webhook_endpoint:${user.id}`);
 
   const { data, error } = await svc
     .from("webhook_endpoint")
@@ -210,7 +210,7 @@ export async function PATCH(request: Request) {
   let secretBaru: string | null = null;
   if (parsed.data.putarRahasia) {
     secretBaru = buatRahasiaWebhook();
-    pembaruan.secret_ciphertext = enkripsiKunci(secretBaru);
+    pembaruan.secret_ciphertext = enkripsiKunci(secretBaru, `webhook_endpoint:${user.id}`);
     pembaruan.secret_hint = samarkanRahasiaWebhook(secretBaru);
   }
 

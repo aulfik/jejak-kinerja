@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { GalatAI, panggilTerstruktur } from "@/lib/ai/klien";
+import { GalatAI, GalatDibatalkan, panggilTerstruktur } from "@/lib/ai/klien";
 import { SkemaRevisiRealisasi, SYSTEM_REVISI_REALISASI } from "@/lib/ai/revisi";
 import { konteksPengguna } from "@/lib/konteks-pengguna";
-import { tahanKreditAtauTolak } from "@/lib/kredit-server";
+import { siapkanKreditAtauTolak } from "@/lib/kredit-server";
 import { konteksTahun } from "@/lib/tahun-server";
 import { ambilRencanaAktif } from "@/lib/data";
 import { hariIniJakarta, PERIODE, periodeBerjalan, rentangPeriode } from "@/lib/periode";
@@ -12,6 +12,7 @@ import { periksaNarasiRealisasi, rapikanItem } from "@/lib/narasi";
 import { siapkanKonteksRealisasi } from "@/lib/realisasi-konteks";
 import { riwayatKeTeks, SkemaRiwayat } from "@/lib/chat-revisi";
 import { amanXml } from "@/lib/privasi";
+import { ambilSlotRateLimit, BATAS_AI_PENGGUNA } from "@/lib/rate-limit";
 
 export const maxDuration = 300;
 
@@ -74,11 +75,19 @@ export async function POST(request: Request) {
     `<permintaan>\n${amanXml(pesan)}\n</permintaan>`,
   ].join("\n");
 
-  const permintaanId = crypto.randomUUID();
-  const tolak = await tahanKreditAtauTolak(supabase, "revisi_realisasi", permintaanId);
-  if (tolak) return tolak;
+  const slot = ambilSlotRateLimit(BATAS_AI_PENGGUNA, user.id);
+  if (!slot.ok) {
+    return NextResponse.json(
+      { galat: slot.pesan },
+      { status: 429, headers: { "Retry-After": String(slot.retryAfterDetik) } },
+    );
+  }
 
   try {
+    const permintaanId = crypto.randomUUID();
+    const kredit = await siapkanKreditAtauTolak(supabase, "revisi_realisasi", permintaanId);
+    if (!kredit.ok) return kredit.response;
+
     const { balasan, ...item } = await panggilTerstruktur({
       permintaanId,
       fitur: "realisasi",
@@ -89,13 +98,20 @@ export async function POST(request: Request) {
       supabase,
       userId: user.id,
       periode,
+      signal: request.signal,
+      kunciAktifTerikat: kredit.kunciAktif,
       periksaLunak: true,
       periksa: (d) => periksaNarasiRealisasi(d, { rhkCode: targetRhk.code, jumlahLog: bahan.jumlahLog }),
     });
     return NextResponse.json({ item: rapikanItem(item, targetRhk.code), balasan });
   } catch (e) {
+    if (e instanceof GalatDibatalkan || request.signal.aborted) {
+      return NextResponse.json({ galat: "Revisi realisasi dibatalkan.", dibatalkan: true }, { status: 499 });
+    }
     const galat = e instanceof GalatAI ? e.message : "Narasi belum bisa diperbaiki. Coba kirim ulang permintaan Anda.";
     if (!(e instanceof GalatAI)) console.error("revisi realisasi gagal", e);
     return NextResponse.json({ galat }, { status: 502 });
+  } finally {
+    slot.lepas();
   }
 }

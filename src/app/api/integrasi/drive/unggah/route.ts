@@ -15,6 +15,7 @@ import {
 import { tahunDari } from "@/lib/tahun";
 
 export const maxDuration = 60;
+const MAKS_BODY_UNGGAH_DRIVE = 24 * 1024 * 1024;
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -22,6 +23,11 @@ export async function POST(request: Request) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ galat: "Silakan masuk dulu." }, { status: 401 });
+
+  const contentLength = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(contentLength) && contentLength > MAKS_BODY_UNGGAH_DRIVE) {
+    return NextResponse.json({ galat: "Ukuran total unggahan terlalu besar." }, { status: 413 });
+  }
 
   const form = await request.formData().catch(() => null);
   if (!form) return NextResponse.json({ galat: "Data formulir unggahan tidak valid." }, { status: 400 });

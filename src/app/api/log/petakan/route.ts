@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { GalatAI, panggilTerstruktur } from "@/lib/ai/klien";
+import { GalatAI, GalatDibatalkan, panggilTerstruktur } from "@/lib/ai/klien";
 import { SkemaPetakanLog, SYSTEM_PETAKAN_LOG } from "@/lib/ai/revisi";
 import { konteksPengguna } from "@/lib/konteks-pengguna";
-import { tahanKreditAtauTolak } from "@/lib/kredit-server";
+import { siapkanKreditAtauTolak } from "@/lib/kredit-server";
 import { ambilRencanaAktif } from "@/lib/data";
 import { saringPemetaan, type LogMenunggu } from "@/lib/petakan-log";
 import { buangIdInternal } from "@/lib/usulan-log";
@@ -84,14 +84,12 @@ export async function POST(request: Request) {
     );
   }
 
-  const p = await konteksPengguna(supabase, user.id, "petakan-log");
-  const permintaanId = crypto.randomUUID();
-  const tolak = await tahanKreditAtauTolak(supabase, "petakan_log", permintaanId);
-  if (tolak) {
-    slot.lepas();
-    return tolak;
-  }
   try {
+    const p = await konteksPengguna(supabase, user.id, "petakan-log");
+    const permintaanId = crypto.randomUUID();
+    const kredit = await siapkanKreditAtauTolak(supabase, "petakan_log", permintaanId);
+    if (!kredit.ok) return kredit.response;
+
     const hasil = await panggilTerstruktur({
       permintaanId,
       fitur: "log",
@@ -102,11 +100,16 @@ export async function POST(request: Request) {
       skema: SkemaPetakanLog,
       supabase,
       userId: user.id,
+      signal: request.signal,
+      kunciAktifTerikat: kredit.kunciAktif,
     });
     const usulan = saringPemetaan(hasil.pemetaan, logs, rencana.rhk);
     for (const u of Object.values(usulan)) u.alasan = buangIdInternal(u.alasan);
     return NextResponse.json({ usulan });
   } catch (e) {
+    if (e instanceof GalatDibatalkan || request.signal.aborted) {
+      return NextResponse.json({ galat: "Pemetaan log dibatalkan.", dibatalkan: true }, { status: 499 });
+    }
     const galat = e instanceof GalatAI ? e.message : "Usulan RHK belum bisa disusun. Coba ulangi beberapa saat lagi.";
     if (!(e instanceof GalatAI)) console.error("petakan log gagal", e);
     return NextResponse.json({ galat }, { status: 502 });

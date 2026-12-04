@@ -26,4 +26,12 @@ describe("buatArsipZip", () => {
     const isi1 = zlib.inflateRawSync(zip.subarray(30 + lenNama1, 30 + lenNama1 + lenComp1));
     expect(isi1.toString("utf8")).toBe(teksPanjang);
   });
+
+  it("menetralkan path traversal (..) dan backslash pada nama entri ZIP", () => {
+    const zip = buatArsipZip([{ nama: "../../etc\\passwd", isi: "aman" }]);
+    const lenNama = zip.readUInt16LE(26);
+    const nama = zip.subarray(30, 30 + lenNama).toString("utf8");
+    expect(nama).toBe("etc/passwd");
+    expect(nama).not.toContain("..");
+  });
 });

@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { adalahIpPrivat, sedangProduksi } from "@/lib/ai-penyedia";
 import { dekripsiKunci } from "@/lib/kunci-ai-kripto";
 import { serviceSupabase } from "@/lib/supabase/service";
+import { buatFetchAmanTersemat } from "@/lib/ssrf-fetch";
 import {
   validasiUrlWebhookAman,
   type EventWebhook,
@@ -87,12 +88,17 @@ export async function kirimSatuWebhook(params: {
   } else {
     let secret = "";
     try {
-      secret = dekripsiKunci(endpoint.secret_ciphertext);
+      secret = dekripsiKunci(endpoint.secret_ciphertext, `webhook_endpoint:${endpoint.user_id}`);
     } catch {
       galatAkhir = "Gagal mendekripsi rahasia penandatanganan webhook.";
     }
 
     if (secret) {
+      const fetchAman = buatFetchAmanTersemat({
+        timeoutMs: 8_000,
+        maksByteRespons: 256 * 1024,
+        izinQuery: true,
+      });
       for (let i = 1; i <= maxPercobaan; i++) {
         percobaan = i;
         const timestampDetik = Math.floor(Date.now() / 1000);
@@ -105,7 +111,7 @@ export async function kirimSatuWebhook(params: {
         const signature = tandaTanganiPayloadWebhook(secret, timestampDetik, bodyMentah);
 
         try {
-          const res = await fetch(cekUrl.url, {
+          const res = await fetchAman(cekUrl.url, {
             method: "POST",
             headers: {
               "Content-Type": "application/json",

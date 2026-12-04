@@ -1,6 +1,7 @@
 import "server-only";
 import crypto from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { serviceSupabase } from "@/lib/supabase/service";
 import {
   bangunUrlBerkasDrive,
   buatMultipartDrive,
@@ -214,7 +215,8 @@ export async function ambilAksesDrivePengguna(
     throw new GalatDrive("Integrasi OAuth Google Drive belum dikonfigurasi di server ini.", 503);
   }
 
-  const { data, error } = await supabase
+  const klienService = serviceSupabase() ?? supabase;
+  const { data, error } = await klienService
     .from("drive_tautan")
     .select("refresh_token_ciphertext, folder_utama_id, folder_utama_url, email_drive")
     .eq("user_id", userId)
@@ -226,7 +228,7 @@ export async function ambilAksesDrivePengguna(
 
   let refreshToken: string;
   try {
-    refreshToken = dekripsiKunci(data.refresh_token_ciphertext as string);
+    refreshToken = dekripsiKunci(data.refresh_token_ciphertext as string, `drive_tautan:${userId}`);
   } catch {
     throw new GalatDrive("Token Google Drive tidak dapat dibaca. Silakan hubungkan ulang di Integrasi.", 401);
   }

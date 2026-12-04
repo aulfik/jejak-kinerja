@@ -19,7 +19,7 @@ import {
   type LogKalender,
 } from "@/lib/kalender";
 import { konteksPengguna, ambilIngatan } from "@/lib/konteks-pengguna";
-import { tahanKreditAtauTolak } from "@/lib/kredit-server";
+import { siapkanKreditAtauTolak } from "@/lib/kredit-server";
 import { ambilKunciAiAktif } from "@/lib/kunci-ai-server";
 import type { ScopeMcp, StatusAuditMcp } from "@/lib/mcp-token";
 import { periksaNarasiRealisasi, rapikanItem } from "@/lib/narasi";
@@ -623,18 +623,21 @@ export function buatServerMcp(konteks: {
     "simpan_ingatan",
     {
       title: "Simpan Ingatan",
-      description: "Menyimpan satu butir ingatan baru (fakta berulang, mata kuliah, kode RHK langganan) untuk pengguna.",
+      description: "Menyimpan satu butir ingatan baru (fakta berulang, mata kuliah, kode RHK langganan) untuk pengguna setelah disetujui langsung (mewajibkan konfirmasiPengguna = true).",
       inputSchema: {
+        konfirmasiPengguna: z.literal(true),
+        ringkasanPersetujuan: z.string().trim().min(3).max(300),
         isi: z.string().trim().min(3).max(BATAS_BUTIR),
         berlakuSampai: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
       },
       outputSchema: {
         ok: z.boolean(),
         ingatan: z.record(z.string(), z.unknown()),
+        persetujuan: z.string(),
       },
       annotations: { readOnlyHint: false },
     },
-    async ({ isi, berlakuSampai }) => {
+    async ({ isi, berlakuSampai, ringkasanPersetujuan }) => {
       const tolakScope = wajibScopeTulis(scope);
       if (tolakScope) return tolakScope;
 
@@ -670,7 +673,7 @@ export function buatServerMcp(konteks: {
         .single();
 
       if (error || !data) return galatTool("Gagal menyimpan ingatan.");
-      return teksTerstruktur({ ok: true, ingatan: data });
+      return teksTerstruktur({ ok: true, ingatan: data, persetujuan: ringkasanPersetujuan });
     },
   );
 
@@ -765,9 +768,9 @@ export function buatServerMcp(konteks: {
 
       try {
         const permintaanId = crypto.randomUUID();
-        const tolak = await tahanKreditAtauTolak(supabase, "realisasi", permintaanId, userId);
-        if (tolak) {
-          const jsonTolak = (await tolak.json().catch(() => ({}))) as { galat?: string };
+        const kredit = await siapkanKreditAtauTolak(supabase, "realisasi", permintaanId, userId);
+        if (!kredit.ok) {
+          const jsonTolak = (await kredit.response.json().catch(() => ({}))) as { galat?: string };
           return galatTool(jsonTolak.galat ?? "Kredit tidak mencukupi.");
         }
 
@@ -781,6 +784,7 @@ export function buatServerMcp(konteks: {
           userId,
           permintaanId,
           periode,
+          kunciAktifTerikat: kredit.kunciAktif,
           periksa: (d) => periksaNarasiRealisasi(d, { rhkCode: targetRhk.code, jumlahLog: bahan.jumlahLog }),
         });
         const rapi = rapikanItem(item, targetRhk.code);
@@ -863,9 +867,9 @@ export function buatServerMcp(konteks: {
       try {
         const p = await konteksPengguna(supabase, userId, "petakan-log");
         const permintaanId = crypto.randomUUID();
-        const tolak = await tahanKreditAtauTolak(supabase, "petakan_log", permintaanId, userId);
-        if (tolak) {
-          const jsonTolak = (await tolak.json().catch(() => ({}))) as { galat?: string };
+        const kredit = await siapkanKreditAtauTolak(supabase, "petakan_log", permintaanId, userId);
+        if (!kredit.ok) {
+          const jsonTolak = (await kredit.response.json().catch(() => ({}))) as { galat?: string };
           return galatTool(jsonTolak.galat ?? "Kredit tidak mencukupi.");
         }
 
@@ -879,6 +883,7 @@ export function buatServerMcp(konteks: {
           skema: SkemaPetakanLog,
           supabase,
           userId,
+          kunciAktifTerikat: kredit.kunciAktif,
         });
         const usulan = saringPemetaan(hasil.pemetaan, logs, rencana.rhk);
         for (const u of Object.values(usulan)) u.alasan = buangIdInternal(u.alasan);
@@ -944,15 +949,26 @@ export function buatServerMcp(konteks: {
         }
       }
 
-      let drafChatSebelumnya: ({ tersimpan?: Record<number, string> } & Record<string, unknown>) | null = null;
-      if (args.pesanId !== undefined && args.indeks !== undefined) {
+      type DrafChatMcp = {
+        entri?: { tanggal?: string; namaAktivitas?: string; isHoliday?: boolean }[];
+        tersimpan?: Record<number, string>;
+      } & Record<string, unknown>;
+      let drafChatSebelumnya: DrafChatMcp | null = null;
+      if (args.pesanId !== undefined || args.indeks !== undefined) {
+        if (args.pesanId === undefined || args.indeks === undefined) {
+          return galatTool("Sertakan pesanId dan indeks bersama-sama bila merujuk draf.");
+        }
         const { data: pesan } = await supabase
           .from("chat_messages")
           .select("draf")
           .eq("id", args.pesanId)
           .eq("user_id", userId)
           .maybeSingle();
-        drafChatSebelumnya = pesan?.draf as ({ tersimpan?: Record<number, string> } & Record<string, unknown>) | null;
+        drafChatSebelumnya = (pesan?.draf as DrafChatMcp | null) ?? null;
+        const entriDraf = drafChatSebelumnya?.entri?.[args.indeks];
+        if (!entriDraf) {
+          return galatTool("Draf atau indeks entri tidak ditemukan pada akun pengguna.");
+        }
         const idTersimpan = drafChatSebelumnya?.tersimpan?.[args.indeks];
         if (idTersimpan) {
           return {

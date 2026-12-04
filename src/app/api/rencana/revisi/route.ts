@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { GalatAI } from "@/lib/ai/klien";
+import { GalatAI, GalatDibatalkan } from "@/lib/ai/klien";
 import { SkemaDrafRencana } from "@/lib/ai/impor";
 import { BATAS_SUMBER, mintaRevisiRencana } from "@/lib/ai/revisi-rencana";
 import { SkemaRiwayat } from "@/lib/chat-revisi";
 import { konteksPengguna } from "@/lib/konteks-pengguna";
-import { tahanKreditAtauTolak } from "@/lib/kredit-server";
+import { siapkanKreditAtauTolak } from "@/lib/kredit-server";
 import { redaksiNip } from "@/lib/privasi";
+import { ambilSlotRateLimit, BATAS_AI_PENGGUNA } from "@/lib/rate-limit";
 
 export const maxDuration = 300;
 
@@ -35,11 +36,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ galat: "Draf Rencana SKP terlalu besar." }, { status: 400 });
   }
 
-  const permintaanId = crypto.randomUUID();
-  const tolak = await tahanKreditAtauTolak(supabase, "revisi_rencana", permintaanId);
-  if (tolak) return tolak;
+  const slot = ambilSlotRateLimit(BATAS_AI_PENGGUNA, user.id);
+  if (!slot.ok) {
+    return NextResponse.json(
+      { galat: slot.pesan },
+      { status: 429, headers: { "Retry-After": String(slot.retryAfterDetik) } },
+    );
+  }
 
   try {
+    const permintaanId = crypto.randomUUID();
+    const kredit = await siapkanKreditAtauTolak(supabase, "revisi_rencana", permintaanId);
+    if (!kredit.ok) return kredit.response;
+
     const hasil = await mintaRevisiRencana({
       permintaanId,
       supabase,
@@ -48,12 +57,19 @@ export async function POST(request: Request) {
       sumber: m.sumber ? redaksiNip(m.sumber) : null,
       permintaan: m.pesan,
       riwayat: m.riwayat,
+      signal: request.signal,
+      kunciAktifTerikat: kredit.kunciAktif,
       persona: (await konteksPengguna(supabase, user.id, "revisi-rencana")).teks,
     });
     return NextResponse.json(hasil);
   } catch (e) {
+    if (e instanceof GalatDibatalkan || request.signal.aborted) {
+      return NextResponse.json({ galat: "Revisi rencana dibatalkan.", dibatalkan: true }, { status: 499 });
+    }
     const pesan = e instanceof GalatAI ? e.message : "Draf Rencana SKP belum bisa diperbaiki. Coba kirim ulang permintaan Anda.";
     if (!(e instanceof GalatAI)) console.error("revisi rencana gagal", e);
     return NextResponse.json({ galat: pesan }, { status: 502 });
+  } finally {
+    slot.lepas();
   }
 }

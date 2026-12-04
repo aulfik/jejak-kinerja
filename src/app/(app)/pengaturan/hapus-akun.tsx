@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { bersihkanSemuaDrafImporLokal } from "@/lib/draf-impor";
 import { Button } from "@/components/notion/ui";
 import { Trash2 } from "lucide-react";
 
@@ -24,6 +25,7 @@ export function HapusAkun() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.galat ?? "Gagal menghapus akun.");
 
+      bersihkanSemuaDrafImporLokal();
       window.location.href = "/masuk";
     } catch (err) {
       setGalat(err instanceof Error ? err.message : "Gagal menghapus akun.");

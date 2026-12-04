@@ -43,15 +43,20 @@
   // ---------- Panel (Shadow DOM supaya gaya portal tidak bercampur) ----------
   const host = document.createElement("div");
   host.id = "jk-ekstensi";
-  // Dipertahankan open agar locator Playwright (e2e/17-ekstensi.e2e.ts) dapat menjangkau panel.
-  const akar = host.attachShadow({ mode: "open" });
+  // Produksi memakai Shadow DOM closed; build lokal memakai open agar locator Playwright (e2e/17) dapat menguji panel.
+  const modeShadow = globalThis.JK_KONFIG?.produksi ? "closed" : "open";
+  const akar = host.attachShadow({ mode: modeShadow });
   akar.innerHTML = `<style>${GAYA()}</style>
     <button type="button" class="pemicu" id="pemicu" aria-expanded="false" aria-controls="panel">Jejak Kinerja</button>
     <section class="panel" id="panel" hidden aria-label="Panel Jejak Kinerja"></section>`;
   document.documentElement.appendChild(host);
   const panel = akar.getElementById("panel");
   const pemicu = akar.getElementById("pemicu");
-  pemicu.addEventListener("click", () => setPanel(!keadaan.panelBuka));
+  let htmlPanelTerakhir = "";
+  pemicu.addEventListener("click", (e) => {
+    if (!e.isTrusted) return;
+    setPanel(!keadaan.panelBuka);
+  });
 
   function setPanel(buka) {
     keadaan.panelBuka = buka;
@@ -254,8 +259,8 @@
       isi +
       `<p class="info" role="status">${esc(keadaan.info)}</p>
       <footer>Ekstensi hanya membaca/mengisi formulir. Anda sendiri yang meninjau &amp; menekan Simpan.</footer>`;
-    if (panel.dataset.lastHtml === htmlBaru) return;
-    panel.dataset.lastHtml = htmlBaru;
+    if (htmlPanelTerakhir === htmlBaru) return;
+    htmlPanelTerakhir = htmlBaru;
     panel.innerHTML = htmlBaru;
   }
 
@@ -806,6 +811,7 @@
 
   // ---------- Aksi panel ----------
   panel.addEventListener("click", (e) => {
+    if (!e.isTrusted) return;
     const el = e.target.closest("[data-aksi]");
     if (!el) return;
     const a = el.dataset.aksi;
@@ -842,6 +848,7 @@
     }
   });
   panel.addEventListener("change", (e) => {
+    if (!e.isTrusted) return;
     const el = e.target;
     if (el.dataset.aksi === "tw") {
       keadaan.tw = el.value;

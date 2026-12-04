@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { KunciAiAktif } from "@/lib/kunci-ai";
 import { panggilTerstruktur } from "./klien";
 import type { DrafRencana } from "./impor";
 import { SkemaRevisiRencana, SYSTEM_REVISI_RENCANA } from "./revisi";
@@ -26,6 +27,8 @@ export async function mintaRevisiRencana(opsi: {
   effort?: "low" | "high";
   /** Blok <persona> dari teksPersona; tidak dipakai saat impor otomatis. */
   persona?: string;
+  /** Keputusan BYOK terikat dari pemeriksaan kredit awal agar bebas TOCTOU. */
+  kunciAktifTerikat?: KunciAiAktif | null;
 }) {
   // Perilaku kerja dan lampiran tidak diubah lewat chat; dibuang supaya masukan ringkas.
   const { perilaku: _p, lampiran: _l, ...inti } = opsi.draf;
@@ -50,6 +53,7 @@ export async function mintaRevisiRencana(opsi: {
     permintaanId: opsi.permintaanId,
     signal: opsi.signal,
     effort: opsi.effort,
+    kunciAktifTerikat: opsi.kunciAktifTerikat,
     maxTokens: 32000,
   });
   const hasil = gabungRevisiRencana(opsi.draf, revisi);

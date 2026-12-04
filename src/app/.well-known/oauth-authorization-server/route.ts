@@ -6,6 +6,7 @@ const CORS_DISCOVERY = {
   "Access-Control-Allow-Methods": "GET, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Mcp-Protocol-Version",
   "Cache-Control": "public, max-age=300",
+  Vary: "Host, X-Forwarded-Host, X-Forwarded-Proto",
 };
 
 export async function OPTIONS() {

@@ -121,6 +121,10 @@ function bacaBody(req) {
 }
 
 const server = http.createServer(async (req, res) => {
+  const hostHeader = String(req.headers.host || "").trim().toLowerCase();
+  if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(hostHeader)) {
+    return kirimJson(res, 403, { galat: "Host tidak diizinkan." });
+  }
   const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
   try {
     if (req.method === "GET" && url.pathname === "/") {

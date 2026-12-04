@@ -19,11 +19,14 @@ export async function GET() {
 
   try {
     const akses = await ambilAksesDrivePengguna(supabase, user.id);
-    return NextResponse.json({
-      apiKey: konfig.pickerApiKey,
-      appId: konfig.appId,
-      accessToken: akses.accessToken,
-    });
+    return NextResponse.json(
+      {
+        apiKey: konfig.pickerApiKey,
+        appId: konfig.appId,
+        accessToken: akses.accessToken,
+      },
+      { headers: { "Cache-Control": "no-store, private" } },
+    );
   } catch (e) {
     if (e instanceof GalatDrive) {
       return NextResponse.json({ galat: e.message }, { status: e.status });

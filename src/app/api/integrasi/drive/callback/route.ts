@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { serviceSupabase } from "@/lib/supabase/service";
 import { ekstrakIdDrive, rapikanTujuanOauthDrive } from "@/lib/drive";
 import {
   ambilEmailAkunDrive,
@@ -10,7 +11,7 @@ import {
   konfigurasiDriveOauth,
   tukarCodeDrive,
 } from "@/lib/drive-server";
-import { enkripsiKunci } from "@/lib/kunci-ai-kripto";
+import { enkripsiKunci, verifikasiCookieOauth } from "@/lib/kunci-ai-kripto";
 
 function cocokStateKonstan(a: string, b: string): boolean {
   const bufA = Buffer.from(a, "utf8");
@@ -34,14 +35,20 @@ export async function GET(request: Request) {
   let dari = "/integrasi";
   if (mentahCookie) {
     try {
-      const parsed = JSON.parse(Buffer.from(mentahCookie, "base64url").toString("utf8")) as {
-        state?: string;
-        dari?: string;
-      };
-      stateCookie = parsed.state ?? "";
-      dari = rapikanTujuanOauthDrive(parsed.dari);
+      const jsonMentah = verifikasiCookieOauth(mentahCookie);
+      if (jsonMentah) {
+        const parsed = JSON.parse(jsonMentah) as {
+          state?: string;
+          dari?: string;
+          uid?: string;
+        };
+        if (parsed.uid && parsed.uid === user.id) {
+          stateCookie = parsed.state ?? "";
+          dari = rapikanTujuanOauthDrive(parsed.dari);
+        }
+      }
     } catch {
-      // Cookie rusak akan gagal saat validasi state di bawah.
+      // Cookie rusak atau milik akun lain akan gagal saat validasi state di bawah.
     }
   }
 
@@ -77,8 +84,9 @@ export async function GET(request: Request) {
       code,
     });
 
+    const klienService = serviceSupabase() ?? supabase;
     const [{ data: lama }, { data: profil }] = await Promise.all([
-      supabase
+      klienService
         .from("drive_tautan")
         .select("refresh_token_ciphertext, folder_utama_id, folder_utama_url, folder_utama_nama")
         .eq("user_id", user.id)
@@ -87,7 +95,7 @@ export async function GET(request: Request) {
     ]);
 
     const cipher = token.refreshToken
-      ? enkripsiKunci(token.refreshToken)
+      ? enkripsiKunci(token.refreshToken, `drive_tautan:${user.id}`)
       : (lama?.refresh_token_ciphertext as string | null);
 
     if (!cipher) {
@@ -100,7 +108,7 @@ export async function GET(request: Request) {
     const folderUrlProfil = (profil?.folder_drive_utama as string | null) ?? null;
     const folderIdProfil = ekstrakIdDrive(folderUrlProfil);
 
-    const { error } = await supabase.from("drive_tautan").upsert(
+    const { error } = await klienService.from("drive_tautan").upsert(
       {
         user_id: user.id,
         email_drive: email,

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { asalPublik } from "@/lib/asal";
 import { jalankanCatat } from "@/lib/catat-server";
+import { ambilSlotRateLimit, BATAS_AI_PENGGUNA } from "@/lib/rate-limit";
 import { serviceSupabase } from "@/lib/supabase/service";
 import {
   formatBalasanCatatTelegram,
@@ -47,17 +48,26 @@ export async function POST(request: Request) {
     return NextResponse.json({ galat: "Payload webhook Telegram tidak valid." }, { status: 400 });
   }
 
+  // Deduplikasi update_id untuk mencegah pemrosesan ulang webhook yang dikirim berulang oleh Telegram.
+  const { error: errDedup } = await supabase
+    .from("telegram_webhook_updates")
+    .insert({ update_id: parsed.data.update_id });
+  if (errDedup?.code === "23505") {
+    return NextResponse.json({ ok: true, aksi: "duplikat_update" });
+  }
+
   const asalUrl = asalPublik(request);
 
   // 1. Tombol inline (Setujui / Buang draf log dari Telegram).
   if (parsed.data.callback_query) {
     const cq = parsed.data.callback_query;
-    const chatId = cq.message?.chat.id;
+    const chat = cq.message?.chat;
+    const chatId = chat?.id;
     const messageId = cq.message?.message_id;
     const aksi = uraiCallbackTelegram(cq.data);
 
-    if (!chatId || !aksi) {
-      await jawabCallbackTelegram({ callbackQueryId: cq.id, text: "Aksi tidak dikenali." });
+    if (!chatId || chat.type !== "private" || chatId <= 0 || cq.from.id !== chatId || !aksi) {
+      await jawabCallbackTelegram({ callbackQueryId: cq.id, text: "Aksi tidak dikenali atau bukan chat pribadi." });
       return NextResponse.json({ ok: true, aksi: "callback_abaikan" });
     }
 
@@ -144,12 +154,20 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, aksi: "setujui" });
   }
 
-  // 2. Pesan teks, voice note, atau perintah (/start, /status, /bantuan).
+  // 2. Pesan teks, voice note, atau perintah (/start, /status, /bantuan) — khusus private chat.
   const msg = parsed.data.message;
   const teks = msg?.text?.trim();
   const berkasSuara = msg?.voice ?? msg?.audio;
   const chatId = msg?.chat.id;
-  if (!chatId || (!teks && !berkasSuara)) return NextResponse.json({ ok: true, aksi: "abaikan" });
+  if (
+    !chatId ||
+    chatId <= 0 ||
+    msg.chat.type !== "private" ||
+    (msg.from && msg.from.id !== chatId) ||
+    (!teks && !berkasSuara)
+  ) {
+    return NextResponse.json({ ok: true, aksi: "abaikan" });
+  }
 
   if (teks) {
     const perintahAwal = uraiPerintahTelegram(teks);
@@ -218,61 +236,76 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, aksi: "suara_terlalu_besar" });
     }
 
-    const unduh = await unduhBerkasTelegram(berkasSuara.file_id);
-    if (!unduh.ok) {
-      await kirimPesanTelegram({ chatId, text: `⚠️ ${unduh.galat}` });
-      return NextResponse.json({ ok: true, aksi: "suara_gagal_unduh" });
-    }
-
-    const transkrip = await transkripAudioServer({
-      buffer: unduh.buffer,
-      namaBerkas:
-        "file_name" in berkasSuara && typeof berkasSuara.file_name === "string"
-          ? berkasSuara.file_name
-          : unduh.namaBerkas,
-      mimeType: berkasSuara.mime_type ?? "audio/ogg",
-      supabase,
-      userId,
-    });
-
-    if (!transkrip.ok) {
+    const slot = ambilSlotRateLimit(BATAS_AI_PENGGUNA, userId);
+    if (!slot.ok) {
       await kirimPesanTelegram({
         chatId,
-        text: `⚠️ ${transkrip.galat}`,
+        text: `⏳ ${slot.pesan}`,
       });
-      return NextResponse.json({ ok: true, aksi: "suara_gagal_transkrip" });
+      return NextResponse.json({ ok: true, aksi: "suara_rate_limit" });
     }
 
-    const ceritaSuara = [msg.caption?.trim(), transkrip.teks].filter(Boolean).join("\n");
-    const hasilSuara = await jalankanCatat({
-      supabase,
-      userId,
-      pesan: ceritaSuara,
-      gunakanServiceScope: true,
-      saluran: "telegram",
-    });
+    try {
+      const unduh = await unduhBerkasTelegram(berkasSuara.file_id);
+      if (!unduh.ok) {
+        await kirimPesanTelegram({ chatId, text: `⚠️ ${unduh.galat}` });
+        return NextResponse.json({ ok: true, aksi: "suara_gagal_unduh" });
+      }
 
-    if (!hasilSuara.ok) {
+      const transkrip = await transkripAudioServer({
+        buffer: unduh.buffer,
+        namaBerkas:
+          "file_name" in berkasSuara && typeof berkasSuara.file_name === "string"
+            ? berkasSuara.file_name
+            : unduh.namaBerkas,
+        mimeType: berkasSuara.mime_type ?? "audio/ogg",
+        supabase,
+        userId,
+        saluran: "telegram",
+        gunakanServiceScope: true,
+      });
+
+      if (!transkrip.ok) {
+        await kirimPesanTelegram({
+          chatId,
+          text: `⚠️ ${transkrip.galat}`,
+        });
+        return NextResponse.json({ ok: true, aksi: "suara_gagal_transkrip" });
+      }
+
+      const ceritaSuara = [msg.caption?.trim(), transkrip.teks].filter(Boolean).join("\n");
+      const hasilSuara = await jalankanCatat({
+        supabase,
+        userId,
+        pesan: ceritaSuara,
+        gunakanServiceScope: true,
+        saluran: "telegram",
+      });
+
+      if (!hasilSuara.ok) {
+        await kirimPesanTelegram({
+          chatId,
+          text: `🎙️ Transkrip: "${transkrip.teks}"\n\n⚠️ ${hasilSuara.galat}`,
+          keyboard: [[{ text: "Buka di Web", url: `${asalUrl}/catat` }]],
+        });
+        return NextResponse.json({ ok: true, aksi: "suara_galat" });
+      }
+
+      const { teks: teksBalasSuara, keyboard: kbSuara } = formatBalasanCatatTelegram({
+        draf: hasilSuara.draf,
+        pesanId: hasilSuara.pesanId,
+        asalUrl,
+      });
+
       await kirimPesanTelegram({
         chatId,
-        text: `🎙️ Transkrip: "${transkrip.teks}"\n\n⚠️ ${hasilSuara.galat}`,
-        keyboard: [[{ text: "Buka di Web", url: `${asalUrl}/catat` }]],
+        text: `🎙️ Transkrip: "${transkrip.teks}"\n\n${teksBalasSuara}`.slice(0, 4000),
+        keyboard: kbSuara,
       });
-      return NextResponse.json({ ok: true, aksi: "suara_galat" });
+      return NextResponse.json({ ok: true, aksi: "suara" });
+    } finally {
+      slot.lepas();
     }
-
-    const { teks: teksBalasSuara, keyboard: kbSuara } = formatBalasanCatatTelegram({
-      draf: hasilSuara.draf,
-      pesanId: hasilSuara.pesanId,
-      asalUrl,
-    });
-
-    await kirimPesanTelegram({
-      chatId,
-      text: `🎙️ Transkrip: "${transkrip.teks}"\n\n${teksBalasSuara}`.slice(0, 4000),
-      keyboard: kbSuara,
-    });
-    return NextResponse.json({ ok: true, aksi: "suara" });
   }
 
   const perintah = uraiPerintahTelegram(teks ?? "");
@@ -325,13 +358,24 @@ export async function POST(request: Request) {
   }
 
   // Cerita kegiatan biasa → jalankan alur Catat & kirim balasan draf + tombol Setujui.
-  const hasil = await jalankanCatat({
-    supabase,
-    userId,
-    pesan: perintah.teks,
-    gunakanServiceScope: true,
-    saluran: "telegram",
-  });
+  const slot = ambilSlotRateLimit(BATAS_AI_PENGGUNA, userId);
+  if (!slot.ok) {
+    await kirimPesanTelegram({ chatId, text: `⏳ ${slot.pesan}` });
+    return NextResponse.json({ ok: true, aksi: "cerita_rate_limit" });
+  }
+
+  let hasil: Awaited<ReturnType<typeof jalankanCatat>>;
+  try {
+    hasil = await jalankanCatat({
+      supabase,
+      userId,
+      pesan: perintah.teks,
+      gunakanServiceScope: true,
+      saluran: "telegram",
+    });
+  } finally {
+    slot.lepas();
+  }
 
   if (!hasil.ok) {
     await kirimPesanTelegram({

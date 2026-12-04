@@ -31,6 +31,16 @@ function waktuDos(tgl: Date): { jam: number; tanggal: number } {
   return { jam, tanggal };
 }
 
+function normalisasiNamaEntriZip(raw: string): string {
+  const bersih = raw
+    .replace(/\\/g, "/")
+    .replace(/[\x00-\x1f\x7f]/g, "")
+    .split("/")
+    .filter((seg) => seg !== "" && seg !== "." && seg !== "..")
+    .join("/");
+  return bersih || "berkas.txt";
+}
+
 /**
  * Bangun arsip ZIP standar (PKZIP 2.0, deflate + UTF-8 filename flag) tanpa dependensi eksternal.
  */
@@ -41,7 +51,7 @@ export function buatArsipZip(berkas: readonly BerkasZip[], waktu: Date = new Dat
   let offset = 0;
 
   for (const b of berkas) {
-    const namaBuf = Buffer.from(b.nama.replace(/^\/+/, ""), "utf8");
+    const namaBuf = Buffer.from(normalisasiNamaEntriZip(b.nama), "utf8");
     const mentah = typeof b.isi === "string" ? Buffer.from(b.isi, "utf8") : Buffer.from(b.isi);
     const terkompres = zlib.deflateRawSync(mentah);
     const pakaiDeflate = terkompres.length < mentah.length;

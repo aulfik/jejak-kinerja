@@ -32,5 +32,7 @@ export async function POST(request: Request) {
   // Bersihkan sesi Supabase di browser
   await supabase.auth.signOut();
 
-  return NextResponse.json({ ok: true });
+  const res = NextResponse.json({ ok: true });
+  res.cookies.delete({ name: "jk_drive_oauth", path: "/api/integrasi/drive" });
+  return res;
 }

@@ -30,6 +30,18 @@ describe("kunci API pribadi (BYOK) & kripto AES-256-GCM", () => {
     const bagian = ct.split(".");
     const rusak = `${bagian[0]}.${bagian[1]}.${bagian[2]}.${bagian[3].slice(0, -2)}AA`;
     expect(() => dekripsiKunci(rusak)).toThrow();
+
+    // v2 terikat AAD gagal bila tanpa AAD atau AAD berbeda konteks/user
+    const ctV2 = enkripsiKunci(rahasia, "pengguna_kunci_ai:user-a");
+    expect(ctV2.startsWith("v2.")).toBe(true);
+    expect(dekripsiKunci(ctV2, "pengguna_kunci_ai:user-a")).toBe(rahasia);
+    expect(() => dekripsiKunci(ctV2)).toThrow();
+    expect(() => dekripsiKunci(ctV2, "pengguna_kunci_ai:user-b")).toThrow();
+
+    // Auth tag pendek tidak sah ditolak
+    const p = ctV2.split(".");
+    const tagPendek = `${p[0]}.${p[1]}.${Buffer.from("abcd").toString("base64url")}.${p[3]}`;
+    expect(() => dekripsiKunci(tagPendek, "pengguna_kunci_ai:user-a")).toThrow();
   });
 
   it("menolak fallback lokal saat produksi VPS tanpa BYOK_ENCRYPTION_KEY", () => {

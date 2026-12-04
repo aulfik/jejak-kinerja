@@ -24,10 +24,11 @@ export async function GET(request: Request) {
       headers: {
         "Content-Type": format === "md" ? "text/markdown; charset=utf-8" : "application/json",
         "Content-Disposition": `attachment; filename="ingatan-jejak-kinerja.${format}"`,
+        "Cache-Control": "private, no-store",
       },
     });
   }
-  return NextResponse.json({ ingatan: semua });
+  return NextResponse.json({ ingatan: semua }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 // Tambah satu butir (manual, usulan AI yang disetujui, atau usulan dari koreksi).

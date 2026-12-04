@@ -5,8 +5,18 @@ import type { DrafRencana } from "./impor";
 import type { DrafLog } from "./log";
 import type { ItemRealisasi } from "./realisasi";
 
+export function modePalsuDiizinkan(): boolean {
+  if (process.env.VERCEL) return false;
+  if (process.env.NODE_ENV !== "production") return true;
+  const appUrl = (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || "").trim();
+  return (
+    process.env.BYOK_ALLOW_DEV_FALLBACK === "1" &&
+    /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(appUrl)
+  );
+}
+
 export function pastikanBukanVercel(): void {
-  if (process.env.VERCEL) {
+  if (!modePalsuDiizinkan()) {
     throw new GalatAI("Penyedia AI palsu tidak boleh aktif di lingkungan produksi Vercel.");
   }
 }

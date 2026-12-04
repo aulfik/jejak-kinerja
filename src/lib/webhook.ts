@@ -78,7 +78,7 @@ export function validasiUrlWebhookAman(
   }
 
   const produksi = opsi?.produksi ?? sedangProduksi();
-  const hostTanpaKurung = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const hostTanpaKurung = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
   const adalahLoopbackNama =
     hostTanpaKurung === "localhost" || hostTanpaKurung === "127.0.0.1" || hostTanpaKurung === "::1";
 

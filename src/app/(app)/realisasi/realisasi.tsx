@@ -629,11 +629,23 @@ function KartuRealisasi(props: {
           loading={Boolean(props.sedangDisusun)}
           disabled={Boolean(props.sedangDisusun) || sibukSimpan}
           onClick={props.onSusunAi}
-          aria-label={item || props.tersimpan ? `Susun ulang ${rhk.code} dengan AI` : `Susun ${rhk.code} dengan AI`}
+          aria-label={
+            props.sedangDisusun
+              ? undefined
+              : item || props.tersimpan
+                ? `Susun ulang ${rhk.code} dengan AI`
+                : `Susun ${rhk.code} dengan AI`
+          }
           className="h-7 gap-1.5 text-[12px]"
         >
           {!props.sedangDisusun && <Sparkles className="size-3.5 text-blue-700" aria-hidden />}
-          <span>{props.sedangDisusun ? (props.pesanProgres || "Menyusun…") : item || props.tersimpan ? "Susun Ulang RHK" : "Susun RHK dengan AI"}</span>
+          <span>
+            {props.sedangDisusun
+              ? (props.pesanProgres || "Menyusun…")
+              : item || props.tersimpan
+                ? `Susun ulang ${rhk.code}`
+                : `Susun ${rhk.code} dengan AI`}
+          </span>
         </Button>
       </div>
 

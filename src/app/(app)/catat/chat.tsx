@@ -93,6 +93,10 @@ export function Chat(props: {
   const [galat, setGalat] = useState<string | null>(null);
   const [kreditHabis, setKreditHabis] = useState<string | null>(null);
   const [dibuangSesi, setDibuangSesi] = useState<Record<string, boolean>>({});
+  const [kreditTampil, setKreditTampil] = useState<number | null>(props.kredit ?? null);
+  useEffect(() => {
+    setKreditTampil(props.kredit ?? null);
+  }, [props.kredit]);
   const router = useRouter();
   const { tampilToast } = useToast();
   const akhir = useRef<HTMLDivElement>(null);
@@ -304,6 +308,7 @@ export function Chat(props: {
     status: number;
     pesanId?: string;
     draf?: DrafLog;
+    kreditSaldo?: number;
     galat?: string;
     dibatalkan?: boolean;
     kreditHabis?: boolean;
@@ -317,6 +322,7 @@ export function Chat(props: {
       status: number;
       pesanId?: string;
       draf?: DrafLog;
+      kreditSaldo?: number;
       galat?: string;
       dibatalkan?: boolean;
       kreditHabis?: boolean;
@@ -346,6 +352,7 @@ export function Chat(props: {
             status: 200,
             pesanId: payload.pesanId as string | undefined,
             draf: payload.draf as DrafLog,
+            kreditSaldo: typeof payload.kreditSaldo === "number" ? payload.kreditSaldo : undefined,
           };
         } else if (namaEvent === "galat") {
           hasilAkhir = {
@@ -410,6 +417,7 @@ export function Chat(props: {
       const ct = (res.headers.get("content-type") ?? "").toLowerCase();
       let pesanIdHasil: string | undefined;
       let drafHasil: DrafLog;
+      let kreditSaldoHasil: number | undefined;
 
       if (ct.includes("text/event-stream")) {
         const streamed = await bacaStreamCatat(res, (p) => setTahapProses(p));
@@ -431,6 +439,7 @@ export function Chat(props: {
         }
         pesanIdHasil = streamed.pesanId;
         drafHasil = streamed.draf!;
+        kreditSaldoHasil = streamed.kreditSaldo;
       } else {
         const json = await res.json();
         if (res.status === 402 && json.kreditHabis) {
@@ -442,6 +451,10 @@ export function Chat(props: {
         if (!res.ok) throw new Error(json.galat ?? "Gagal menyusun draf.");
         pesanIdHasil = json.pesanId;
         drafHasil = json.draf;
+        if (typeof json.kreditSaldo === "number") kreditSaldoHasil = json.kreditSaldo;
+      }
+      if (typeof kreditSaldoHasil === "number") {
+        setKreditTampil(kreditSaldoHasil);
       }
 
       if (lampiranSaatIni.length > 0 && props.driveTerhubung && simpanDrive) {
@@ -563,9 +576,9 @@ export function Chat(props: {
         description={
           <>
             Ceritakan kegiatan harian Anda seperti mengetik pesan biasa. AI akan membantu menyusun entri log yang sesuai dengan RHK.
-            {props.kredit != null && (
+            {kreditTampil != null && (
               <span className="mt-1 block text-xs font-medium text-slate-600">
-                Saldo {props.kredit.toLocaleString("id-ID")} kredit · satu catatan biasanya 1–3 kredit
+                Saldo {kreditTampil.toLocaleString("id-ID")} kredit · satu catatan biasanya 1–3 kredit
               </span>
             )}
           </>

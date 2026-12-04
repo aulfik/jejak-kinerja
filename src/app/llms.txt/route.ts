@@ -61,6 +61,7 @@ Jejak Kinerja adalah asisten dokumentasi kinerja harian dan realisasi SKP (Perme
     headers: {
       "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": "public, max-age=300",
+      Vary: "Host, X-Forwarded-Host, X-Forwarded-Proto",
     },
   });
 }

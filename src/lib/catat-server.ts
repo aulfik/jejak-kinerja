@@ -7,7 +7,7 @@ import { ambilRencanaAktif, mundurHari, namaHari } from "@/lib/data";
 import { buangEntriRusak, periksaDrafLog, rapikanDrafLog } from "@/lib/draf-log";
 import { BATAS_JUMLAH, perintahIngat, saringUsulan } from "@/lib/ingatan";
 import { konteksPengguna } from "@/lib/konteks-pengguna";
-import { tahanKreditAtauTolak } from "@/lib/kredit-server";
+import { siapkanKreditAtauTolak } from "@/lib/kredit-server";
 import { formatRingkasLampiran } from "@/lib/lampiran-catat";
 import { hariIniJakarta } from "@/lib/periode";
 import { amanXml } from "@/lib/privasi";
@@ -154,9 +154,9 @@ export async function jalankanCatat(p: {
 
   onTahap?.("kredit", "Memeriksa Rencana SKP dan saldo kredit…");
   const permintaanId = crypto.randomUUID();
-  const tolak = await tahanKreditAtauTolak(supabase, "log", permintaanId, uidFilter);
-  if (tolak) {
-    const jsonTolak = (await tolak.json().catch(() => ({}))) as {
+  const kredit = await siapkanKreditAtauTolak(supabase, "log", permintaanId, uidFilter);
+  if (!kredit.ok) {
+    const jsonTolak = (await kredit.response.json().catch(() => ({}))) as {
       galat?: string;
       kreditHabis?: boolean;
       saldo?: number;
@@ -164,7 +164,7 @@ export async function jalankanCatat(p: {
     };
     return {
       ok: false,
-      status: tolak.status,
+      status: kredit.response.status,
       galat: jsonTolak.galat ?? "Kredit tidak mencukupi.",
       kreditHabis: jsonTolak.kreditHabis,
       saldo: jsonTolak.saldo,
@@ -280,6 +280,7 @@ export async function jalankanCatat(p: {
       periksaLunak: true,
       supabase,
       userId,
+      kunciAktifTerikat: kredit.kunciAktif,
     });
 
     if (signal?.aborted) {

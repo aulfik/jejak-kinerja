@@ -59,7 +59,7 @@ export async function POST(request: Request) {
 
   let ciphertext: string;
   try {
-    ciphertext = enkripsiKunci(apiKey);
+    ciphertext = enkripsiKunci(apiKey, `admin_penyedia_ai:${d.penyedia}`);
   } catch (e) {
     return NextResponse.json(
       { galat: e instanceof Error ? e.message : "Gagal mengenkripsi kunci API." },
@@ -151,12 +151,26 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ galat: "API Key baru minimal 10 karakter." }, { status: 400 });
     }
     try {
-      ciphertext = enkripsiKunci(apiKey);
+      ciphertext = enkripsiKunci(apiKey, `admin_penyedia_ai:${d.penyedia}`);
       hint = samarkanKunciAdmin(apiKey);
     } catch (e) {
       return NextResponse.json(
         { galat: e instanceof Error ? e.message : "Gagal mengenkripsi kunci API." },
         { status: 500 },
+      );
+    }
+  } else {
+    const daftarSaatIni = await ambilDaftarPenyediaAdminUi(auth.supabase).catch(() => []);
+    const entriLama = daftarSaatIni.find((item) => item.id === d.id);
+    if (!entriLama) {
+      return NextResponse.json({ galat: "Entri penyedia AI tidak ditemukan." }, { status: 404 });
+    }
+    const urlLama = entriLama.baseUrl?.trim().replace(/\/+$/, "") || null;
+    const urlBaru = cekUrl.url?.trim().replace(/\/+$/, "") || null;
+    if (entriLama.penyedia !== d.penyedia || urlLama !== urlBaru) {
+      return NextResponse.json(
+        { galat: "Masukkan ulang API Key saat mengubah jenis penyedia atau Base URL." },
+        { status: 400 },
       );
     }
   }

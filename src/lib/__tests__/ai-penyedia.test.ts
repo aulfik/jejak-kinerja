@@ -23,7 +23,14 @@ describe("ai-penyedia", () => {
     expect(adalahIpPrivat("127.0.0.1", true)).toBe(false);
     expect(adalahIpPrivat("::1", false)).toBe(true);
     expect(adalahIpPrivat("fe80::1")).toBe(true);
+    expect(adalahIpPrivat("::ffff:7f00:1")).toBe(true);
+    expect(adalahIpPrivat("::ffff:a9fe:a9fe")).toBe(true);
+    expect(adalahIpPrivat("::127.0.0.1")).toBe(true);
+    expect(adalahIpPrivat("64:ff9b::169.254.169.254")).toBe(true);
+    expect(adalahIpPrivat("2002:0a00:0001::1")).toBe(true);
+    expect(adalahIpPrivat("fd12:3456::1")).toBe(true);
     expect(adalahIpPrivat("8.8.8.8")).toBe(false);
+    expect(adalahIpPrivat("2606:4700:4700::1111")).toBe(false);
   });
 
   it("memvalidasi Base URL secara ketat di produksi dan melonggarkan localhost di lokal", () => {

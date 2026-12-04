@@ -6,6 +6,8 @@ import { transkripAudioServer } from "@/lib/transkrip-server";
 
 export const maxDuration = 60;
 
+const MAKS_BODY_TRANSKRIP_BYTES = 11 * 1024 * 1024;
+
 export async function POST(request: Request) {
   const supabase = await createClient();
   const {
@@ -13,17 +15,9 @@ export async function POST(request: Request) {
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ galat: "Silakan masuk dulu." }, { status: 401 });
 
-  const form = await request.formData().catch(() => null);
-  if (!form) {
-    return NextResponse.json({ galat: "Unggah berkas audio dengan multipart/form-data." }, { status: 400 });
-  }
-
-  const audio = form.get("audio");
-  if (!(audio instanceof File) || audio.size === 0) {
-    return NextResponse.json({ galat: "Rekaman suara kosong." }, { status: 400 });
-  }
-  if (audio.size > MAKS_UKURAN_AUDIO_BYTES) {
-    return NextResponse.json({ galat: "Ukuran rekaman suara maksimal 10 MB." }, { status: 400 });
+  const contentLength = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(contentLength) && contentLength > MAKS_BODY_TRANSKRIP_BYTES) {
+    return NextResponse.json({ galat: "Ukuran permintaan terlalu besar." }, { status: 413 });
   }
 
   const slot = ambilSlotRateLimit(BATAS_AI_PENGGUNA, user.id);
@@ -35,6 +29,19 @@ export async function POST(request: Request) {
   }
 
   try {
+    const form = await request.formData().catch(() => null);
+    if (!form) {
+      return NextResponse.json({ galat: "Unggah berkas audio dengan multipart/form-data." }, { status: 400 });
+    }
+
+    const audio = form.get("audio");
+    if (!(audio instanceof File) || audio.size === 0) {
+      return NextResponse.json({ galat: "Rekaman suara kosong." }, { status: 400 });
+    }
+    if (audio.size > MAKS_UKURAN_AUDIO_BYTES) {
+      return NextResponse.json({ galat: "Ukuran rekaman suara maksimal 10 MB." }, { status: 400 });
+    }
+
     const buffer = Buffer.from(await audio.arrayBuffer());
     const hasil = await transkripAudioServer({
       buffer,
@@ -42,6 +49,7 @@ export async function POST(request: Request) {
       mimeType: audio.type,
       supabase,
       userId: user.id,
+      saluran: "web",
     });
 
     if (!hasil.ok) {

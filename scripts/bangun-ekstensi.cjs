@@ -57,7 +57,7 @@ if (target === "lokal") manifest.name += " [lokal]";
 fs.writeFileSync(path.join(keluar, "manifest.json"), JSON.stringify(manifest, null, 2));
 fs.writeFileSync(
   path.join(keluar, "config.js"),
-  `// Dibuat oleh scripts/bangun-ekstensi.cjs (${target}). Jangan diubah manual.\nglobalThis.JK_KONFIG = ${JSON.stringify({ appUrl, supabaseUrl, supabaseKey })};\n`,
+  `// Dibuat oleh scripts/bangun-ekstensi.cjs (${target}). Jangan diubah manual.\nglobalThis.JK_KONFIG = ${JSON.stringify({ appUrl, supabaseUrl, supabaseKey, produksi: target === "produksi" })};\n`,
 );
 console.log(`Ekstensi (${target}) dibangun di ${path.relative(akar, keluar)} → Jejak Kinerja: ${appUrl}`);
 

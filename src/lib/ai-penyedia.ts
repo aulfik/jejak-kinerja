@@ -90,33 +90,127 @@ function dalamCidrV4(ipNum: number, base: string, prefix: number): boolean {
   return (ipNum & mask) === (baseNum & mask);
 }
 
+function parseIpV6KeBytes(ip: string): Uint8Array | null {
+  let bersih = ip.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  const zonaIdx = bersih.indexOf("%");
+  if (zonaIdx !== -1) bersih = bersih.slice(0, zonaIdx);
+  if (!bersih || !bersih.includes(":")) return null;
+
+  const ganda = bersih.split("::");
+  if (ganda.length > 2) return null;
+
+  const kiri = ganda[0] ? ganda[0].split(":") : [];
+  const kanan = ganda.length === 2 && ganda[1] ? ganda[1].split(":") : [];
+
+  // Tangani IPv4 tertanam pada grup paling kanan (mis. ::ffff:127.0.0.1 atau 64:ff9b::169.254.169.254)
+  let tailV4: [number, number] | null = null;
+  const grupKananTerakhir = kanan.length > 0 ? kanan[kanan.length - 1] : ganda.length === 1 ? kiri[kiri.length - 1] : null;
+  if (grupKananTerakhir && grupKananTerakhir.includes(".")) {
+    const v4 = ipV4KeAngka(grupKananTerakhir);
+    if (v4 === null) return null;
+    tailV4 = [(v4 >>> 16) & 0xffff, v4 & 0xffff];
+    if (kanan.length > 0) kanan.pop();
+    else kiri.pop();
+  }
+
+  const totalGrup = kiri.length + kanan.length + (tailV4 ? 2 : 0);
+  if (ganda.length === 1 && totalGrup !== 8) return null;
+  if (ganda.length === 2 && totalGrup >= 8) return null;
+
+  const nolLen = ganda.length === 2 ? 8 - totalGrup : 0;
+  const grupAngka: number[] = [];
+
+  const parseHex = (s: string): number | null => {
+    if (!/^[0-9a-f]{1,4}$/.test(s)) return null;
+    return Number.parseInt(s, 16);
+  };
+
+  for (const s of kiri) {
+    const val = parseHex(s);
+    if (val === null) return null;
+    grupAngka.push(val);
+  }
+  for (let i = 0; i < nolLen; i++) grupAngka.push(0);
+  for (const s of kanan) {
+    const val = parseHex(s);
+    if (val === null) return null;
+    grupAngka.push(val);
+  }
+  if (tailV4) {
+    grupAngka.push(tailV4[0], tailV4[1]);
+  }
+  if (grupAngka.length !== 8) return null;
+
+  const bytes = new Uint8Array(16);
+  for (let i = 0; i < 8; i++) {
+    bytes[i * 2] = (grupAngka[i] >>> 8) & 0xff;
+    bytes[i * 2 + 1] = grupAngka[i] & 0xff;
+  }
+  return bytes;
+}
+
+function ipV4TersematDari4Byte(b0: number, b1: number, b2: number, b3: number): number {
+  return (((b0 << 24) | (b1 << 16) | (b2 << 8) | b3) >>> 0);
+}
+
+function cekIpV4AngkaPrivat(v4: number, izinkanLoopback: boolean): boolean {
+  if (dalamCidrV4(v4, "127.0.0.0", 8)) return !izinkanLoopback;
+  if (dalamCidrV4(v4, "0.0.0.0", 8)) return true;
+  if (dalamCidrV4(v4, "10.0.0.0", 8)) return true;
+  if (dalamCidrV4(v4, "172.16.0.0", 12)) return true;
+  if (dalamCidrV4(v4, "192.168.0.0", 16)) return true;
+  if (dalamCidrV4(v4, "169.254.0.0", 16)) return true;
+  if (dalamCidrV4(v4, "100.64.0.0", 10)) return true;
+  if (dalamCidrV4(v4, "192.0.0.0", 24)) return true;
+  if (dalamCidrV4(v4, "198.18.0.0", 15)) return true;
+  if (dalamCidrV4(v4, "224.0.0.0", 4)) return true;
+  if (dalamCidrV4(v4, "240.0.0.0", 4)) return true;
+  return false;
+}
+
 /** Cek apakah alamat IP termasuk rentang privat, loopback, atau metadata cloud (anti-SSRF). */
 export function adalahIpPrivat(ipRaw: string, izinkanLoopback = false): boolean {
   const ip = ipRaw.trim().toLowerCase().replace(/^\[|\]$/g, "");
   if (!ip) return true;
 
-  const v4Mapped = ip.startsWith("::ffff:") ? ip.slice(7) : null;
-  const targetV4 = v4Mapped ?? ip;
-  const v4 = ipV4KeAngka(targetV4);
+  const v4 = ipV4KeAngka(ip);
   if (v4 !== null) {
-    if (dalamCidrV4(v4, "127.0.0.0", 8)) return !izinkanLoopback;
-    if (dalamCidrV4(v4, "0.0.0.0", 8)) return true;
-    if (dalamCidrV4(v4, "10.0.0.0", 8)) return true;
-    if (dalamCidrV4(v4, "172.16.0.0", 12)) return true;
-    if (dalamCidrV4(v4, "192.168.0.0", 16)) return true;
-    if (dalamCidrV4(v4, "169.254.0.0", 16)) return true;
-    if (dalamCidrV4(v4, "100.64.0.0", 10)) return true;
-    if (dalamCidrV4(v4, "224.0.0.0", 4)) return true;
-    if (dalamCidrV4(v4, "240.0.0.0", 4)) return true;
-    return false;
+    return cekIpV4AngkaPrivat(v4, izinkanLoopback);
   }
 
-  // IPv6
-  if (ip === "::1" || ip === "0:0:0:0:0:0:0:1") return !izinkanLoopback;
-  if (ip === "::" || ip === "0:0:0:0:0:0:0:0") return true;
-  if (ip.startsWith("fc") || ip.startsWith("fd")) return true; // ULA fc00::/7
-  if (ip.startsWith("fe8") || ip.startsWith("fe9") || ip.startsWith("fea") || ip.startsWith("feb")) return true; // link-local fe80::/10
-  if (ip.startsWith("ff")) return true; // multicast
+  const v6 = parseIpV6KeBytes(ip);
+  if (!v6) return true; // Fail-closed bila format IP tidak dikenali
+
+  const prefix12Zero = v6.slice(0, 12).every((x) => x === 0);
+  if (prefix12Zero) {
+    const tail = ipV4TersematDari4Byte(v6[12], v6[13], v6[14], v6[15]);
+    if (tail === 0) return true; // :: unspecified
+    if (tail === 1) return !izinkanLoopback; // ::1 loopback
+    // IPv4-compatible ::<ipv4>
+    return cekIpV4AngkaPrivat(tail, izinkanLoopback);
+  }
+
+  // IPv4-mapped ::ffff:0:0/96
+  const adalahV4Mapped =
+    v6.slice(0, 10).every((x) => x === 0) && v6[10] === 0xff && v6[11] === 0xff;
+  if (adalahV4Mapped) {
+    return cekIpV4AngkaPrivat(ipV4TersematDari4Byte(v6[12], v6[13], v6[14], v6[15]), izinkanLoopback);
+  }
+
+  // NAT64 64:ff9b::/96 dan 64:ff9b:1::/48
+  if (v6[0] === 0x00 && v6[1] === 0x64 && v6[2] === 0xff && v6[3] === 0x9b && v6.slice(4, 12).every((x) => x === 0)) {
+    return cekIpV4AngkaPrivat(ipV4TersematDari4Byte(v6[12], v6[13], v6[14], v6[15]), izinkanLoopback);
+  }
+
+  // 6to4 2002::/16 (bit 16..47 adalah alamat IPv4)
+  if (v6[0] === 0x20 && v6[1] === 0x02) {
+    return cekIpV4AngkaPrivat(ipV4TersematDari4Byte(v6[2], v6[3], v6[4], v6[5]), izinkanLoopback);
+  }
+
+  if ((v6[0] & 0xfe) === 0xfc) return true; // ULA fc00::/7
+  if (v6[0] === 0xfe && (v6[1] & 0xc0) === 0x80) return true; // link-local fe80::/10
+  if (v6[0] === 0xff) return true; // multicast ff00::/8
+  if (v6[0] === 0x01 && v6[1] === 0x00 && v6.slice(2, 8).every((x) => x === 0)) return true; // 100::/64 discard
   return false;
 }
 
@@ -151,7 +245,7 @@ export function validasiBaseUrlAman(
 
   const produksi = opsi?.produksi ?? sedangProduksi();
   const host = parsed.hostname.toLowerCase();
-  const hostTanpaKurung = host.replace(/^\[|\]$/g, "");
+  const hostTanpaKurung = host.replace(/^\[|\]$/g, "").replace(/\.+$/, "");
   const adalahLoopbackNama = hostTanpaKurung === "localhost" || hostTanpaKurung === "127.0.0.1" || hostTanpaKurung === "::1";
 
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {

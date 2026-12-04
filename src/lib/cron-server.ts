@@ -14,7 +14,9 @@ import { serviceSupabase } from "@/lib/supabase/service";
 export interface HasilPembersihanCron {
   mcpOauthCodeKadaluarsa: number;
   mcpOauthCodeTerpakai: number;
+  mcpOauthClientLama: number;
   telegramKodeKadaluarsa: number;
+  telegramUpdateLama: number;
   webhookDeliveryLama: number;
   cronRiwayatLama: number;
 }
@@ -41,10 +43,11 @@ export async function bersihkanArtefakKedaluwarsa(
   const sekarang = Date.now();
   const isoSekarang = new Date(sekarang).toISOString();
   const iso24JamLalu = new Date(sekarang - 24 * 3600_000).toISOString();
+  const iso7HariLalu = new Date(sekarang - 7 * 86_400_000).toISOString();
   const iso30HariLalu = new Date(sekarang - 30 * 86_400_000).toISOString();
   const iso90HariLalu = new Date(sekarang - 90 * 86_400_000).toISOString();
 
-  const [r1, r2, r3, r4, r5] = await Promise.all([
+  const [r1, r2, r3, r4, r5, r6, r7] = await Promise.all([
     supabase
       .from("mcp_oauth_code")
       .delete({ count: "exact" })
@@ -66,12 +69,22 @@ export async function bersihkanArtefakKedaluwarsa(
       .from("cron_riwayat")
       .delete({ count: "exact" })
       .lt("created_at", iso90HariLalu),
+    supabase
+      .from("mcp_oauth_client")
+      .delete({ count: "exact" })
+      .lt("created_at", iso90HariLalu),
+    supabase
+      .from("telegram_webhook_updates")
+      .delete({ count: "exact" })
+      .lt("received_at", iso7HariLalu),
   ]);
 
   return {
     mcpOauthCodeKadaluarsa: r1.count ?? 0,
     mcpOauthCodeTerpakai: r2.count ?? 0,
+    mcpOauthClientLama: r6.count ?? 0,
     telegramKodeKadaluarsa: r3.count ?? 0,
+    telegramUpdateLama: r7.count ?? 0,
     webhookDeliveryLama: r4.count ?? 0,
     cronRiwayatLama: r5.count ?? 0,
   };

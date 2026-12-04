@@ -6,7 +6,7 @@ import { SkemaItemRealisasi, SYSTEM_REALISASI_RHK } from "@/lib/ai/realisasi";
 import { konteksTahun } from "@/lib/tahun-server";
 import { ambilRencanaAktif } from "@/lib/data";
 import { hariIniJakarta, PERIODE, periodeBerjalan, rentangPeriode } from "@/lib/periode";
-import { tahanKreditAtauTolak } from "@/lib/kredit-server";
+import { siapkanKreditAtauTolak } from "@/lib/kredit-server";
 import { periksaNarasiRealisasi, rapikanItem } from "@/lib/narasi";
 import { siapkanKonteksRealisasi } from "@/lib/realisasi-konteks";
 import { ambilSlotRateLimit, BATAS_AI_PENGGUNA } from "@/lib/rate-limit";
@@ -87,10 +87,10 @@ export async function POST(request: Request) {
     | { ok: false; status: number; payload: Record<string, unknown> }
   > => {
     onTahap?.("kredit", `Memeriksa kredit & ${jumlahLog} log ${targetRhk.code}…`);
-    const tolak = await tahanKreditAtauTolak(supabase, "realisasi", idPutaran);
-    if (tolak) {
-      const jsonTolak = (await tolak.json().catch(() => ({}))) as Record<string, unknown>;
-      return { ok: false, status: tolak.status, payload: jsonTolak };
+    const kredit = await siapkanKreditAtauTolak(supabase, "realisasi", idPutaran);
+    if (!kredit.ok) {
+      const jsonTolak = (await kredit.response.json().catch(() => ({}))) as Record<string, unknown>;
+      return { ok: false, status: kredit.response.status, payload: jsonTolak };
     }
     if (signal.aborted) {
       return { ok: false, status: 499, payload: { galat: "Penyusunan dibatalkan.", dibatalkan: true } };
@@ -108,6 +108,7 @@ export async function POST(request: Request) {
       permintaanId: idPutaran,
       periode,
       signal,
+      kunciAktifTerikat: kredit.kunciAktif,
       periksa: (d) => periksaNarasiRealisasi(d, { rhkCode: targetRhk.code, jumlahLog }),
     });
 

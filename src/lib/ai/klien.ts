@@ -7,14 +7,16 @@ import OpenAI from "openai";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { kontenKeOpenAiParts, PdfTidakTerbaca, uraiJson, type BagianKontenOpenAi, type BlokKonten } from "./konversi";
-import { buatKeluaranPalsu } from "./palsu";
+import { buatKeluaranPalsu, modePalsuDiizinkan } from "./palsu";
 import { rekamanBaru, simpanRekaman, type RekamanAI } from "./jejak";
 import { BATAS_SPASI_MACET, spasiUjung } from "./macet";
+import { serviceSupabase } from "@/lib/supabase/service";
 import { redaksiSensitif } from "@/lib/privasi";
 import { kirimAlertAdmin } from "@/lib/alert-admin";
 import { MODEL_BAWAAN_OPENAI, type KunciAiAktif } from "@/lib/kunci-ai";
 import { ambilKunciAiAktif } from "@/lib/kunci-ai-server";
-import { BASE_URL_BAWAAN, MODEL_BAWAAN_PENYEDIA, sedangProduksi } from "@/lib/ai-penyedia";
+import { BASE_URL_BAWAAN, MODEL_BAWAAN_PENYEDIA } from "@/lib/ai-penyedia";
+import { buatFetchAmanTersemat } from "@/lib/ssrf-fetch";
 import {
   ambilDariCacheKlien,
   ambilResolusiPenyediaAdmin,
@@ -46,7 +48,7 @@ function pesanTolakPalsu(): string {
 
 export function penyedia(): Penyedia {
   if (process.env.AI_PROVIDER === "palsu") {
-    if (sedangProduksi()) {
+    if (!modePalsuDiizinkan()) {
       throw new GalatAI(pesanTolakPalsu());
     }
     return "palsu";
@@ -105,13 +107,24 @@ function klienAnthropicDari(baseUrl: string | null, apiKey: string): Anthropic {
     () =>
       new Anthropic({
         apiKey,
-        ...(urlNormal ? { baseURL: urlNormal } : {}),
+        ...(urlNormal
+          ? {
+              baseURL: urlNormal,
+              fetch: buatFetchAmanTersemat({
+                timeoutMs: 10 * 60 * 1000,
+                maksByteRespons: 16 * 1024 * 1024,
+                izinQuery: false,
+              }),
+            }
+          : {}),
       }),
   );
 }
 
 function klienOpenAiDari(baseUrl: string, apiKey: string): OpenAI {
   const cacheKey = `openai|${baseUrl}|${hashKunciCache(apiKey)}`;
+  const urlKustom =
+    baseUrl !== BASE_URL_BAWAAN.river && baseUrl !== BASE_URL_BAWAAN.openai_kompatibel;
   return ambilDariCacheKlien(
     cacheKey,
     () =>
@@ -119,9 +132,21 @@ function klienOpenAiDari(baseUrl: string, apiKey: string): OpenAI {
         apiKey,
         baseURL: baseUrl,
         timeout: 10 * 60 * 1000,
+        ...(urlKustom
+          ? {
+              fetch: buatFetchAmanTersemat({
+                timeoutMs: 10 * 60 * 1000,
+                maksByteRespons: 16 * 1024 * 1024,
+                izinQuery: false,
+              }),
+            }
+          : {}),
       }),
   );
 }
+
+export const MAKS_KARAKTER_KELUARAN_AI = 250_000;
+export const MAKS_CHUNK_STREAM_AI = 50_000;
 
 type Opsi<S extends z.ZodType> = {
   fitur: Fitur;
@@ -146,6 +171,8 @@ type Opsi<S extends z.ZodType> = {
   signal?: AbortSignal;
   /** Ganti tingkat penalaran River untuk panggilan ini (mis. "low" untuk melengkapi draf). */
   effort?: "low" | "high";
+  /** Keputusan BYOK terikat dari langkah pemeriksaan kredit (null berarti wajib tagih platform). */
+  kunciAktifTerikat?: KunciAiAktif | null;
   /** Hanya untuk `npm run pantau:ulang`: id rekaman asal yang diuji ulang. */
   ulangDari?: string;
 };
@@ -192,13 +219,14 @@ async function catatPemakaianAi<S extends z.ZodType>(
     status_panggilan: pemakaian.statusPanggilan ?? "sukses",
     durasi_ms: pemakaian.durasiMs != null ? Math.max(0, Math.round(pemakaian.durasiMs)) : null,
   };
-  let { error } = await opsi.supabase.from("ai_usage").insert(baris);
+  const targetClient = serviceSupabase() ?? opsi.supabase;
+  let { error } = await targetClient.from("ai_usage").insert(baris);
   if (!error) return;
   if (!tagih) {
     console.error("Gagal mencatat pemakaian AI:", error.message);
     return;
   }
-  if (opsi.supabase.auth?.refreshSession) {
+  if (!serviceSupabase() && opsi.supabase.auth?.refreshSession) {
     await opsi.supabase.auth.refreshSession().catch(() => null);
     ({ error } = await opsi.supabase.from("ai_usage").insert(baris));
     if (!error) return;
@@ -273,7 +301,7 @@ async function susunKandidatSistem(supabase: SupabaseClient): Promise<
   | { mode: "kandidat"; daftar: PenyediaTerpecahkan[] }
 > {
   if (process.env.AI_PROVIDER === "palsu") {
-    if (sedangProduksi()) {
+    if (!modePalsuDiizinkan()) {
       throw new GalatAI(pesanTolakPalsu());
     }
     return { mode: "palsu" };
@@ -282,7 +310,7 @@ async function susunKandidatSistem(supabase: SupabaseClient): Promise<
   const { global, daftar } = await ambilResolusiPenyediaAdmin(supabase);
 
   if (global.penyediaAktif === "palsu") {
-    if (sedangProduksi()) {
+    if (!modePalsuDiizinkan()) {
       throw new GalatAI(pesanTolakPalsu());
     }
     return { mode: "palsu" };
@@ -311,7 +339,10 @@ async function susunKandidatSistem(supabase: SupabaseClient): Promise<
 export async function panggilTerstruktur<S extends z.ZodType>(opsi: Opsi<S>): Promise<z.infer<S>> {
   if (opsi.signal?.aborted) throw new GalatDibatalkan();
   const permintaanId = opsi.permintaanId ?? crypto.randomUUID();
-  const kunciAktif = await ambilKunciAiAktif(opsi.supabase, opsi.userId);
+  const kunciAktif =
+    opsi.kunciAktifTerikat !== undefined
+      ? opsi.kunciAktifTerikat
+      : await ambilKunciAiAktif(opsi.supabase, opsi.userId);
   const harusTagih = !kunciAktif;
   const opsiDenganId = { ...opsi, permintaanId };
   const pertama = await sekali(opsiDenganId, 1, null, kunciAktif);
@@ -408,7 +439,7 @@ async function sekaliDenganFailover<S extends z.ZodType>(
   // BYOK pribadi pengguna (atau env palsu) tidak melewati jalur failover admin.
   if (kunciAktif) {
     if (process.env.AI_PROVIDER === "palsu") {
-      if (sedangProduksi()) throw new GalatAI(pesanTolakPalsu());
+      if (!modePalsuDiizinkan()) throw new GalatAI(pesanTolakPalsu());
       const { hasil, pemakaian } = await lewatPalsu(opsiAman, rekaman, kunciAktif);
       return validasiHasil(opsi, hasil, pemakaian, rekaman);
     }
@@ -513,7 +544,7 @@ async function lewatPalsu<S extends z.ZodType>(
   rekaman: Rekaman,
   kunciAktif: KunciAiAktif | null = null,
 ) {
-  if (sedangProduksi()) {
+  if (!modePalsuDiizinkan()) {
     throw new GalatAI(pesanTolakPalsu());
   }
   const mulai = Date.now();
@@ -569,9 +600,10 @@ async function lewatAnthropic<S extends z.ZodType>(
 
   let respons;
   let requestId: string | null = null;
+  let messageStream: ReturnType<typeof klien.beta.messages.stream> | null = null;
   try {
     // Streaming wajib untuk max_tokens besar (impor dan realisasi); finalMessage() tetap mengurai skema.
-    const messageStream = klien.beta.messages.stream(
+    messageStream = klien.beta.messages.stream(
       {
         model,
         max_tokens: opsi.maxTokens ?? 16000,
@@ -592,6 +624,33 @@ async function lewatAnthropic<S extends z.ZodType>(
     requestId = messageStream.request_id ?? respons.id ?? null;
   } catch (e) {
     if (adalahGalatAbort(e, opsi.signal)) {
+      const cur = (
+        messageStream as {
+          currentMessage?: {
+            usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number | null };
+          };
+        } | null
+      )?.currentMessage;
+      const inTok = cur?.usage?.input_tokens ?? 0;
+      const outTok = cur?.usage?.output_tokens ?? 0;
+      const cacheTok = cur?.usage?.cache_read_input_tokens ?? 0;
+      if (inTok + outTok > 0) {
+        void catatPemakaianAi(
+          opsi,
+          {
+            model,
+            input: inTok,
+            output: outTok,
+            cache: cacheTok,
+            penyedia: "anthropic",
+            konfigPenyediaId: penyediaAdmin?.id ?? null,
+            providerRequestId: requestId,
+            statusPanggilan: "gagal_api",
+            durasiMs: Date.now() - mulai,
+          },
+          !kunciAktif,
+        );
+      }
       throw new GalatDibatalkan();
     }
     const durasiMs = Date.now() - mulai;
@@ -637,7 +696,7 @@ async function lewatAnthropic<S extends z.ZodType>(
 
   rekaman.finishReason = respons.stop_reason;
   rekaman.keluaranMentah = respons.content
-    .map((b) => (b.type === "text" ? b.text : ""))
+    .map((b: { type: string; text?: string }) => (b.type === "text" && typeof b.text === "string" ? b.text : ""))
     .join("");
 
   const pemakaian: Pemakaian = {
@@ -824,10 +883,16 @@ async function bacaOpenAiKompatibel<S extends z.ZodType>(
       response.headers.get("x-request-id") ??
       null;
 
+    let jumlahChunk = 0;
     for await (const bagian of stream) {
       if (opsi.signal?.aborted) {
         stream.controller.abort();
         throw new GalatDibatalkan();
+      }
+      jumlahChunk += 1;
+      if (jumlahChunk > MAKS_CHUNK_STREAM_AI) {
+        stream.controller.abort();
+        throw new GalatAI("Aliran jawaban AI melebihi batas potongan maksimum.");
       }
       if (!h.requestId && bagian.id) h.requestId = bagian.id;
       if (bagian.model) h.model = bagian.model;
@@ -845,9 +910,18 @@ async function bacaOpenAiKompatibel<S extends z.ZodType>(
         reasoning_content?: string;
         reasoning?: string;
       };
-      h.penalaran += delta.reasoning_content ?? delta.reasoning ?? "";
+      if (delta.reasoning_content || delta.reasoning) {
+        const tambahan = delta.reasoning_content ?? delta.reasoning ?? "";
+        if (h.penalaran.length + tambahan.length <= MAKS_KARAKTER_KELUARAN_AI) {
+          h.penalaran += tambahan;
+        }
+      }
       if (delta.refusal) h.penolakan = true;
       if (delta.content) {
+        if (h.isi.length + delta.content.length > MAKS_KARAKTER_KELUARAN_AI) {
+          stream.controller.abort();
+          throw new GalatAI("Jawaban AI melebihi batas panjang maksimum.");
+        }
         h.isi += delta.content;
         spasi = spasiUjung(spasi, delta.content);
         if (spasi > BATAS_SPASI_MACET) {
@@ -859,6 +933,23 @@ async function bacaOpenAiKompatibel<S extends z.ZodType>(
     }
   } catch (e) {
     if (e instanceof GalatDibatalkan || adalahGalatAbort(e, opsi.signal)) {
+      if (h.input + h.output > 0) {
+        void catatPemakaianAi(
+          opsi,
+          {
+            model: h.model,
+            input: h.input,
+            output: h.output,
+            cache: h.cache,
+            penyedia: konfig.penyedia,
+            konfigPenyediaId: konfig.id,
+            providerRequestId: h.requestId,
+            statusPanggilan: "gagal_api",
+            durasiMs: Date.now() - mulai,
+          },
+          true,
+        );
+      }
       throw new GalatDibatalkan();
     }
     const durasiMs = Date.now() - mulai;
@@ -938,7 +1029,16 @@ async function lewatOpenAiByok<S extends z.ZodType>(
   }
   const klien = new OpenAI({
     apiKey: kunciAktif.apiKey,
-    ...(baseURL ? { baseURL } : {}),
+    ...(baseURL
+      ? {
+          baseURL,
+          fetch: buatFetchAmanTersemat({
+            timeoutMs: 10 * 60 * 1000,
+            maksByteRespons: 16 * 1024 * 1024,
+            izinQuery: false,
+          }),
+        }
+      : {}),
     timeout: 10 * 60 * 1000,
   });
 
@@ -978,10 +1078,16 @@ async function lewatOpenAiByok<S extends z.ZodType>(
 
     requestId = request_id ?? response.headers.get("x-request-id") ?? null;
 
+    let jumlahChunk = 0;
     for await (const bagian of stream) {
       if (opsi.signal?.aborted) {
         stream.controller.abort();
         throw new GalatDibatalkan();
+      }
+      jumlahChunk += 1;
+      if (jumlahChunk > MAKS_CHUNK_STREAM_AI) {
+        stream.controller.abort();
+        throw new GalatAI("Aliran jawaban AI melebihi batas potongan maksimum.");
       }
       if (!requestId && bagian.id) requestId = bagian.id;
       if (bagian.model) modelAsli = bagian.model;
@@ -994,10 +1100,33 @@ async function lewatOpenAiByok<S extends z.ZodType>(
       if (!pilihan) continue;
       if (pilihan.finish_reason) finish = pilihan.finish_reason;
       if (pilihan.delta.refusal) penolakan = true;
-      if (pilihan.delta.content) isi += pilihan.delta.content;
+      if (pilihan.delta.content) {
+        if (isi.length + pilihan.delta.content.length > MAKS_KARAKTER_KELUARAN_AI) {
+          stream.controller.abort();
+          throw new GalatAI("Jawaban AI melebihi batas panjang maksimum.");
+        }
+        isi += pilihan.delta.content;
+      }
     }
   } catch (e) {
     if (e instanceof GalatDibatalkan || adalahGalatAbort(e, opsi.signal)) {
+      if (input + output > 0) {
+        void catatPemakaianAi(
+          opsi,
+          {
+            model: modelAsli,
+            input,
+            output,
+            cache,
+            penyedia: kunciAktif.penyedia,
+            konfigPenyediaId: null,
+            providerRequestId: requestId,
+            statusPanggilan: "gagal_api",
+            durasiMs: Date.now() - mulai,
+          },
+          false,
+        );
+      }
       throw new GalatDibatalkan();
     }
     void catatPemakaianAi(

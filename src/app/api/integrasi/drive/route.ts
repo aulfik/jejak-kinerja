@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { serviceSupabase } from "@/lib/supabase/service";
 import { bangunUrlFolderDrive, ekstrakIdDrive } from "@/lib/drive";
 import { ambilStatusDrive, cabutTokenDrive } from "@/lib/drive-server";
 import { dekripsiKunci } from "@/lib/kunci-ai-kripto";
@@ -76,7 +77,8 @@ export async function DELETE() {
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ galat: "Silakan masuk dulu." }, { status: 401 });
 
-  const { data } = await supabase
+  const klienService = serviceSupabase() ?? supabase;
+  const { data } = await klienService
     .from("drive_tautan")
     .select("refresh_token_ciphertext")
     .eq("user_id", user.id)
@@ -84,7 +86,7 @@ export async function DELETE() {
 
   if (data?.refresh_token_ciphertext) {
     try {
-      const token = dekripsiKunci(data.refresh_token_ciphertext as string);
+      const token = dekripsiKunci(data.refresh_token_ciphertext as string, `drive_tautan:${user.id}`);
       await cabutTokenDrive(token);
     } catch {
       // Abaikan kegagalan dekripsi atau pencabutan saat memutuskan tautan.

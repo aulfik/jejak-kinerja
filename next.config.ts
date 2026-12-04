@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV !== "production";
+const isLocalHttpApp = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(process.env.APP_URL || "");
 const drivePickerAktif = Boolean(
   process.env.NEXT_PUBLIC_GOOGLE_PICKER_API_KEY?.trim() || process.env.GOOGLE_DRIVE_CLIENT_ID?.trim(),
 );
@@ -62,6 +63,9 @@ const nextConfig: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Content-Security-Policy", value: csp },
+          ...(!isDev && !isLocalHttpApp
+            ? [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" }]
+            : []),
         ],
       },
     ];

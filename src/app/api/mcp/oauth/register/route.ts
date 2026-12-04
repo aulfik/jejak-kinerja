@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { klienIpDariRequest } from "@/lib/asal";
 import { SkemaDaftarKlienOAuth } from "@/lib/mcp-oauth";
 import { buatClientIdOAuth } from "@/lib/mcp-oauth-server";
 import { ambilSlotRateLimit, BATAS_OAUTH_MCP } from "@/lib/rate-limit";
@@ -10,18 +11,12 @@ const CORS_OAUTH = {
   "Access-Control-Allow-Headers": "Content-Type",
 };
 
-function ipKlien(request: Request): string {
-  const xff = request.headers.get("x-forwarded-for");
-  if (xff) return xff.split(",")[0]?.trim() || "anon";
-  return request.headers.get("x-real-ip")?.trim() || "anon";
-}
-
 export async function OPTIONS() {
   return new Response(null, { status: 204, headers: CORS_OAUTH });
 }
 
 export async function POST(request: Request) {
-  const slot = ambilSlotRateLimit(BATAS_OAUTH_MCP, `reg:${ipKlien(request)}`);
+  const slot = ambilSlotRateLimit(BATAS_OAUTH_MCP, `reg:${klienIpDariRequest(request)}`);
   if (!slot.ok) {
     return NextResponse.json(
       { error: "invalid_request", error_description: slot.pesan },

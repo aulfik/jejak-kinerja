@@ -3,6 +3,7 @@ import { z } from "zod";
 import { buatTokenMcpBaru } from "@/lib/mcp-auth";
 import { SkemaBuatTokenMcp, type BarisAuditMcp, type BarisTokenMcp, type StatusAuditMcp } from "@/lib/mcp-token";
 import { createClient } from "@/lib/supabase/server";
+import { serviceSupabase } from "@/lib/supabase/service";
 
 const MAKS_TOKEN_AKTIF = 10;
 
@@ -133,15 +134,21 @@ export async function DELETE(request: Request) {
   }
 
   if (hapusPermanen) {
-    const { error } = await supabase.from("mcp_token").delete().eq("id", parsed.data.id);
+    const { error } = await supabase
+      .from("mcp_token")
+      .delete()
+      .eq("id", parsed.data.id)
+      .eq("user_id", user.id);
     if (error) return NextResponse.json({ galat: "Gagal menghapus token." }, { status: 500 });
     return NextResponse.json({ ok: true });
   }
 
-  const { error } = await supabase
+  const klienService = serviceSupabase() ?? supabase;
+  const { error } = await klienService
     .from("mcp_token")
     .update({ revoked_at: new Date().toISOString() })
-    .eq("id", parsed.data.id);
+    .eq("id", parsed.data.id)
+    .eq("user_id", user.id);
 
   if (error) return NextResponse.json({ galat: "Gagal mencabut token." }, { status: 500 });
   return NextResponse.json({ ok: true });
