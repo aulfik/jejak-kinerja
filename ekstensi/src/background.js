@@ -194,10 +194,12 @@ const aksi = {
     return r;
   },
 
-  async imporLog({ sumber, perbaruiId, baris }) {
+  async imporLog({ sumber, perbaruiId, kolom, baris }) {
+    const payload = { sumber, perbaruiId, baris };
+    if (Array.isArray(kolom) && kolom.length) payload.kolom = kolom;
     const r = await api("/api/ekstensi/impor/log", {
       method: "POST",
-      body: JSON.stringify({ sumber, perbaruiId, baris }),
+      body: JSON.stringify(payload),
     });
     if (r.ok && (await baca("sesi"))) {
       await chrome.storage.local.remove("cache");

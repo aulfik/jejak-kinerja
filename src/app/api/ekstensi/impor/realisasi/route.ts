@@ -3,10 +3,15 @@ import { z } from "zod";
 import { autentikasiEkstensi } from "@/lib/ekstensi";
 import { PERIODE } from "@/lib/periode";
 
-const ItemRealisasi = z.object({
-  rhkId: z.string().uuid(),
-  teks: z.string().trim().min(1).max(10000),
-});
+const ItemRealisasi = z
+  .object({
+    rhkId: z.string().uuid(),
+    teks: z.string().trim().min(1).max(10000).optional(),
+    linkBukti: z.string().trim().url().startsWith("https://").max(500).nullable().optional(),
+  })
+  .refine((v) => v.teks !== undefined || v.linkBukti !== undefined, {
+    message: "Pilih minimal narasi realisasi atau tautan bukti.",
+  });
 
 const Masukan = z.object({
   tahun: z.number().int().min(2020).max(2100),
@@ -45,23 +50,38 @@ export async function POST(request: Request) {
   }
 
   // Deduplikasi bila satu rhkId dikirim lebih dari sekali pada payload yang sama.
-  const unik = new Map<string, string>();
-  for (const item of items) unik.set(item.rhkId, item.teks);
-
-  const { error } = await supabase.from("realisasi").upsert(
-    Array.from(unik.entries()).map(([rhk_id, teks]) => ({
-      user_id: user.id,
-      rhk_id,
-      periode,
-      tahun,
-      teks,
-    })),
-    { onConflict: "rhk_id,periode,tahun" },
-  );
-  if (error) {
-    console.error("impor ekstensi realisasi gagal", error);
-    return NextResponse.json({ galat: "Gagal menyimpan realisasi." }, { status: 500 });
+  const unikTeks = new Map<string, string>();
+  const unikLink = new Map<string, string | null>();
+  for (const item of items) {
+    if (item.teks !== undefined) unikTeks.set(item.rhkId, item.teks);
+    if (item.linkBukti !== undefined) unikLink.set(item.rhkId, item.linkBukti);
   }
 
-  return NextResponse.json({ tersimpan: unik.size, periode, tahun });
+  if (unikTeks.size) {
+    const { error } = await supabase.from("realisasi").upsert(
+      Array.from(unikTeks.entries()).map(([rhk_id, teks]) => ({
+        user_id: user.id,
+        rhk_id,
+        periode,
+        tahun,
+        teks,
+      })),
+      { onConflict: "rhk_id,periode,tahun" },
+    );
+    if (error) {
+      console.error("impor ekstensi realisasi gagal", error);
+      return NextResponse.json({ galat: "Gagal menyimpan realisasi." }, { status: 500 });
+    }
+  }
+
+  for (const [rhkId, linkBukti] of unikLink.entries()) {
+    const { error: errLink } = await supabase.from("rhk").update({ link_bukti: linkBukti }).eq("id", rhkId);
+    if (errLink) {
+      console.error("impor ekstensi link_bukti gagal", errLink);
+      return NextResponse.json({ galat: "Gagal menyimpan tautan bukti RHK." }, { status: 500 });
+    }
+  }
+
+  const tersimpan = new Set([...unikTeks.keys(), ...unikLink.keys()]).size;
+  return NextResponse.json({ tersimpan, periode, tahun });
 }

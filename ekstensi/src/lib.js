@@ -477,9 +477,102 @@
     };
   }
 
+  function idLogKerjaDariEvent(portalId) {
+    const m = /^kerja_(\d+)$/.exec(String(portalId || "").trim());
+    return m ? m[1] : null;
+  }
+
+  function indikasiTerpotongKalender(teks) {
+    const t = String(teks || "").trim();
+    if (!t) return false;
+    return /(\.\.\.|…)$/.test(t) || t.length === 150;
+  }
+
+  /** Rincian perbandingan semua kolom (7 bidang) Log Jejak Kinerja vs Portal OSDM. */
+  function rincianBandingLog(logJk, formPortal, daftarRhk) {
+    const tglOsdm = formPortal ? normalisasiTanggal(formPortal.tanggal) || String(formPortal.tanggal || "").trim() : "";
+    const tglJk = logJk ? String(logJk.tanggal || "").trim() : "";
+
+    const aktOsdm = formPortal ? String(formPortal.namaAktivitas || "").trim() : "";
+    const aktJk = logJk ? String(logJk.namaAktivitas || "").trim() : "";
+
+    const deskOsdm = formPortal ? htmlKeTeks(formPortal.deskripsiHtml || formPortal.deskripsiTeks || "") : "";
+    const deskJk = logJk ? String(logJk.deskripsi || "").trim() : "";
+
+    const liburJk = logJk ? Boolean(logJk.isHoliday || !logJk.rhkId) : false;
+    const rhkJkObj = logJk && logJk.rhkId ? (daftarRhk || []).find((r) => r.id === logJk.rhkId) : null;
+    const labelRhkJk = !logJk
+      ? ""
+      : logJk.isHoliday
+        ? "Hari Libur / Cuti"
+        : rhkJkObj
+          ? `${rhkJkObj.code} · ${rhkJkObj.shortTitle || rhkJkObj.title}`
+          : logJk.rhkCode || "Menunggu RHK";
+
+    const rhkOsdmObj =
+      formPortal && formPortal.indikatorValue
+        ? cocokkanRhkDariTeks(formPortal.indikatorText, daftarRhk)
+        : formPortal && formPortal.rhkId
+          ? (daftarRhk || []).find((r) => r.id === formPortal.rhkId) || null
+          : null;
+    const labelRhkOsdm = !formPortal
+      ? ""
+      : formPortal.isHoliday
+        ? "Hari Libur / Cuti"
+        : formPortal.indikatorText
+          ? rhkOsdmObj
+            ? `${rhkOsdmObj.code} · ${formPortal.indikatorText}`
+            : formPortal.indikatorText
+          : rhkOsdmObj
+            ? `${rhkOsdmObj.code} · ${rhkOsdmObj.shortTitle || rhkOsdmObj.title}`
+            : "";
+
+    const qOsdmRaw =
+      formPortal && formPortal.kuantitas !== undefined && formPortal.kuantitas !== null && String(formPortal.kuantitas).trim() !== ""
+        ? String(formPortal.kuantitas).trim()
+        : "";
+    const qJkRaw = !logJk || liburJk || logJk.kuantitas == null ? "" : String(logJk.kuantitas);
+
+    const satOsdm = formPortal ? String(formPortal.satuan || "").trim() : "";
+    const satJk = !logJk || liburJk ? "" : String(logJk.satuan || "").trim();
+
+    const linkOsdm = formPortal ? String(formPortal.linkBukti || "").trim() : "";
+    const linkJk = !logJk || liburJk ? "" : String(logJk.tautanBukti || "").trim();
+
+    const rhkSama =
+      !logJk || !formPortal
+        ? false
+        : liburJk
+          ? !formPortal.indikatorValue && !formPortal.rhkId
+          : Boolean(rhkOsdmObj && rhkOsdmObj.id === logJk.rhkId);
+
+    const qOsdmNum = qOsdmRaw !== "" && !Number.isNaN(Number(qOsdmRaw)) ? Number(qOsdmRaw) : null;
+    const qJkNum = qJkRaw !== "" && !Number.isNaN(Number(qJkRaw)) ? Number(qJkRaw) : null;
+
+    const buat = (field, label, osdm, jk, samaNilai) => ({
+      field,
+      label,
+      osdm,
+      jk,
+      osdmKosong: osdm === "",
+      jkKosong: jk === "",
+      berbeda: Boolean(logJk && formPortal ? !samaNilai : osdm !== jk),
+    });
+
+    return [
+      buat("tanggal", "Tanggal", tglOsdm, tglJk, Boolean(tglOsdm && tglJk && tglOsdm === tglJk)),
+      buat("namaAktivitas", "Nama Aktivitas", aktOsdm, aktJk, normal(aktOsdm) === normal(aktJk)),
+      buat("deskripsi", "Deskripsi", deskOsdm, deskJk, normal(deskOsdm) === normal(deskJk)),
+      buat("rhkId", "SKP / RHK", labelRhkOsdm, labelRhkJk, rhkSama),
+      buat("kuantitas", "Kuantitas Output", qOsdmRaw, qJkRaw, qOsdmNum === qJkNum),
+      buat("satuan", "Satuan", satOsdm, satJk, normal(satOsdm) === normal(satJk)),
+      buat("linkBukti", "Link / Tautan", linkOsdm, linkJk, linkOsdm === linkJk),
+    ];
+  }
+
   /** Ringkasan sinkronisasi Database Jejak Kinerja vs Tabel Portal OSDM untuk tab Realisasi TW. */
   function statusSinkronRealisasi({ portalItems, daftarRhk, realisasiDb }) {
-    const petaDb = new Map((realisasiDb || []).map((r) => [r.rhkId, String(r.teks || "").trim()]));
+    const petaDb = new Map((realisasiDb || []).map((r) => [r.rhkId, { teks: String(r.teks || "").trim(), tautanBukti: String(r.tautanBukti || "").trim() }]));
     const cocokDbTerpakai = new Set();
     const items = [];
     let sesuai = 0;
@@ -490,7 +583,10 @@
     for (const p of portalItems || []) {
       const rhk = cocokkanRhkRealisasi(p.title, daftarRhk || []);
       const teksPortal = String(p.realisasiText || "").trim();
-      const teksDb = rhk ? petaDb.get(rhk.id) || "" : "";
+      const dbEntri = rhk ? petaDb.get(rhk.id) : null;
+      const teksDb = dbEntri ? dbEntri.teks : "";
+      const linkPortal = String(p.linkBukti || "").trim();
+      const linkDb = dbEntri ? dbEntri.tautanBukti : "";
       if (rhk) cocokDbTerpakai.add(rhk.id);
 
       let status = "kosong";
@@ -510,26 +606,36 @@
       items.push({
         portalCode: p.code,
         portalTitle: p.title,
+        hasilKerjaId: p.hasilKerjaId || null,
         rhkId: rhk ? rhk.id : null,
         rhkCode: rhk ? rhk.code : null,
         teksPortal,
         teksDb,
+        linkPortal,
+        linkDb,
+        bedaLink: Boolean(linkPortal && linkDb ? linkPortal !== linkDb : linkPortal || linkDb),
         status,
       });
     }
 
     for (const r of daftarRhk || []) {
       if (cocokDbTerpakai.has(r.id)) continue;
-      const teksDb = petaDb.get(r.id) || "";
+      const dbEntri = petaDb.get(r.id);
+      const teksDb = dbEntri ? dbEntri.teks : "";
+      const linkDb = dbEntri ? dbEntri.tautanBukti : "";
       if (!teksDb) continue;
       hanyaDb++;
       items.push({
         portalCode: null,
         portalTitle: r.title,
+        hasilKerjaId: null,
         rhkId: r.id,
         rhkCode: r.code,
         teksPortal: "",
         teksDb,
+        linkPortal: "",
+        linkDb,
+        bedaLink: Boolean(linkDb),
         status: "hanyaDb",
       });
     }
@@ -559,6 +665,9 @@
     samaAktivitas,
     cariDuplikatLog,
     bandingkanLog,
+    rincianBandingLog,
+    idLogKerjaDariEvent,
+    indikasiTerpotongKalender,
     saringEventKalender,
     bersihkanTeksRhkPortal,
     ekstrakRhkDanRealisasiDariBaris,

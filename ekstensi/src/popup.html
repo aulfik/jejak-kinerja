@@ -6,69 +6,111 @@
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-  <header>
-    <img src="icons/icon48.png" alt="" width="24" height="24">
-    <div>
-      <h1>Jejak Kinerja</h1>
-      <p class="kecil">Pengisi formulir portal SKP</p>
+  <header class="kepala">
+    <div class="merek">
+      <img src="icons/icon48.png" alt="" width="28" height="28" class="ikon-app">
+      <div>
+        <h1>Jejak Kinerja</h1>
+        <p class="subjudul">Pengisi formulir portal SKP</p>
+      </div>
     </div>
+    <span class="lencana-netral">Tidak resmi</span>
   </header>
 
   <main>
     <section id="layar-masuk" hidden>
-      <button type="button" class="tombol-google" id="tombol-google">
-        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-          <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/>
-          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/>
-          <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/>
-          <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/>
-        </svg>
-        <span>Masuk dengan Google</span>
-      </button>
-      <div class="pemisah"><span>atau masuk dengan kode email</span></div>
-      <form id="form-email">
-        <label for="email">Email akun Jejak Kinerja</label>
-        <input id="email" type="email" autocomplete="email" required>
-        <button type="submit" id="tombol-kirim">Kirim kode</button>
-      </form>
-      <form id="form-kode" hidden>
-        <p class="kecil" id="info-kode"></p>
-        <label for="kode">Kode dari email</label>
-        <input id="kode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required>
-        <button type="submit" id="tombol-masuk">Masuk</button>
-        <button type="button" class="tautan" id="tombol-ganti-email">Ganti email</button>
-      </form>
+      <div class="kartu-utama">
+        <p class="pengantar">Masuk ke akun Jejak Kinerja Anda untuk menyinkronkan log harian, RHK, dan realisasi ke portal SKP.</p>
+        <button type="button" class="tombol-google" id="tombol-google">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/>
+            <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/>
+            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/>
+          </svg>
+          <span>Masuk dengan Google</span>
+        </button>
+
+        <div class="pemisah"><span>atau masuk dengan kode email</span></div>
+
+        <form id="form-email">
+          <label for="email">Email akun Jejak Kinerja</label>
+          <input id="email" type="email" autocomplete="email" placeholder="nama@instansi.go.id" required>
+          <button type="submit" class="primer penuh" id="tombol-kirim">Kirim kode</button>
+        </form>
+
+        <form id="form-kode" hidden>
+          <p class="info-kode" id="info-kode"></p>
+          <label for="kode">Kode dari email</label>
+          <input id="kode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="6 digit kode" required>
+          <div class="baris">
+            <button type="submit" class="primer penuh" id="tombol-masuk">Masuk</button>
+          </div>
+          <button type="button" class="tautan" id="tombol-ganti-email">Ganti email</button>
+        </form>
+      </div>
     </section>
 
     <section id="layar-utama" hidden>
-      <p>Masuk sebagai <strong id="email-aktif"></strong></p>
-      <div id="ringkasan" class="kotak" role="status"></div>
-      <div class="baris">
-        <button type="button" id="tombol-sinkron">Sinkronkan</button>
-        <button type="button" class="kedua" id="tombol-app">Buka Jejak Kinerja</button>
+      <div class="akun-bar">
+        <div class="akun-teks">
+          <span class="dot-aktif" aria-hidden="true"></span>
+          <span>Masuk sebagai <strong id="email-aktif"></strong></span>
+        </div>
+        <button type="button" class="ghost-kecil" id="tombol-keluar">Keluar</button>
       </div>
+
+      <div id="ringkasan" class="kartu-ringkasan" role="status" aria-live="polite"></div>
+
+      <div class="baris-aksi">
+        <button
+          type="button"
+          class="primer tombol-ikon"
+          id="tombol-sinkron"
+          title="Muat ulang saldo, log, dan realisasi terbaru dari server Jejak Kinerja"
+        >
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+            <path d="M3 3v5h5"/>
+            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+            <path d="M16 16h5v5"/>
+          </svg>
+          <span id="label-tombol-sinkron">Sinkronkan</span>
+        </button>
+        <button type="button" class="kedua tombol-ikon" id="tombol-app">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+            <polyline points="15 3 21 3 21 9"/>
+            <line x1="10" y1="14" x2="21" y2="3"/>
+          </svg>
+          <span>Buka Jejak Kinerja</span>
+        </button>
+      </div>
+      <p class="petunjuk-sinkron">Sinkronkan mengambil data terbaru dari akun Jejak Kinerja Anda. Impor data dari portal dilakukan dari panel di halaman OSDM.</p>
+
       <form id="form-catat-cepat" class="kotak-catat">
-        <label for="input-catat-cepat">Catat Cepat (AI)</label>
+        <div class="catat-kepala">
+          <label for="input-catat-cepat">Catat Cepat (AI)</label>
+          <span class="lencana-biru">Draf otomatis</span>
+        </div>
         <textarea
           id="input-catat-cepat"
           rows="2"
           maxlength="4000"
-          placeholder="Ceritakan kegiatan singkat hari ini..."
+          placeholder="Ceritakan kegiatan singkat hari ini, misalnya rapat koordinasi atau mengajar..."
         ></textarea>
         <div class="baris">
-          <button type="submit" id="tombol-catat-cepat">Susun draf</button>
+          <button type="submit" class="primer penuh" id="tombol-catat-cepat">Susun draf</button>
         </div>
         <div id="hasil-catat-cepat" hidden></div>
       </form>
-      <button type="button" class="tautan" id="tombol-keluar">Keluar</button>
     </section>
 
     <p id="pesan" role="alert"></p>
   </main>
 
-  <footer class="kecil">
-    Tidak resmi dan tidak berafiliasi dengan instansi pemerintah mana pun. Ekstensi hanya mengisi
-    formulir; Anda sendiri yang memeriksa dan menekan Simpan di portal.
+  <footer>
+    Tidak resmi dan tidak berafiliasi dengan instansi pemerintah mana pun. Ekstensi hanya mengisi formulir; Anda sendiri yang memeriksa dan menekan Simpan di portal.
   </footer>
   <script src="config.js"></script>
   <script src="popup.js"></script>

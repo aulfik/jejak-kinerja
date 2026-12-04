@@ -74,6 +74,13 @@
         jq(d.selector).summernote("code", d.html || "");
       } else if (d.aksi === "select2" && jq && jq(d.selector).length) {
         jq(d.selector).val(d.value || null).trigger("change");
+      } else if (d.aksi === "buka_realisasi" && /^\d+$/.test(String(d.hasilKerjaId || ""))) {
+        if (typeof window.form_isi_realisasi === "function") {
+          window.form_isi_realisasi(Number(d.hasilKerjaId));
+        } else {
+          var btnReal = document.querySelector("[onclick*='form_isi_realisasi(" + String(d.hasilKerjaId) + ")']");
+          if (btnReal) btnReal.click();
+        }
       } else if (d.aksi === "buka_tambah") {
         if (typeof window.tambah_log === "function") window.tambah_log();
         else if (jq && jq("#modalTambah").length && typeof jq("#modalTambah").modal === "function") jq("#modalTambah").modal("show");

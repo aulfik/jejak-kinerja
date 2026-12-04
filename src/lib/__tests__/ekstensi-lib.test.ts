@@ -35,10 +35,32 @@ type Lib = {
     tahun: number;
   }) => { adaPortal: boolean; sinkron: boolean; totalDb: number; sudahDiPortalDb: number; belumDiPortalDb: number; totalPortalTw: number; adaDiDbPortal: number; belumDiDbPortal: number };
   statusSinkronRealisasi: (arg: {
-    portalItems: { code: string; title: string; realisasiText: string }[];
+    portalItems: { code: string; title: string; realisasiText: string; linkBukti?: string | null; hasilKerjaId?: string | null }[];
     daftarRhk: { id: string; code: string; title: string }[];
-    realisasiDb: { rhkId: string; teks: string }[];
-  }) => { items: { status: string; rhkCode: string | null }[]; ringkas: { sesuai: number; beda: number; hanyaPortal: number; hanyaDb: number; sinkron: boolean } };
+    realisasiDb: { rhkId: string; teks: string; tautanBukti?: string | null }[];
+  }) => {
+    items: {
+      portalCode: string | null;
+      portalTitle: string;
+      hasilKerjaId: string | null;
+      rhkId: string | null;
+      rhkCode: string | null;
+      teksPortal: string;
+      teksDb: string;
+      linkPortal: string;
+      linkDb: string;
+      bedaLink: boolean;
+      status: string;
+    }[];
+    ringkas: { sesuai: number; beda: number; hanyaPortal: number; hanyaDb: number; sinkron: boolean };
+  };
+  rincianBandingLog: (
+    logJk: Record<string, unknown> | null,
+    formPortal: Record<string, unknown> | null,
+    daftarRhk: { id: string; code: string; shortTitle?: string; title: string; indikator: string[] }[],
+  ) => { field: string; label: string; osdm: string; jk: string; osdmKosong: boolean; jkKosong: boolean; berbeda: boolean }[];
+  idLogKerjaDariEvent: (id: string) => string | null;
+  indikasiTerpotongKalender: (teks: string) => boolean;
 };
 let L: Lib;
 beforeAll(async () => {
@@ -261,5 +283,52 @@ describe("deteksi log harian dan penyaringan kalender", () => {
       realisasiDb: [{ rhkId: "r1", teks: "Terlaksana 2 sesi" }],
     });
     expect(realStat.ringkas).toEqual({ sesuai: 1, beda: 0, hanyaPortal: 1, hanyaDb: 0, sinkron: false });
+  });
+
+  it("idLogKerjaDariEvent, indikasiTerpotongKalender, dan rincianBandingLog bekerja akurat", () => {
+    expect(L.idLogKerjaDariEvent("kerja_912345")).toBe("912345");
+    expect(L.idLogKerjaDariEvent("weekend_12")).toBeNull();
+    expect(L.indikasiTerpotongKalender("Kalimat 150 karakter persis " + "a".repeat(122))).toBe(true);
+    expect(L.indikasiTerpotongKalender("Ringkas...")).toBe(true);
+    expect(L.indikasiTerpotongKalender("Deskripsi lengkap.")).toBe(false);
+
+    const daftarRhk = [
+      { id: "r1", code: "U-1", shortTitle: "Pengajaran", title: "Mengajar", indikator: ["Jumlah SKS mata kuliah"] },
+    ];
+    const logJk = {
+      id: "l1",
+      tanggal: "2026-01-01",
+      rhkId: "r1",
+      rhkCode: "U-1",
+      namaAktivitas: "Libur Tahun Baru",
+      deskripsi: "Catatan pendek",
+      kuantitas: 2,
+      satuan: "Jam",
+      tautanBukti: "https://drive.google.com/a",
+      isHoliday: false,
+    };
+    const formPortal = {
+      tanggal: "2026-01-01",
+      namaAktivitas: "Libur Tahun Baru",
+      deskripsiHtml: "<p>Deskripsi lengkap resmi dari modal.</p>",
+      indikatorValue: "kualitatif_9002",
+      indikatorText: "Jumlah SKS mata kuliah",
+      kuantitas: "2",
+      satuan: "Jam",
+      linkBukti: "https://drive.google.com/b",
+    };
+    const rincian = L.rincianBandingLog(logJk, formPortal, daftarRhk);
+    expect(rincian).toHaveLength(7);
+    expect(rincian.find((x) => x.field === "namaAktivitas")?.berbeda).toBe(false);
+    expect(rincian.find((x) => x.field === "deskripsi")).toMatchObject({
+      berbeda: true,
+      osdm: "Deskripsi lengkap resmi dari modal.",
+      jk: "Catatan pendek",
+    });
+    expect(rincian.find((x) => x.field === "linkBukti")).toMatchObject({
+      berbeda: true,
+      osdm: "https://drive.google.com/b",
+      jk: "https://drive.google.com/a",
+    });
   });
 });
