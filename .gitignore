@@ -61,3 +61,7 @@ ekstensi/dist/
 /docs/rencana-fitur-lanjutan.md
 /docs/rencana-skill-soul-memory.md
 /docs/UJI-MANUAL.md
+
+# skill agen lokal
+/.agents/
+/skills-lock.json

@@ -1,19 +1,28 @@
 import Link from "next/link";
 import { BookOpen } from "lucide-react";
 import { HalamanPublik } from "@/components/halaman-publik";
+import { JsonLd } from "@/components/json-ld";
 import { daftarArtikel } from "@/lib/bantuan";
 import { DAFTAR_ISTILAH } from "@/lib/istilah";
+import { buatMetadataPublik, jsonLdBreadcrumb } from "@/lib/seo";
 import { CariBantuan } from "./cari-bantuan";
 
-export const metadata = {
-  title: "Pusat Bantuan · Jejak Kinerja",
-  description: "Panduan memakai Jejak Kinerja: impor Rencana SKP, mencatat kegiatan, realisasi, kredit, dan ekstensi portal.",
-};
+export const metadata = buatMetadataPublik({
+  judul: "Pusat Bantuan · Jejak Kinerja",
+  deskripsi: "Panduan memakai Jejak Kinerja: impor Rencana SKP, mencatat kegiatan, realisasi, kredit, dan ekstensi portal.",
+  jalur: "/bantuan",
+});
 
 export default function HalamanBantuan() {
   const artikel = daftarArtikel().map(({ slug, judul, ringkasan, teks }) => ({ slug, judul, ringkasan, teks }));
   return (
     <HalamanPublik>
+      <JsonLd
+        data={jsonLdBreadcrumb([
+          { nama: "Beranda", jalur: "/" },
+          { nama: "Pusat Bantuan", jalur: "/bantuan" },
+        ])}
+      />
       <h1 className="text-3xl font-bold tracking-tight text-slate-900">Pusat Bantuan</h1>
       <p className="mt-2 text-[14px] text-slate-600">Panduan singkat untuk setiap langkah, dari masuk pertama sampai menyalin ke portal.</p>
 

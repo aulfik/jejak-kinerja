@@ -16,3 +16,5 @@ RHK tanpa log tidak memakai kredit: narasinya dikosongkan dengan catatan. Rata-r
 
 Menyusun triwulan yang masih berjalan menghasilkan draf sementara sampai hari ini. Susun ulang setelah triwulan
 berakhir.
+
+Pelajari contoh formatnya di [Panduan menyusun narasi realisasi SKP triwulan](/bantuan/12-panduan-narasi-realisasi-triwulan), penataan berkasnya di [Menyiapkan bukti dukung SKP](/bantuan/13-bukti-dukung-skp-google-drive), serta alur singkatnya di [Fitur Realisasi](/fitur/realisasi).

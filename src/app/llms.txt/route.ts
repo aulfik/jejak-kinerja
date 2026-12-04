@@ -1,13 +1,46 @@
 import { asalPublik } from "@/lib/asal";
+import { daftarArtikel } from "@/lib/bantuan";
+import { FITUR } from "@/lib/fitur";
+import { KREDIT_AWAL, PAKET_KREDIT, rupiah } from "@/lib/kredit";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const origin = asalPublik(request);
+  const daftarPaket = PAKET_KREDIT.map(
+    (p) => `${p.nama}: ${rupiah(p.harga)} untuk ${p.kredit.toLocaleString("id-ID")} kredit`,
+  ).join("; ");
+  const daftarHalamanFitur = FITUR.map(
+    (f) => `- [${f.nama}](${origin}/fitur/${f.slug}): ${f.ringkasan}`,
+  ).join("\n");
+  const daftarPanduan = daftarArtikel()
+    .map((a) => `- [${a.judul}](${origin}/bantuan/${a.slug}): ${a.ringkasan}`)
+    .join("\n");
 
-  const isi = `# Jejak Kinerja — Dokumentasi Integrasi AI & MCP
+  const isi = `# Jejak Kinerja: Asisten Log SKP, Realisasi, dan Integrasi MCP
 
-Jejak Kinerja adalah asisten dokumentasi kinerja harian dan realisasi SKP (PermenPANRB 6/2022) untuk ASN dan pegawai di Indonesia.
+Jejak Kinerja adalah asisten dokumentasi kinerja harian dan realisasi SKP (PermenPANRB No. 6/2022) untuk ASN (PNS, PPPK, pelaksana, pejabat fungsional, tenaga kependidikan, dan dosen) di Indonesia. Proyek ini bersifat sumber terbuka (AGPL-3.0), independen, serta tidak berafiliasi dengan BKN, KemenPANRB, Kemdiktisaintek, atau instansi mana pun.
+
+## Harga & Akses
+- Akun baru mendapat ${KREDIT_AWAL} kredit gratis sekali pakai tanpa kartu kredit.
+- Paket kredit layanan cloud terkelola (kredit tidak hangus, tanpa langganan berulang): ${daftarPaket}.
+- Melihat, mengubah, dan mengekspor log ke CSV selalu gratis tanpa kredit.
+- Mendukung pemasangan mandiri (self-hosted) dan kunci API pribadi (BYOK: Anthropic, OpenAI, atau endpoint kompatibel OpenAI).
+
+## Halaman Publik
+- [Beranda](${origin}/): Ringkasan produk, contoh ASN Fungsional/Pelaksana dan Dosen ASN, harga kredit, dan FAQ.
+- [Ringkasan Fitur](${origin}/fitur): Alur lengkap catat kegiatan, susun realisasi, dan pengisian portal.
+${daftarHalamanFitur}
+- [Pusat Bantuan](${origin}/bantuan): Panduan langkah demi langkah dan pencarian artikel.
+- [Daftar Istilah Kinerja](${origin}/bantuan/istilah): Glosarium istilah RHK, IKI, Triwulan, Satuan, Bukti Dukung, dan Bahasa Hasil.
+- [Tentang](${origin}/tentang): Prinsip produk, lisensi AGPL-3.0, dan batasan layanan.
+- [Kontak](${origin}/kontak): Kanal CS Telegram, WhatsApp Bisnis, GitHub, dan formulir laporan masalah.
+- [Kebijakan Privasi](${origin}/privasi): Isolasi basis data RLS, redaksi NIP 18 digit otomatis, dan kebijakan Google Drive (drive.file).
+- [Syarat Layanan](${origin}/syarat): Ketentuan layanan cloud, paket kredit, dan tanggung jawab verifikasi pengguna.
+- [Peta Situs XML](${origin}/sitemap.xml): Daftar kanonis seluruh halaman publik yang dapat diindeks.
+
+## Panduan & Artikel Bantuan
+${daftarPanduan}
 
 ## Server MCP (Model Context Protocol)
 - Endpoint Remote (Streamable HTTP): ${origin}/api/mcp

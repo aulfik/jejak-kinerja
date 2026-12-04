@@ -45,6 +45,6 @@ export async function middleware(request: NextRequest) {
 export const config = {
   matcher: [
     // Semua rute termasuk /api/* & /auth/* (kecuali aset statis & metadata publik).
-    "/((?!_next/static|_next/image|favicon.ico|manifest\\.webmanifest|tema\\.js|\\.well-known(?:/|$)|llms\\.txt|selamat-datang/opengraph-image|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|manifest\\.webmanifest|robots\\.txt|sitemap\\.xml|opengraph-image|tema\\.js|\\.well-known(?:/|$)|llms\\.txt|selamat-datang/opengraph-image|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

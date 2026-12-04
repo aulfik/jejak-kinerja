@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { HalamanPublik } from "@/components/halaman-publik";
+import { JsonLd } from "@/components/json-ld";
 import { Tag } from "@/components/notion/ui";
 import { FITUR } from "@/lib/fitur";
+import { buatMetadataPublik, jsonLdBreadcrumb, jsonLdHowTo } from "@/lib/seo";
 
 function PratinjauFitur({ slug }: { slug: string }) {
   if (slug === "catat") {
@@ -79,7 +81,13 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const f = FITUR.find((x) => x.slug === slug);
-  return f ? { title: `${f.nama} · Jejak Kinerja`, description: f.ringkasan } : {};
+  return f
+    ? buatMetadataPublik({
+        judul: `${f.nama} · Jejak Kinerja`,
+        deskripsi: f.ringkasan,
+        jalur: `/fitur/${f.slug}`,
+      })
+    : {};
 }
 
 export default async function HalamanFitur({ params }: { params: Promise<{ slug: string }> }) {
@@ -88,6 +96,21 @@ export default async function HalamanFitur({ params }: { params: Promise<{ slug:
   if (!f) notFound();
   return (
     <HalamanPublik lebar="max-w-4xl">
+      <JsonLd
+        data={[
+          jsonLdBreadcrumb([
+            { nama: "Beranda", jalur: "/" },
+            { nama: "Fitur", jalur: "/fitur" },
+            { nama: f.nama, jalur: `/fitur/${f.slug}` },
+          ]),
+          jsonLdHowTo({
+            nama: f.judul,
+            deskripsi: f.ringkasan,
+            jalur: `/fitur/${f.slug}`,
+            langkah: f.langkah,
+          }),
+        ]}
+      />
       <nav aria-label="Fitur" className="mb-6 flex flex-wrap gap-2">
         {FITUR.map((x) => (
           <Link

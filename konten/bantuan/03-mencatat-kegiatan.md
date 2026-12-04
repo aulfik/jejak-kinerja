@@ -11,6 +11,8 @@ Tulis kegiatan seperti mengetik pesan, boleh beberapa kegiatan sekaligus dan bol
 - AI tidak mengarang angka atau bukti. Bila informasi kurang, AI bertanya.
 - Satu cerita biasanya memakai 1–3 kredit.
 
+Lihat juga [Contoh log harian SKP bahasa hasil](/bantuan/11-contoh-log-harian-skp) dan ringkasan [Fitur Catat kegiatan](/fitur/catat).
+
 ## Memperbaiki log yang sudah tersimpan
 
 Ketik permintaan seperti "ubah log rapat prodi kemarin ke T-1" di Catat, atau buka chat perbaikan di halaman Log

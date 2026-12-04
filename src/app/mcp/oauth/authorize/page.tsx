@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { normalisasiScopeOAuth, validasiRedirectUriOAuth } from "@/lib/mcp-oauth";
 import { createClient } from "@/lib/supabase/server";
@@ -5,7 +6,10 @@ import { serviceSupabase } from "@/lib/supabase/service";
 import { FormOtorisasiMcp } from "./form-otorisasi";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Otorisasi Klien MCP · Jejak Kinerja" };
+export const metadata: Metadata = {
+  title: "Otorisasi Klien MCP · Jejak Kinerja",
+  robots: { index: false, follow: false },
+};
 
 function pesanGalatOtorisasi(judul: string, detail: string) {
   return (

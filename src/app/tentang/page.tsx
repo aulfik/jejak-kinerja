@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { HalamanPublik } from "@/components/halaman-publik";
+import { JsonLd } from "@/components/json-ld";
 import { TautanSosial } from "@/components/tautan-sosial";
+import { buatMetadataPublik, jsonLdBreadcrumb } from "@/lib/seo";
 import { bacaTautanSosial } from "@/lib/sosial";
 
-export const metadata = {
-  title: "Tentang · Jejak Kinerja",
-  description: "Tujuan, prinsip, dan batasan Jejak Kinerja, asisten log SKP dan realisasi untuk ASN dan dosen.",
-};
+export const metadata = buatMetadataPublik({
+  judul: "Tentang · Jejak Kinerja",
+  deskripsi: "Tujuan, prinsip, dan batasan Jejak Kinerja, asisten log SKP dan realisasi untuk ASN dan dosen.",
+  jalur: "/tentang",
+});
 
 const PRINSIP = [
   ["Tidak mengarang", "AI hanya menyusun dari cerita, log, dan dokumen Anda. Angka, tanggal, dan bukti yang tidak Anda sebut tidak ditambahkan."],
@@ -19,6 +22,12 @@ export default function HalamanTentang() {
   const sosial = bacaTautanSosial();
   return (
     <HalamanPublik>
+      <JsonLd
+        data={jsonLdBreadcrumb([
+          { nama: "Beranda", jalur: "/" },
+          { nama: "Tentang", jalur: "/tentang" },
+        ])}
+      />
       <h1 className="text-3xl font-bold tracking-tight text-slate-900">Tentang Jejak Kinerja</h1>
       <div className="mt-6 space-y-4 text-[15px] leading-relaxed text-slate-700">
         <p>

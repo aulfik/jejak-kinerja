@@ -56,10 +56,26 @@ async function utama() {
     }
   });
 
+  await cek("GET /robots.txt & /sitemap.xml -> 200", async () => {
+    const [rRobots, rSitemap] = await Promise.all([
+      fetch(`${TARGET}/robots.txt`),
+      fetch(`${TARGET}/sitemap.xml`),
+    ]);
+    wajib(rRobots.status === 200, `/robots.txt status ${rRobots.status}`);
+    wajib(rSitemap.status === 200, `/sitemap.xml status ${rSitemap.status}`);
+    const teksRobots = await rRobots.text();
+    const teksSitemap = await rSitemap.text();
+    wajib(teksRobots.includes("Sitemap:"), "/robots.txt tidak memuat Sitemap:");
+    wajib(teksRobots.includes("Disallow: /admin"), "/robots.txt tidak memuat Disallow: /admin");
+    wajib(teksSitemap.includes("<urlset"), "/sitemap.xml bukan XML urlset");
+    wajib(teksSitemap.includes("/bantuan/istilah"), "/sitemap.xml belum memuat /bantuan/istilah");
+    wajib(!teksSitemap.includes("/selamat-datang"), "/sitemap.xml tidak boleh memuat /selamat-datang");
+  });
+
   if (CEK_JALUR_D) {
-    await cek("GET /fitur/catat, /bantuan, /tentang, /privasi, /syarat -> 200", async () => {
+    await cek("GET /fitur, /fitur/catat, /bantuan, /tentang, /privasi, /syarat -> 200", async () => {
       const daftar = await Promise.all(
-        ["/fitur/catat", "/bantuan", "/tentang", "/privasi", "/syarat"].map((p) => fetch(`${TARGET}${p}`)),
+        ["/fitur", "/fitur/catat", "/bantuan", "/tentang", "/privasi", "/syarat"].map((p) => fetch(`${TARGET}${p}`)),
       );
       for (const r of daftar) {
         wajib(r.status === 200, `Halaman publik ${r.url} status ${r.status}`);

@@ -1,14 +1,23 @@
 import Link from "next/link";
 import { HalamanPublik } from "@/components/halaman-publik";
+import { JsonLd } from "@/components/json-ld";
+import { buatMetadataPublik, jsonLdBreadcrumb } from "@/lib/seo";
 
-export const metadata = {
-  title: "Kebijakan Privasi · Jejak Kinerja",
-  description: "Kebijakan privasi, redaksi NIP otomatis, retensi data, dan hak pengguna pada aplikasi open-source Jejak Kinerja.",
-};
+export const metadata = buatMetadataPublik({
+  judul: "Kebijakan Privasi · Jejak Kinerja",
+  deskripsi: "Kebijakan privasi, redaksi NIP otomatis, retensi data, dan hak pengguna pada aplikasi open-source Jejak Kinerja.",
+  jalur: "/privasi",
+});
 
 export default function HalamanPrivasi() {
   return (
     <HalamanPublik>
+      <JsonLd
+        data={jsonLdBreadcrumb([
+          { nama: "Beranda", jalur: "/" },
+          { nama: "Kebijakan Privasi", jalur: "/privasi" },
+        ])}
+      />
       <h1 className="text-3xl font-bold tracking-tight text-slate-900 mb-2">Kebijakan Privasi</h1>
       <p className="text-sm text-slate-600 mb-8">Terakhir diperbarui: 30 November 2026</p>
 

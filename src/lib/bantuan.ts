@@ -2,12 +2,14 @@ import "server-only";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { bacaFrontmatter } from "@/lib/ai/skill";
+import { FITUR } from "@/lib/fitur";
 import { teksPolos } from "@/lib/markdown";
 
 // Artikel pusat bantuan: konten/bantuan/<urutan>-<slug>.md dengan frontmatter judul dan ringkasan.
 // Dibaca saat build (halaman statis), jadi tidak perlu disertakan di berkas fungsi server.
 
 export type Artikel = { slug: string; judul: string; ringkasan: string; isi: string; teks: string };
+export type TautanTerkait = { judul: string; ringkasan: string; href: string };
 
 const FOLDER = () => path.join(process.cwd(), "konten", "bantuan");
 
@@ -29,4 +31,81 @@ export function daftarArtikel(): Artikel[] {
 
 export function ambilArtikel(slug: string): Artikel | null {
   return daftarArtikel().find((a) => a.slug === slug) ?? null;
+}
+
+const PETA_TERKAIT: Record<string, readonly string[]> = {
+  "01-memulai": ["02-impor-rencana-skp", "11-contoh-log-harian-skp", "/fitur/catat"],
+  "02-impor-rencana-skp": ["03-mencatat-kegiatan", "08-pergantian-tahun", "/bantuan/istilah"],
+  "03-mencatat-kegiatan": ["11-contoh-log-harian-skp", "04-log-dan-salin-berurutan", "/fitur/catat"],
+  "04-log-dan-salin-berurutan": ["03-mencatat-kegiatan", "07-ekstensi-portal", "/fitur/ekstensi"],
+  "05-realisasi": ["12-panduan-narasi-realisasi-triwulan", "13-bukti-dukung-skp-google-drive", "/fitur/realisasi"],
+  "06-kredit-dan-paket": ["01-memulai", "07-ekstensi-portal", "/fitur"],
+  "07-ekstensi-portal": ["04-log-dan-salin-berurutan", "06-kredit-dan-paket", "/fitur/ekstensi"],
+  "08-pergantian-tahun": ["02-impor-rencana-skp", "05-realisasi", "/bantuan/istilah"],
+  "09-privasi-data": ["13-bukti-dukung-skp-google-drive", "10-faq", "/privasi"],
+  "10-faq": ["01-memulai", "06-kredit-dan-paket", "/bantuan/istilah"],
+  "11-contoh-log-harian-skp": ["03-mencatat-kegiatan", "12-panduan-narasi-realisasi-triwulan", "/fitur/catat"],
+  "12-panduan-narasi-realisasi-triwulan": ["05-realisasi", "13-bukti-dukung-skp-google-drive", "/fitur/realisasi"],
+  "13-bukti-dukung-skp-google-drive": ["09-privasi-data", "05-realisasi", "/bantuan/istilah"],
+};
+
+const TAUTAN_STATIS: Record<string, TautanTerkait> = {
+  "/fitur": {
+    judul: "Ringkasan Fitur Jejak Kinerja",
+    ringkasan: "Alur catat harian, realisasi per RHK, dan ekstensi portal e-Kinerja.",
+    href: "/fitur",
+  },
+  "/bantuan/istilah": {
+    judul: "Daftar Istilah Kinerja",
+    ringkasan: "Glosarium RHK, IKI, triwulan, satuan, dan bahasa hasil SKP.",
+    href: "/bantuan/istilah",
+  },
+  "/privasi": {
+    judul: "Kebijakan Privasi",
+    ringkasan: "Isolasi data RLS, redaksi NIP otomatis, dan izin minimal Google Drive.",
+    href: "/privasi",
+  },
+};
+
+function selesaikanTautan(target: string, semua: readonly Artikel[]): TautanTerkait | null {
+  if (target.startsWith("/")) {
+    if (TAUTAN_STATIS[target]) return TAUTAN_STATIS[target];
+    if (target.startsWith("/fitur/")) {
+      const slugFitur = target.slice("/fitur/".length);
+      const f = FITUR.find((x) => x.slug === slugFitur);
+      if (f) {
+        return {
+          judul: `Fitur: ${f.nama}`,
+          ringkasan: f.ringkasan,
+          href: `/fitur/${f.slug}`,
+        };
+      }
+    }
+    return null;
+  }
+
+  const a = semua.find((x) => x.slug === target);
+  if (!a) return null;
+  return {
+    judul: a.judul,
+    ringkasan: a.ringkasan,
+    href: `/bantuan/${a.slug}`,
+  };
+}
+
+export function panduanTerkait(slugSekarang: string): TautanTerkait[] {
+  const semua = daftarArtikel();
+  const kandidat = PETA_TERKAIT[slugSekarang] ?? ["01-memulai", "/fitur", "/bantuan/istilah"];
+  const hasil: TautanTerkait[] = [];
+  const sudah = new Set<string>([`/bantuan/${slugSekarang}`]);
+
+  for (const target of [...kandidat, "01-memulai", "/fitur", "/bantuan/istilah"]) {
+    if (hasil.length >= 3) break;
+    const item = selesaikanTautan(target, semua);
+    if (!item || sudah.has(item.href)) continue;
+    sudah.add(item.href);
+    hasil.push(item);
+  }
+
+  return hasil;
 }

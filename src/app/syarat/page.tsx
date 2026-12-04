@@ -1,14 +1,23 @@
 import Link from "next/link";
 import { HalamanPublik } from "@/components/halaman-publik";
+import { JsonLd } from "@/components/json-ld";
+import { buatMetadataPublik, jsonLdBreadcrumb } from "@/lib/seo";
 
-export const metadata = {
-  title: "Syarat Layanan · Jejak Kinerja",
-  description: "Syarat dan ketentuan penggunaan aplikasi open-source Jejak Kinerja serta layanan cloud dan kredit.",
-};
+export const metadata = buatMetadataPublik({
+  judul: "Syarat Layanan · Jejak Kinerja",
+  deskripsi: "Syarat dan ketentuan penggunaan aplikasi open-source Jejak Kinerja serta layanan cloud dan kredit.",
+  jalur: "/syarat",
+});
 
 export default function HalamanSyarat() {
   return (
     <HalamanPublik>
+      <JsonLd
+        data={jsonLdBreadcrumb([
+          { nama: "Beranda", jalur: "/" },
+          { nama: "Syarat Layanan", jalur: "/syarat" },
+        ])}
+      />
       <h1 className="text-3xl font-bold tracking-tight text-slate-900 mb-2">Syarat dan Ketentuan Layanan</h1>
       <p className="text-sm text-slate-600 mb-8">Terakhir diperbarui: 27 November 2026</p>
 

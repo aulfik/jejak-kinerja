@@ -6,22 +6,39 @@ import { KREDIT_AWAL, PAKET_KREDIT, rupiah } from "@/lib/kredit";
 import { TombolTema } from "@/components/pilih-tema";
 import { LogoJejakKinerja } from "@/components/logo";
 import { KakiPublik } from "@/components/halaman-publik";
+import { JsonLd } from "@/components/json-ld";
+import {
+  buatMetadataPublik,
+  jsonLdFaqPage,
+  jsonLdSoftwareApplication,
+  jsonLdWebSite,
+} from "@/lib/seo";
 import { ContohPeranPublik } from "./contoh-peran";
 
-export const metadata = {
-  title: "Jejak Kinerja · Asisten Log SKP & Realisasi ASN dan Dosen",
-  description:
-    "Ceritakan kegiatan harian seperti mengetik pesan santai. AI menyusun log harian SKP dan draf narasi realisasi per RHK yang siap disalin ke portal e-Kinerja.",
-  openGraph: {
-    title: "Jejak Kinerja · Asisten Log SKP & Realisasi ASN dan Dosen",
-    description:
-      "Ceritakan kegiatan harian, AI susun log SKP dan narasi realisasi per RHK tanpa mengarang angka atau bukti.",
-    url: "https://jejakkinerja.id",
-    siteName: "Jejak Kinerja",
-    locale: "id_ID",
-    type: "website",
+const FAQ_BERANDA = [
+  {
+    tanya: "Apakah data kinerja saya aman?",
+    jawab:
+      "Setiap data tersimpan pada basis data terisolasi Row Level Security (RLS) sehingga hanya akun Anda yang dapat mengaksesnya. Kami juga tidak menyimpan berkas fisik dokumen bukti Anda di server; aplikasi hanya mencatat nama berkas dan tautan dokumen Google Drive pribadi milik Anda.",
   },
-};
+  {
+    tanya: "Apakah Jejak Kinerja ini aplikasi resmi pemerintah?",
+    jawab:
+      "Bukan. Jejak Kinerja adalah alat bantu produktivitas independen untuk mempermudah ASN (pelaksana, fungsional, tenaga kependidikan, maupun dosen). Aplikasi ini tidak berafiliasi resmi dengan BKN, KemenPANRB, Kemdiktisaintek, maupun instansi/kampus mana pun. Pelaporan resmi tetap Anda salin dan kirimkan ke portal e-Kinerja BKN atau sistem internal instansi Anda.",
+  },
+  {
+    tanya: "Apakah AI bisa salah dalam menyusun narasi?",
+    jawab:
+      "Bisa. Sistem kami dirancang dengan aturan ketat untuk tidak pernah mengarang fakta atau angka di luar catatan log Anda. Namun, sebagai pegawai pemilik kinerja, Anda tetap memiliki kewajiban memeriksa kembali draf narasi sebelum menyalinnya ke portal e-Kinerja resmi.",
+  },
+] as const;
+
+export const metadata = buatMetadataPublik({
+  judul: "Jejak Kinerja · Asisten Log SKP & Realisasi ASN dan Dosen",
+  deskripsi:
+    "Ceritakan kegiatan harian seperti mengetik pesan santai. AI menyusun log harian SKP dan draf narasi realisasi per RHK yang siap disalin ke portal e-Kinerja.",
+  jalur: "/",
+});
 
 export const revalidate = 60;
 
@@ -71,6 +88,8 @@ export default async function HalamanSelamatDatang() {
         </div>
       </header>
 
+      <main>
+      <JsonLd data={[jsonLdWebSite(), jsonLdSoftwareApplication(), jsonLdFaqPage(FAQ_BERANDA)]} />
       {/* Hero Section */}
       <section className="px-5 pt-12 pb-16 sm:pt-20 sm:pb-24 text-center">
         <div className="mx-auto max-w-3xl space-y-6">
@@ -306,38 +325,23 @@ export default async function HalamanSelamatDatang() {
           </div>
 
           <div className="space-y-4">
-            <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-1.5">
-              <h3 className="flex items-center gap-2 font-semibold text-slate-900 text-[15px]">
-                <ShieldCheck className="size-4 text-blue-600 shrink-0" />
-                <span>Apakah data kinerja saya aman?</span>
-              </h3>
-              <p className="text-[13px] leading-relaxed text-slate-600 pl-6">
-                Setiap data tersimpan pada basis data terisolasi Row Level Security (RLS) sehingga hanya akun Anda yang dapat mengaksesnya. Kami juga <strong>tidak menyimpan berkas fisik dokumen bukti</strong> Anda di server; aplikasi hanya mencatat nama berkas dan tautan dokumen Google Drive pribadi milik Anda.
-              </p>
-            </div>
-
-            <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-1.5">
-              <h3 className="flex items-center gap-2 font-semibold text-slate-900 text-[15px]">
-                <HelpCircle className="size-4 text-blue-600 shrink-0" />
-                <span>Apakah Jejak Kinerja ini aplikasi resmi pemerintah?</span>
-              </h3>
-              <p className="text-[13px] leading-relaxed text-slate-600 pl-6">
-                <strong>Bukan.</strong> Jejak Kinerja adalah alat bantu produktivitas independen untuk mempermudah ASN (pelaksana, fungsional, tenaga kependidikan, maupun dosen). Aplikasi ini tidak berafiliasi resmi dengan BKN, KemenPANRB, Kemdiktisaintek, maupun instansi/kampus mana pun. Pelaporan resmi tetap Anda salin dan kirimkan ke portal e-Kinerja BKN / sistem internal instansi Anda.
-              </p>
-            </div>
-
-            <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-1.5">
-              <h3 className="flex items-center gap-2 font-semibold text-slate-900 text-[15px]">
-                <HelpCircle className="size-4 text-blue-600 shrink-0" />
-                <span>Apakah AI bisa salah dalam menyusun narasi?</span>
-              </h3>
-              <p className="text-[13px] leading-relaxed text-slate-600 pl-6">
-                Bisa. Sistem kami dirancang dengan aturan ketat untuk <em>tidak pernah mengarang</em> fakta atau angka di luar catatan log Anda. Namun, sebagai pegawai pemilik kinerja, Anda tetap memiliki kewajiban memeriksa kembali draf narasi sebelum menyalinnya ke portal e-Kinerja resmi.
-              </p>
-            </div>
+            {FAQ_BERANDA.map((item, idx) => (
+              <div key={item.tanya} className="rounded-lg border border-slate-200 bg-white p-5 space-y-1.5">
+                <h3 className="flex items-center gap-2 font-semibold text-slate-900 text-[15px]">
+                  {idx === 0 ? (
+                    <ShieldCheck className="size-4 text-blue-600 shrink-0" />
+                  ) : (
+                    <HelpCircle className="size-4 text-blue-600 shrink-0" />
+                  )}
+                  <span>{item.tanya}</span>
+                </h3>
+                <p className="text-[13px] leading-relaxed text-slate-600 pl-6">{item.jawab}</p>
+              </div>
+            ))}
           </div>
         </div>
       </section>
+      </main>
 
       <KakiPublik />
     </div>

@@ -6,7 +6,7 @@ Ekstensi Chrome Jejak Kinerja mengisi formulir log harian dan realisasi di porta
 
 ## Syarat
 
-Ekstensi tersedia untuk akun yang sudah pernah membeli paket kredit. Tanpa paket kredit, gunakan tombol **Salin Berurutan** di halaman [Log Harian](/log).
+Ekstensi tersedia untuk akun yang sudah pernah membeli paket kredit. Tanpa paket kredit, gunakan tombol **Salin Berurutan** di halaman [Log Harian](/log). Ringkasan manfaatnya tersedia di [Fitur Ekstensi portal](/fitur/ekstensi).
 
 ## Cara Memasang
 

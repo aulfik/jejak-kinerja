@@ -6,13 +6,13 @@ Jejak Kinerja bersifat *open-source* (**AGPL-3.0**) dan **tidak berafiliasi** de
 
 ---
 
-## Status Sistem Terkini (3 Desember 2026)
+## Status Sistem Terkini (5 Desember 2026)
 
-- **Produksi Aktif:** `https://jejakkinerja.id` berjalan di VPS (`systemd`) dan Supabase Cloud dengan **39 berkas migrasi** (`0000` sampai `0039`), Google OAuth & Google Drive (`drive.file`), Bot Telegram (teks + voice note), Remote MCP Server (`/api/mcp` + OAuth 2.1 PKCE), Outbound Webhook bertanda tangan HMAC-SHA256, serta cron pemeliharaan & rekonsiliasi saldo River Console harian.
+- **Produksi Aktif:** `https://jejakkinerja.id` berjalan di VPS (`systemd`) dan Supabase Cloud dengan **41 berkas migrasi** (`0000` sampai `0040`), Google OAuth & Google Drive (`drive.file`), Bot Telegram (teks + voice note), Remote MCP Server (`/api/mcp` + OAuth 2.1 PKCE), Outbound Webhook bertanda tangan HMAC-SHA256, cron pemeliharaan & rekonsiliasi saldo River Console harian, serta fondasi SEO/GEO publik (`/robots.txt`, `/sitemap.xml`, JSON-LD, Open Graph, dan `/llms.txt`).
 - **Verifikasi Terbaru:**
-  - **Uji Unit & Komponen (`npm test` di Node v22):** **63 berkas uji (306 tes)** lulus 100%.
+  - **Uji Unit & Komponen (`npm test` di Node v22):** **65 berkas uji (320 tes)** lulus 100%.
   - **Pemeriksaan Lint & Tipe (`npm run lint`, `npx tsc --noEmit`):** 0 galat.
-  - **Build Produksi (`npm run build`):** 120 rute statis/dinamis App Router terkompilasi.
+  - **Build Produksi (`npm run build`):** 126 rute statis/dinamis App Router terkompilasi.
   - **Ekstensi Chrome (`npm run ekstensi:bangun`):** Manifest V3 terbangun di `ekstensi/dist/lokal/`.
   - **Verifikasi HTTP Produksi Live (`node scripts/uji-prod-live.cjs --semua`):** 13/13 pemeriksaan lulus (healthcheck, halaman publik, `/llms.txt`, RFC 9728/8414 OAuth discovery, CORS MCP, batas payload 413, dan guard `401` seluruh endpoint privat).
 
@@ -52,7 +52,7 @@ Kotak surat OTP email lokal tersedia di Mailpit (`http://127.0.0.1:54324`), dan 
 | `npm run dev` | Menjalankan server pengembangan Next.js (`http://localhost:3000`) |
 | `npm run build` | Membangun bundel produksi teroptimasi |
 | `npm start` | Menjalankan server produksi Next.js |
-| `npm test` | Menjalankan seluruh uji unit & komponen Vitest (`306` tes) |
+| `npm test` | Menjalankan seluruh uji unit & komponen Vitest (`320` tes) |
 | `npm run lint` | Pemeriksaan ESLint |
 | `npm run ekstensi:bangun` | Membangun paket Ekstensi Chrome Manifest V3 ke `ekstensi/dist/` |
 | `npm run uji:prod -- --semua` | Smoke check HTTP live terhadap `https://jejakkinerja.id` |
@@ -64,7 +64,7 @@ Kotak surat OTP email lokal tersedia di Mailpit (`http://127.0.0.1:54324`), dan 
 | `npm run pantau` | Pemantau keluaran AI lokal (`AI_JEJAK=1`) di `http://127.0.0.1:3100` |
 | `npm run skill:uji -- <skill>` | Evaluasi regresi kualitas keluaran prompt per *skill* |
 | `npm run admin:tambah -- --email <email>` | Mendaftarkan atau mengelola admin pada tabel `public.admin_users` |
-| `npm run db:start` / `db:stop` / `db:reset` | Mengelola stack Supabase lokal dan menerapkan ulang seluruh 39 migrasi |
+| `npm run db:start` / `db:stop` / `db:reset` | Mengelola stack Supabase lokal dan menerapkan ulang seluruh 41 migrasi |
 
 ---
 

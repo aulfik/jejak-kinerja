@@ -1,16 +1,19 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { HalamanPublik } from "@/components/halaman-publik";
+import { JsonLd } from "@/components/json-ld";
 import { TautanSosial } from "@/components/tautan-sosial";
 import { tautanTelegram, tautanWa } from "@/lib/kontak";
 import { ambilKontakAdmin } from "@/lib/kontak-server";
+import { buatMetadataPublik, jsonLdBreadcrumb } from "@/lib/seo";
 import { bacaTautanSosial, tautanGithubIsu } from "@/lib/sosial";
 import { FormLaporan } from "./form-laporan";
 
-export const metadata = {
-  title: "Kontak · Jejak Kinerja",
-  description: "Hubungi CS Telegram, WhatsApp Bisnis, GitHub, atau media sosial Jejak Kinerja untuk pertanyaan, masukan, atau laporan masalah.",
-};
+export const metadata = buatMetadataPublik({
+  judul: "Kontak · Jejak Kinerja",
+  deskripsi: "Hubungi CS Telegram, WhatsApp Bisnis, GitHub, atau media sosial Jejak Kinerja untuk pertanyaan, masukan, atau laporan masalah.",
+  jalur: "/kontak",
+});
 
 export const revalidate = 60;
 
@@ -24,6 +27,12 @@ export default async function HalamanKontak() {
 
   return (
     <HalamanPublik>
+      <JsonLd
+        data={jsonLdBreadcrumb([
+          { nama: "Beranda", jalur: "/" },
+          { nama: "Kontak", jalur: "/kontak" },
+        ])}
+      />
       <h1 className="text-3xl font-bold tracking-tight text-slate-900">Kontak &amp; Komunitas</h1>
       <p className="mt-2 text-[14px] text-slate-600">
         Pertanyaan umum biasanya sudah terjawab di <Link href="/bantuan" className="font-medium text-blue-700 hover:underline">Pusat Bantuan</Link>{" "}
