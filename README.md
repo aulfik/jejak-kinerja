@@ -1,91 +1,105 @@
 # Jejak Kinerja
 
-Asisten AI untuk dosen ASN: ceritakan kegiatan lewat chat, dapatkan log harian dan narasi realisasi SKP
-yang terikat ke RHK dan siap disalin ke e-SKP. Mengikuti PermenPANRB 6/2022 dan panduan e-SKP.
+Asisten AI untuk **ASN (Pelaksana, Pejabat Fungsional, Tenaga Kependidikan) dan Dosen ASN**: ceritakan kegiatan harian lewat chat, suara, Bot Telegram, Ekstensi Chrome, atau AI Harness (MCP), lalu dapatkan draf log harian dan narasi realisasi SKP yang terikat ke RHK dan siap disalin ke portal e-Kinerja. Mengikuti **PermenPANRB No. 6/2022** serta panduan e-SKP.
 
-Jejak Kinerja tidak berafiliasi dengan BKN, KemenPANRB, atau Kemdiktisaintek.
-
-## Status Rilis
-
-- **Fase Saat Ini:** Produksi Aktif di Cloud & VPS (`jejakkinerja.id`, Supabase Cloud 32 migrasi, Google OAuth/Drive, & Bot Telegram aktif). Tersisa unggah/publikasi ekstensi Chrome ke Chrome Web Store, penyambungan penuh checkout/pelunasan Payment Gateway otomatis (saat ini pembelian kredit via CS Telegram/WhatsApp), serta pengiriman pengingat keluar via email/Telegram.
-- **Hasil Pengujian Lokal (Pra-Rilis):**
-  - **Uji Unit (`npm test`):** 43 berkas uji (228 tes) lolos 100%.
-  - **Uji Alur (`npm run uji:alur`):** 48 pemeriksaan lolos 100% (multi-tenant, isolasi RLS, batas kredit, cascade delete PDP).
-  - **Uji Keamanan (`npm run uji:keamanan`):** 73 pemeriksaan keamanan lolos (zero high/critical vulnerabilities, mitigasi formula injection, anti-TOCTOU atomik, hardening CSP/XFO, proteksi role anon, panel admin, notifikasi, BYOK, & tabel T3).
-  - **Build Produksi (`npm run build`):** Berhasil dikompilasi (75 entri rute statis & dinamis / 84 halaman statis), zero secret leaks di bundel klien.
-  - **Validasi AI Asli (`npm run uji:ai`):** Sukses memproses seluruh 19 RHK triwulanan menggunakan penyedia River AI (DeepSeek V4.1 Flash).
+Jejak Kinerja bersifat *open-source* (**AGPL-3.0**) dan **tidak berafiliasi** dengan BKN, KemenPANRB, Kemdiktisaintek, atau instansi mana pun.
 
 ---
 
-## Alur Aplikasi
+## Status Sistem Terkini (3 Desember 2026)
 
-Masuk → masukkan Rencana SKP (PDF atau teks) → periksa RHK → ceritakan kegiatan → setujui draf log →
-susun realisasi per periode → salin per kolom ke e-SKP.
+- **Produksi Aktif:** `https://jejakkinerja.id` berjalan di VPS (`systemd`) dan Supabase Cloud dengan **39 berkas migrasi** (`0000` sampai `0039`), Google OAuth & Google Drive (`drive.file`), Bot Telegram (teks + voice note), Remote MCP Server (`/api/mcp` + OAuth 2.1 PKCE), Outbound Webhook bertanda tangan HMAC-SHA256, serta cron pemeliharaan & rekonsiliasi saldo River Console harian.
+- **Verifikasi Terbaru:**
+  - **Uji Unit & Komponen (`npm test` di Node v22):** **63 berkas uji (306 tes)** lulus 100%.
+  - **Pemeriksaan Lint & Tipe (`npm run lint`, `npx tsc --noEmit`):** 0 galat.
+  - **Build Produksi (`npm run build`):** 120 rute statis/dinamis App Router terkompilasi.
+  - **Ekstensi Chrome (`npm run ekstensi:bangun`):** Manifest V3 terbangun di `ekstensi/dist/lokal/`.
+  - **Verifikasi HTTP Produksi Live (`node scripts/uji-prod-live.cjs --semua`):** 13/13 pemeriksaan lulus (healthcheck, halaman publik, `/llms.txt`, RFC 9728/8414 OAuth discovery, CORS MCP, batas payload 413, dan guard `401` seluruh endpoint privat).
+
+---
+
+## Alur Utama Aplikasi
+
+1. **Masuk:** Login via Google OAuth atau kode OTP 6 digit email.
+2. **Masukkan Rencana SKP:** Unggah PDF atau tempel teks (streaming SSE progres + tombol **Batalkan**), lalu simpan RHK aktif.
+3. **Catat Kegiatan:** Ceritakan aktivitas sehari-hari lewat `/catat` (ketik, dikte/rekam suara, lampiran PDF/gambar ke Drive, atau agenda kalender `.ics`), **Bot Telegram**, **Ekstensi Chrome (Catat Cepat)**, maupun **AI Harness via MCP**.
+4. **Periksa & Setujui:** AI hanya membuat draf dan tidak pernah mengarang angka/bukti; pengguna memeriksa serta menyetujui tiap entri (dilengkapi deteksi otomatis **Duplikat** & **Tanpa Bukti** di `/log` dan `/realisasi`).
+5. **Susun Realisasi & Salin ke Portal:** Ringkas narasi realisasi per RHK (TW1–TW4 & Tahunan) dengan streaming SSE + **Batalkan**, lalu salin berurutan, isi lewat Ekstensi Chrome, atau unduh arsip CSV/PDF/ZIP.
 
 ---
 
 ## Menjalankan di Komputer Lokal
 
-Panduan lengkap instalasi dari nol untuk komputer baru tersedia di [docs/LOKAL.md](docs/LOKAL.md).
+Panduan lengkap instalasi dari nol tersedia di [docs/LOKAL.md](docs/LOKAL.md).
 
-Ringkasan cepat:
-Butuh Node.js 22 dan Docker (mis. OrbStack atau Docker Desktop) yang sedang berjalan.
+Ringkasan cepat (membutuhkan Node.js 22 dan Docker/OrbStack):
 
 ```bash
 npm install
-npm run db:start            # Supabase lokal; catat API URL dan Publishable key
-cp .env.example .env.local  # Isi konfigurasi kunci lingkungan
+npm run db:start            # Menyalakan Supabase lokal; catat API URL & Publishable key
+cp .env.example .env.local  # Lengkapi variabel lingkungan
 npm run dev                 # Buka http://localhost:3000
 ```
 
-Masuk dengan kode email: kode 6-digit OTP terkirim ke kotak surat lokal Mailpit di http://127.0.0.1:54324.
+Kotak surat OTP email lokal tersedia di Mailpit (`http://127.0.0.1:54324`), dan dashboard database di Supabase Studio (`http://127.0.0.1:54323`).
 
 ---
 
-## Daftar Perintah Pengujian & Operasional
+## Daftar Perintah Penting
 
 | Perintah | Fungsi & Keterangan |
 |---|---|
-| `npm run dev` | Menjalankan dev server Next.js lokal (port 3000) |
-| `npm run build` | Membuat build produksi teroptimasi |
-| `npm start` | Menjalankan server produksi lokal |
-| `npm test` | Menjalankan pengujian unit berbasis Vitest (228 tes) |
-| `npm run lint` | Pemeriksaan linting ESLint (0 errors, 0 warnings) |
-| `npm run uji:alur` | Pengujian alur fungsional multi-tenant dan logika bisnis (tanpa kredit AI) |
-| `npm run uji:keamanan` | Audit keamanan otomatis: RLS, IDOR, security definer, CSV injection, dan headers |
-| `npm run uji:ai` | Validasi fitur AI end-to-end dengan dokumen SKP riil (menggunakan kredit AI) |
-| `npm run pantau` | Pemantau keluaran AI untuk uji manual di http://127.0.0.1:3100 (butuh `AI_JEJAK=1`) |
-| `npm run pantau:laporan` | Laporan kasus bermasalah dari uji manual untuk perbaikan prompt |
-| `npm run pantau:ulang` | Uji ulang rekaman dengan prompt terkini (menggunakan kredit AI) |
-| `npm run skill:uji -- <skill>` | Uji satu skill terhadap rekaman yang sudah dinilai, dinilai juri AI (menggunakan kredit AI) |
-| `npm run skill:usul -- <skill>` | Usulan perbaikan SKILL.md dari kasus kurang/salah; tidak mengubah `prompts/` (menggunakan kredit AI) |
-| `npm run biaya` | Analisis estimasi biaya token dan pemakaian AI per dosen |
-| `npm run admin:tambah -- <email>` | Mendaftarkan atau mengelola akun pengelola pada tabel `public.admin_users` |
-| `npm run db:start` | Menyalakan stack Supabase lokal |
-| `npm run db:stop` | Menghentikan stack Supabase lokal |
-| `npm run db:reset` | Reset database lokal dari nol menerapkan seluruh migrasi |
+| `npm run dev` | Menjalankan server pengembangan Next.js (`http://localhost:3000`) |
+| `npm run build` | Membangun bundel produksi teroptimasi |
+| `npm start` | Menjalankan server produksi Next.js |
+| `npm test` | Menjalankan seluruh uji unit & komponen Vitest (`306` tes) |
+| `npm run lint` | Pemeriksaan ESLint |
+| `npm run ekstensi:bangun` | Membangun paket Ekstensi Chrome Manifest V3 ke `ekstensi/dist/` |
+| `npm run uji:prod -- --semua` | Smoke check HTTP live terhadap `https://jejakkinerja.id` |
+| `npm run cron:pemeliharaan` | Menjalankan pembersihan OAuth/Telegram/webhook & rekonsiliasi saldo River Console |
+| `npm run uji:alur` | Uji alur fungsional multi-tenant & RLS terhadap Supabase lokal |
+| `npm run uji:keamanan` | Audit keamanan otomatis (RLS, IDOR, `security definer`, formula CSV, headers) |
+| `npm run uji:e2e` / `npm run uji:e2e:prod` | Pengujian Playwright E2E (27 berkas skenario di `e2e/`) |
+| `npm run uji:ai` | Validasi AI *end-to-end* dengan dokumen SKP riil |
+| `npm run pantau` | Pemantau keluaran AI lokal (`AI_JEJAK=1`) di `http://127.0.0.1:3100` |
+| `npm run skill:uji -- <skill>` | Evaluasi regresi kualitas keluaran prompt per *skill* |
+| `npm run admin:tambah -- --email <email>` | Mendaftarkan atau mengelola admin pada tabel `public.admin_users` |
+| `npm run db:start` / `db:stop` / `db:reset` | Mengelola stack Supabase lokal dan menerapkan ulang seluruh 39 migrasi |
 
 ---
 
-## Penyedia AI
+## Penyedia AI & Konfigurasi Dinamis
+
+Pengelola dapat mengatur penyedia **Utama** dan **Cadangan** (termasuk `Base URL` kustom anti-SSRF, *failover* otomatis, dan tombol Uji Koneksi) langsung dari panel `/admin/pengaturan` (tersimpan terenkripsi di `admin_penyedia_ai`). Jika tabel belum diisi, sistem memakai variabel lingkungan:
 
 | `AI_PROVIDER` | Variabel Kunci | Model Bawaan |
 |---|---|---|
-| `river` (aktif) | `RIVER_API_KEY` | DeepSeek V4.1 Flash (`deepseek-ai/DeepSeek-V4.1-Flash`) |
-| `anthropic` | `ANTHROPIC_API_KEY` | Haiku 5.5 (draf log) dan Sonnet 5.5 (impor & realisasi) |
-| `palsu` | *(tanpa kunci)* | Penyedia AI tiruan lokal untuk pengujian E2E bebas biaya |
+| `river` (produksi aktif) | `RIVER_API_KEY` | `deepseek-ai/DeepSeek-V4.1-Flash` |
+| `anthropic` | `ANTHROPIC_API_KEY` | `claude-haiku-5-5` (log) & `claude-sonnet-5-5` (impor/realisasi) |
+| `openai_kompatibel` | `OPENAI_API_KEY` / BYOK | `gpt-4.1-mini` & `gpt-4.1` (atau endpoint kompatibel OpenAI) |
+| `palsu` | *(tanpa kunci)* | Penyedia simulasi lokal untuk uji E2E bebas kredit (dilarang di produksi) |
+
+Untuk transkripsi audio server fallback (`POST /api/catat/transkrip` & *voice note* Bot Telegram), konfigurasikan `STT_API_KEY` (opsional bersama `STT_BASE_URL` & `STT_MODEL`) atau `OPENAI_API_KEY`.
 
 ---
 
-## Dokumentasi Terkait
+## Indeks Dokumentasi Perangkat Lunak
 
-- Panduan Komputer Lokal Baru: [docs/LOKAL.md](docs/LOKAL.md)
-- Panduan Operasional Admin & SQL: [docs/ADMIN.md](docs/ADMIN.md)
-- Panduan Penerapan Cloud & VPS: [docs/DEPLOY.md](docs/DEPLOY.md)
-- Glosarium & Pusat Bantuan di Aplikasi: `/bantuan` dan `/bantuan/istilah`
+### Dokumentasi Teknis & Arsitektur
+- **Arsitektur Lengkap & Basis Data:** [docs/ARSITEKTUR.md](docs/ARSITEKTUR.md)
+- **Referensi API, Rute Halaman, MCP, & Webhook:** [docs/REFERENSI-API.md](docs/REFERENSI-API.md)
+- **Rencana Pengembangan & Riwayat Tahap 1–6:** [docs/rencana-pengembangan-lanjutan.md](docs/rencana-pengembangan-lanjutan.md)
+
+### Dokumentasi Operasional & Pengujian
+- **Panduan Komputer Lokal Baru:** [docs/LOKAL.md](docs/LOKAL.md)
+- **Daftar Periksa Uji Manual Lengkap (Tahap 1–6):** [docs/PANDUAN-UJI-MANUAL-LENGKAP.md](docs/PANDUAN-UJI-MANUAL-LENGKAP.md)
+- **Panduan Uji Manual Inti (Dari Nol):** [docs/UJI-MANUAL.md](docs/UJI-MANUAL.md)
+- **Panduan Operasional Admin & SQL:** [docs/ADMIN.md](docs/ADMIN.md)
+- **Panduan Deploy Produksi (Supabase Cloud, VPS, Vercel):** [docs/DEPLOY.md](docs/DEPLOY.md)
+- **Dokumentasi Ekstensi Chrome:** [ekstensi/README.md](ekstensi/README.md)
 
 ---
 
 ## Lisensi
 
-AGPL-3.0 — proyek open-source independen yang dapat dipasang sendiri (*self-hosted*) menggunakan kunci API AI Anda sendiri (River AI atau Anthropic). Paket kredit hanya berlaku untuk layanan cloud terkelola beserta biaya pemrosesan AI dan ekstensi portal.
+AGPL-3.0 — proyek *open-source* independen yang dapat dipasang sendiri (*self-hosted*) menggunakan kunci API AI Anda sendiri. Paket kredit hanya berlaku untuk layanan cloud terkelola beserta pemrosesan AI dan ekstensi portal.
