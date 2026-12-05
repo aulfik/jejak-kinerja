@@ -29,16 +29,7 @@
     return sama / (A.size + B.size - sama);
   }
 
-  /**
-   * Pilih opsi dropdown RHK portal untuk satu RHK. Opsi portal berisi teks indikator RHK,
-   * sama dengan teks dokumen Rencana SKP yang disimpan Jejak Kinerja.
-   * Urutan: pilihan yang diingat → teks indikator persis → memuat/termuat → paling mirip (unik, ≥ 0,6).
-   */
-  function cocokkanOpsiRhk(opsi, rhk, ingatan) {
-    const sah = (opsi || []).filter((o) => o && o.value);
-    if (!sah.length || !rhk) return null;
-    if (ingatan && sah.some((o) => o.value === ingatan)) return { value: ingatan, cara: "ingatan" };
-
+  function cocokkanIndikatorDiOpsi(sah, rhk) {
     const acuan = [].concat(rhk.indikator || [], rhk.title ? [rhk.title] : []).filter(Boolean);
     for (const a of acuan) {
       const na = normal(a);
@@ -63,12 +54,60 @@
         terbaik = o;
         skor = s;
         seri = false;
-      } else if (Math.abs(s - skor) < 1e-9) {
+      } else if (Math.abs(s - skor) < 1e-9 && s > 0) {
         seri = true;
       }
     }
     if (terbaik && skor >= 0.6 && !seri) return { value: terbaik.value, cara: "mirip" };
     return null;
+  }
+
+  function pilihOpsiSegrup(sah, rhk) {
+    const adaGroup = sah.some((o) => normal(o.group));
+    if (!adaGroup || !rhk?.title) return [];
+    const nr = normal(rhk.title);
+    const persis = sah.filter((o) => o.group && normal(o.group) === nr);
+    if (persis.length) return persis;
+    if (nr.length >= 20) {
+      const memuat = sah.filter((o) => {
+        const ng = normal(o.group);
+        return ng.length >= 20 && (ng.includes(nr) || nr.includes(ng));
+      });
+      if (memuat.length) return memuat;
+    }
+    let skorTerbaik = 0;
+    let grupTerbaik = "";
+    for (const o of sah) {
+      if (!o.group) continue;
+      const s = mirip(o.group, rhk.title);
+      if (s > skorTerbaik) {
+        skorTerbaik = s;
+        grupTerbaik = normal(o.group);
+      }
+    }
+    if (skorTerbaik >= 0.7 && grupTerbaik) {
+      return sah.filter((o) => normal(o.group) === grupTerbaik);
+    }
+    return [];
+  }
+
+  /**
+   * Pilih opsi dropdown RHK portal untuk satu RHK. Opsi portal berisi teks indikator RHK
+   * dan dapat memiliki properti group (<optgroup label>).
+   * Urutan: pilihan yang diingat → grup RHK cocok → teks indikator persis → memuat/termuat → paling mirip.
+   */
+  function cocokkanOpsiRhk(opsi, rhk, ingatan) {
+    const sah = (opsi || []).filter((o) => o && o.value);
+    if (!sah.length || !rhk) return null;
+    if (ingatan && sah.some((o) => o.value === ingatan)) return { value: ingatan, cara: "ingatan" };
+
+    const opsiGrup = pilihOpsiSegrup(sah, rhk);
+    if (opsiGrup.length) {
+      const diGrup = cocokkanIndikatorDiOpsi(opsiGrup, rhk);
+      if (diGrup) return diGrup;
+      if (opsiGrup.length === 1) return { value: opsiGrup[0].value, cara: "mirip" };
+    }
+    return cocokkanIndikatorDiOpsi(sah, rhk);
   }
 
   /** RHK yang dimaksud modal realisasi portal (dari judul "Hasil Kerja"). */
@@ -188,10 +227,14 @@
     return null;
   }
 
-  /** Cocokkan teks opsi dropdown portal kembali ke objek RHK Jejak Kinerja. */
-  function cocokkanRhkDariTeks(teksOpsi, daftarRhk) {
+  /** Cocokkan teks opsi dropdown portal kembali ke objek RHK Jejak Kinerja (prioritaskan label optgroup bila ada). */
+  function cocokkanRhkDariTeks(teksOpsi, daftarRhk, teksGroup) {
+    if (!Array.isArray(daftarRhk) || !daftarRhk.length) return null;
+    if (normal(teksGroup)) {
+      return cocokkanRhkRealisasi(teksGroup, daftarRhk);
+    }
     const nt = normal(teksOpsi);
-    if (!nt || nt === "silakan pilih" || !Array.isArray(daftarRhk) || !daftarRhk.length) return null;
+    if (!nt || nt === "silakan pilih") return null;
     for (const r of daftarRhk) {
       const acuan = [].concat(r.indikator || [], r.title ? [r.title] : []).filter(Boolean);
       if (acuan.some((a) => normal(a) === nt)) return r;
@@ -223,11 +266,24 @@
     return terbaik && skor >= 0.6 && !seri ? terbaik : null;
   }
 
+  const STOPWORDS_AKTIVITAS = new Set([
+    "dan", "yang", "untuk", "pada", "dengan", "atau", "serta", "dalam", "dari",
+    "oleh", "bagi", "atas", "tentang", "melalui", "secara", "para", "ini", "itu",
+  ]);
+
   function kataPanjang(s) {
     return new Set(normal(s).split(" ").filter((k) => k.length >= 3));
   }
 
-  /** Selaras dengan adaDuplikat di backend: sama persis atau ≥ 70% kata (≥ 3 huruf) sama. */
+  function kataBermakna(setKata) {
+    const saring = new Set();
+    setKata.forEach((k) => {
+      if (!STOPWORDS_AKTIVITAS.has(k)) saring.add(k);
+    });
+    return saring.size ? saring : setKata;
+  }
+
+  /** Selaras dengan adaDuplikat di backend: sama persis atau ≥ 70% kata sama tanpa kata pembeda unik di kedua pihak. */
   function samaAktivitas(a, b) {
     const na = normal(a);
     const nb = normal(b);
@@ -240,7 +296,18 @@
     ka.forEach((k) => {
       if (kb.has(k)) sama++;
     });
-    return sama / Math.max(ka.size, kb.size) >= 0.7;
+    if (sama / Math.max(ka.size, kb.size) < 0.7) return false;
+    const kab = kataBermakna(ka);
+    const kbb = kataBermakna(kb);
+    let hanyaA = 0;
+    let hanyaB = 0;
+    kab.forEach((k) => {
+      if (!kbb.has(k)) hanyaA++;
+    });
+    kbb.forEach((k) => {
+      if (!kab.has(k)) hanyaB++;
+    });
+    return !(hanyaA > 0 && hanyaB > 0);
   }
 
   function cariDuplikatLog(tanggal, namaAktivitas, logsJk) {
@@ -266,17 +333,22 @@
       diffs.push({ field: "deskripsi", label: "Deskripsi", portal: deskPortal || "(kosong)", jk: logJk.deskripsi });
     }
     const libur = Boolean(logJk.isHoliday || !logJk.rhkId);
-    const rhkPortal = formPortal.indikatorValue ? cocokkanRhkDariTeks(formPortal.indikatorText, daftarRhk) : null;
+    const rhkPortal = formPortal.indikatorValue
+      ? cocokkanRhkDariTeks(formPortal.indikatorText, daftarRhk, formPortal.indikatorGroup)
+      : null;
+    const labelPortalRhk = formPortal.indikatorGroup
+      ? `${formPortal.indikatorGroup}${formPortal.indikatorText ? ` · ${formPortal.indikatorText}` : ""}`
+      : formPortal.indikatorText || formPortal.indikatorValue;
     if (libur) {
       if (formPortal.indikatorValue) {
-        diffs.push({ field: "rhkId", label: "SKP/RHK", portal: formPortal.indikatorText || formPortal.indikatorValue, jk: "Non-SKP / Libur" });
+        diffs.push({ field: "rhkId", label: "SKP/RHK", portal: labelPortalRhk, jk: "Non-SKP / Libur" });
       }
     } else if (!rhkPortal || rhkPortal.id !== logJk.rhkId) {
       const rhkJk = (daftarRhk || []).find((r) => r.id === logJk.rhkId);
       diffs.push({
         field: "rhkId",
         label: "SKP/RHK",
-        portal: formPortal.indikatorText || "(belum dipilih)",
+        portal: labelPortalRhk || "(belum dipilih)",
         jk: rhkJk ? rhkJk.code : logJk.rhkCode || "(RHK)",
       });
     }
@@ -300,7 +372,7 @@
     return diffs;
   }
 
-  /** Saring event EvoCalendar portal menjadi calon log siap pratinjau impor. */
+  /** Saring event EvoCalendar portal menjadi calon log siap pratinjau impor (pencocokan 1-to-1 per tanggal). */
   function saringEventKalender(events, logsJk, opsi) {
     const bulanFilter = opsi && opsi.bulan ? String(opsi.bulan).padStart(2, "0") : null;
     const hasil = [];
@@ -320,17 +392,60 @@
       const kunci = `${tanggal}::${normal(namaAktivitas)}`;
       if (unik.has(kunci)) continue;
       unik.add(kunci);
-      const duplikat = cariDuplikatLog(tanggal, namaAktivitas, logsJk);
       hasil.push({
         portalId: id || null,
         tanggal,
         namaAktivitas,
         deskripsi,
         isHoliday,
-        sudahAda: Boolean(duplikat),
-        duplikatId: duplikat ? duplikat.id : null,
+        sudahAda: false,
+        duplikatId: null,
       });
     }
+
+    const logsPerTanggal = new Map();
+    (logsJk || []).forEach((l, idx) => {
+      if (!l || !l.tanggal) return;
+      const tgl = normalisasiTanggal(l.tanggal) || String(l.tanggal);
+      if (!logsPerTanggal.has(tgl)) logsPerTanggal.set(tgl, []);
+      logsPerTanggal.get(tgl).push({ log: l, idx });
+    });
+    const terpakai = new Set();
+
+    // Tahap 1: pasangkan yang judulnya persis sama (setelah normalisasi)
+    for (const ev of hasil) {
+      const kandidat = logsPerTanggal.get(ev.tanggal) || [];
+      const ne = normal(ev.namaAktivitas);
+      const cocok = kandidat.find((k) => !terpakai.has(k.idx) && normal(k.log.namaAktivitas) === ne);
+      if (cocok) {
+        terpakai.add(cocok.idx);
+        ev.sudahAda = true;
+        ev.duplikatId = cocok.log.id ?? null;
+      }
+    }
+
+    // Tahap 2: untuk sisa event, cari log tersisa terbaik yang lolos samaAktivitas
+    for (const ev of hasil) {
+      if (ev.sudahAda) continue;
+      const kandidat = logsPerTanggal.get(ev.tanggal) || [];
+      let terbaik = null;
+      let skorTerbaik = -1;
+      for (const k of kandidat) {
+        if (terpakai.has(k.idx)) continue;
+        if (!samaAktivitas(ev.namaAktivitas, k.log.namaAktivitas)) continue;
+        const skor = mirip(ev.namaAktivitas, k.log.namaAktivitas);
+        if (skor > skorTerbaik) {
+          skorTerbaik = skor;
+          terbaik = k;
+        }
+      }
+      if (terbaik) {
+        terpakai.add(terbaik.idx);
+        ev.sudahAda = true;
+        ev.duplikatId = terbaik.log.id ?? null;
+      }
+    }
+
     hasil.sort((a, b) => a.tanggal.localeCompare(b.tanggal) || a.namaAktivitas.localeCompare(b.namaAktivitas));
     return hasil;
   }
@@ -511,7 +626,7 @@
 
     const rhkOsdmObj =
       formPortal && formPortal.indikatorValue
-        ? cocokkanRhkDariTeks(formPortal.indikatorText, daftarRhk)
+        ? cocokkanRhkDariTeks(formPortal.indikatorText, daftarRhk, formPortal.indikatorGroup)
         : formPortal && formPortal.rhkId
           ? (daftarRhk || []).find((r) => r.id === formPortal.rhkId) || null
           : null;
@@ -519,13 +634,11 @@
       ? ""
       : formPortal.isHoliday
         ? "Hari Libur / Cuti"
-        : formPortal.indikatorText
-          ? rhkOsdmObj
-            ? `${rhkOsdmObj.code} · ${formPortal.indikatorText}`
-            : formPortal.indikatorText
-          : rhkOsdmObj
-            ? `${rhkOsdmObj.code} · ${rhkOsdmObj.shortTitle || rhkOsdmObj.title}`
-            : "";
+        : rhkOsdmObj
+          ? `${rhkOsdmObj.code} · ${formPortal.indikatorText || rhkOsdmObj.shortTitle || rhkOsdmObj.title}`
+          : formPortal.indikatorGroup
+            ? `${formPortal.indikatorGroup}${formPortal.indikatorText ? ` · ${formPortal.indikatorText}` : ""}`
+            : formPortal.indikatorText || "";
 
     const qOsdmRaw =
       formPortal && formPortal.kuantitas !== undefined && formPortal.kuantitas !== null && String(formPortal.kuantitas).trim() !== ""

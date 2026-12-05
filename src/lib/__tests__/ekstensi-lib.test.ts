@@ -2,9 +2,10 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 type Lib = {
   normal: (s: string) => string;
-  cocokkanOpsiRhk: (o: { value: string; text: string }[], r: { code: string; title: string; indikator: string[] }, ingatan?: string) => { value: string; cara: string } | null;
+  cocokkanOpsiRhk: (o: { value: string; text: string; group?: string }[], r: { code: string; title: string; indikator: string[] }, ingatan?: string) => { value: string; cara: string } | null;
   cocokkanRhkRealisasi: (j: string, r: { code: string; title: string }[]) => { code: string } | null;
-  cocokkanRhkDariTeks: (t: string, r: { id: string; code: string; title: string; indikator: string[] }[]) => { id: string; code: string } | null;
+  cocokkanRhkDariTeks: (t: string, r: { id: string; code: string; title: string; indikator: string[] }[], g?: string) => { id: string; code: string } | null;
+  samaAktivitas: (a: string, b: string) => boolean;
   indeksBerikutnya: (l: { diinputPortalAt: string | null }[], dari: number, arah: number, lewati: boolean) => number;
   indeksAwal: (l: { diinputPortalAt: string | null }[]) => number;
   indeksUntukTanggal: (l: { tanggal: string; diinputPortalAt: string | null }[], tgl: string) => number;
@@ -330,5 +331,59 @@ describe("deteksi log harian dan penyaringan kalender", () => {
       osdm: "https://drive.google.com/b",
       jk: "https://drive.google.com/a",
     });
+  });
+
+  it("membedakan aktivitas berbeda pada tanggal sama dan mencocokkan kalender 1-to-1", () => {
+    expect(
+      L.samaAktivitas(
+        "Verifikasi berkas keanggotaan organisasi profesi HATHI",
+        "Verifikasi berkas keanggotaan organisasi profesi GATENSI",
+      ),
+    ).toBe(false);
+    expect(
+      L.samaAktivitas(
+        "Mengajar Statistika kelas B",
+        "Mengajar Statistika kelas B (pertemuan 5)",
+      ),
+    ).toBe(true);
+
+    const events = [
+      { id: "kerja_1", name: "Verifikasi berkas keanggotaan organisasi profesi GATENSI", date: "2026-03-31", type: "event" },
+      { id: "kerja_2", name: "Verifikasi berkas keanggotaan organisasi profesi HATHI", date: "2026-03-31", type: "event" },
+      { id: "kerja_3", name: "Verifikasi berkas keanggotaan organisasi profesi PAKKI", date: "2026-03-31", type: "event" },
+    ];
+    const db = [{ id: "db-1", tanggal: "2026-03-31", namaAktivitas: "Verifikasi berkas keanggotaan organisasi profesi GATENSI", diinputPortalAt: "2026-03-31" }];
+
+    const saring = L.saringEventKalender(events, db);
+    expect(saring.filter((e) => e.sudahAda)).toHaveLength(1);
+    expect(saring.find((e) => e.portalId === "kerja_1")).toMatchObject({ sudahAda: true, duplikatId: "db-1" });
+    expect(saring.find((e) => e.portalId === "kerja_2")).toMatchObject({ sudahAda: false, duplikatId: null });
+    expect(saring.find((e) => e.portalId === "kerja_3")).toMatchObject({ sudahAda: false, duplikatId: null });
+
+    const stat = L.statusSinkronLog({
+      logsTw: db,
+      logRingkasTahun: db,
+      calendarEvents: events,
+      tw: "TW1",
+      tahun: 2026,
+    });
+    expect(stat).toMatchObject({ totalPortalTw: 3, adaDiDbPortal: 1, belumDiDbPortal: 2, sinkron: false });
+  });
+
+  it("memprioritaskan label optgroup saat mencocokkan indikator generik antar RHK berbeda", () => {
+    const daftarRhk = [
+      { id: "r-rps", code: "T-1", title: "Tim Penyusun Rencana Pembelajaran Semester (RPS) PS Sarjana", indikator: ["Laporan Kegiatan"] },
+      { id: "r-tf", code: "T-2", title: "Tim Task Force Akreditasi Program Studi", indikator: ["Laporan Kegiatan"] },
+    ];
+    expect(L.cocokkanRhkDariTeks("Laporan Kegiatan", daftarRhk, "Tim Task Force Akreditasi Program Studi")?.id).toBe("r-tf");
+    expect(
+      L.cocokkanRhkDariTeks("Laporan Kegiatan", [daftarRhk[0]], "Tim Task Force Akreditasi Program Studi"),
+    ).toBeNull();
+
+    const opsi = [
+      { value: "k_1", text: "Laporan Kegiatan", group: "Tim Penyusun Rencana Pembelajaran Semester (RPS) PS Sarjana" },
+      { value: "k_2", text: "Laporan Kegiatan", group: "Tim Task Force Akreditasi Program Studi" },
+    ];
+    expect(L.cocokkanOpsiRhk(opsi, daftarRhk[1])?.value).toBe("k_2");
   });
 });

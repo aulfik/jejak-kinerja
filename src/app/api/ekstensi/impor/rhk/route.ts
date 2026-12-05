@@ -15,6 +15,7 @@ const RhkPortal = z.object({
 
 const Masukan = z.object({
   tahun: z.number().int().min(2020).max(2100),
+  mode: z.enum(["ganti", "gabung"]).optional().default("ganti"),
   pegawai: z
     .object({
       nama: z.string().trim().max(150).nullable().optional().default(null),
@@ -27,9 +28,13 @@ const Masukan = z.object({
   rhk: z.array(RhkPortal).min(1).max(100),
 });
 
+function normalisasiJudulRhk(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
 /**
  * Impor daftar RHK yang terbaca di tabel portal OSDM sebagai Rencana SKP aktif tahun terkait.
- * Jika sudah ada Rencana SKP aktif di tahun sama, versi lama diarsipkan dan log/realisasi dipindahkan.
+ * Mode "ganti": arsipkan versi lama dan pindahkan log/realisasi. Mode "gabung": hanya tambah RHK yang belum ada.
  */
 export async function POST(request: Request) {
   const auth = await autentikasiEkstensi(request);
@@ -41,7 +46,94 @@ export async function POST(request: Request) {
     const isu = hasil.error.issues[0];
     return NextResponse.json({ galat: `Data RHK portal tidak valid (${isu?.path.join(".")}: ${isu?.message}).` }, { status: 400 });
   }
-  const { tahun, pegawai, rhk } = hasil.data;
+  const { tahun, mode, pegawai, rhk } = hasil.data;
+
+  if (mode === "gabung") {
+    const { data: rencanaAktif } = await auth.supabase
+      .from("rencana_skp")
+      .select("id")
+      .eq("tahun", tahun)
+      .eq("status", "aktif")
+      .maybeSingle();
+
+    if (rencanaAktif?.id) {
+      const { data: rhkAda, error: errBaca } = await auth.supabase
+        .from("rhk")
+        .select("id, code, jenis, title, urutan")
+        .eq("rencana_id", rencanaAktif.id);
+
+      if (errBaca) {
+        return NextResponse.json({ galat: "Gagal membaca daftar RHK aktif." }, { status: 500 });
+      }
+
+      const judulAda = new Set((rhkAda ?? []).map((r) => normalisasiJudulRhk(String(r.title || ""))));
+      const maxNo: Record<"Utama" | "Tambahan", number> = { Utama: 0, Tambahan: 0 };
+      let urutanMax = 0;
+
+      for (const r of rhkAda ?? []) {
+        const u = Number(r.urutan ?? 0);
+        if (u > urutanMax) urutanMax = u;
+        const m = /^([UT])-(\d+)$/i.exec(String(r.code || ""));
+        if (m) {
+          const jenis = m[1].toUpperCase() === "U" ? "Utama" : "Tambahan";
+          const nomor = Number(m[2]);
+          if (nomor > maxNo[jenis]) maxNo[jenis] = nomor;
+        }
+      }
+
+      const sisip: Record<string, unknown>[] = [];
+      let dilewati = 0;
+
+      for (const r of rhk) {
+        const norm = normalisasiJudulRhk(r.title);
+        if (!norm || judulAda.has(norm)) {
+          dilewati++;
+          continue;
+        }
+        judulAda.add(norm);
+        maxNo[r.jenis] += 1;
+        urutanMax += 1;
+        const kodeBaru = `${r.jenis === "Utama" ? "U" : "T"}-${maxNo[r.jenis]}`;
+        const indikatorTerstruktur = r.indikator.map((teks) => ({
+          teks,
+          aspek: ["kuantitas"],
+          target: null,
+          jenisBukti: [],
+          catatan: "Ditambahkan dari portal OSDM",
+        }));
+        sisip.push({
+          user_id: auth.user.id,
+          rencana_id: rencanaAktif.id,
+          urutan: urutanMax,
+          code: kodeBaru,
+          jenis: r.jenis,
+          title: r.title,
+          short_title: (r.shortTitle || r.title.replace(/\s*\(Penugasan dari[^)]*\)\s*/gi, "")).trim().slice(0, 60),
+          penugasan_dari: r.penugasanDari,
+          indikator: r.indikator,
+          indikator_terstruktur: indikatorTerstruktur,
+          target_deskripsi: "",
+          default_satuan: "Dokumen",
+        });
+      }
+
+      if (sisip.length) {
+        const { error: errInsert } = await auth.supabase.from("rhk").insert(sisip);
+        if (errInsert) {
+          console.error("tambah RHK gabung gagal", errInsert);
+          return NextResponse.json({ galat: "Gagal menambahkan RHK baru ke Rencana SKP." }, { status: 500 });
+        }
+      }
+
+      return NextResponse.json({
+        id: rencanaAktif.id,
+        jumlahRhk: sisip.length,
+        ditambahkan: sisip.length,
+        dilewati,
+        mode: "gabung",
+      });
+    }
+  }
 
   const draf: DrafRencana = {
     dokumenDikenali: true,
@@ -91,5 +183,6 @@ export async function POST(request: Request) {
     jumlahRhk: simpan.jumlahRhk,
     diarsipkan: simpan.diarsipkan,
     pindah: simpan.pindah,
+    mode: "ganti",
   });
 }

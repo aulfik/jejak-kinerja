@@ -21,6 +21,7 @@
     lewatiSudah: true,
     tab: L.tabDariHalaman(location.pathname) || "log",
     tabManual: false,
+    twManual: false,
     panelBuka: false,
     konfirmasi: null, // { logId } setelah formulir yang diisi ditutup
     portal: {
@@ -141,6 +142,10 @@
     });
   }
 
+  function bacaOptgroup(opt) {
+    return opt?.parentElement?.tagName === "OPTGROUP" ? (opt.parentElement.getAttribute("label") || "").trim() : "";
+  }
+
   function bacaFormModal(modal, deskripsiHtmlBridge) {
     if (!modal) return null;
     const p = modal.id === "modalUbah" ? "update" : "create";
@@ -155,9 +160,11 @@
     const linkEl = q("link");
 
     const indikatorValue = selEl?.value || "";
-    const optText = selEl?.selectedOptions?.[0]?.text || "";
+    const optDipilih = selEl?.selectedOptions?.[0] || null;
+    const optText = optDipilih?.text || "";
     const s2Text = modal.querySelector(".select2-selection__rendered")?.textContent || "";
     const indikatorText = indikatorValue ? optText || s2Text : "";
+    const indikatorGroup = indikatorValue ? bacaOptgroup(optDipilih) : "";
     const deskripsiHtml =
       typeof deskripsiHtmlBridge === "string" && deskripsiHtmlBridge !== ""
         ? deskripsiHtmlBridge
@@ -171,6 +178,7 @@
       deskripsiTeks: L.htmlKeTeks(deskripsiHtml),
       indikatorValue,
       indikatorText: indikatorText.trim(),
+      indikatorGroup,
       kuantitas: qtyEl?.value ?? "",
       satuan: (satEl?.value || "").trim(),
       linkBukti: (linkEl?.value || "").trim(),
@@ -253,7 +261,7 @@
       if (tglFokus && keadaan.status === "siap" && !keadaan.imporKalender && !keadaan.konfirmasi && !keadaan.peringatanImpor) {
         const tahunTgl = Number(tglFokus.slice(0, 4));
         const twTgl = L.twDari(tglFokus);
-        if (tahunTgl === keadaan.data?.tahun && twTgl !== keadaan.tw) {
+        if (tahunTgl === keadaan.data?.tahun && twTgl !== keadaan.tw && !keadaan.twManual && !keadaan.jendelaBesar) {
           keadaan.tw = twTgl;
           keadaan.targetTanggal = tglFokus;
           await muat(false);
@@ -379,8 +387,12 @@
 
   function cariEventKalenderUntukLog(l) {
     if (!l) return null;
-    const kandidat = L.saringEventKalender(keadaan.portal.allEvents, []);
-    return kandidat.find((ev) => ev.tanggal === l.tanggal && L.samaAktivitas(ev.namaAktivitas, l.namaAktivitas)) || null;
+    const semuaEv = L.saringEventKalender(keadaan.portal.allEvents, logs());
+    if (l.id) {
+      const tepat = semuaEv.find((ev) => ev.duplikatId === l.id);
+      if (tepat) return tepat;
+    }
+    return semuaEv.find((ev) => ev.tanggal === l.tanggal && L.normal(ev.namaAktivitas) === L.normal(l.namaAktivitas)) || null;
   }
 
   function gabungEventKalenderDenganCache(e) {
@@ -394,6 +406,7 @@
       deskripsiHtml: det.deskripsiHtml || "",
       indikatorValue: det.indikatorValue || "",
       indikatorText: det.indikatorText || "",
+      indikatorGroup: det.indikatorGroup || "",
       rhkId: det.rhkId || null,
       kuantitas: det.kuantitas ?? "",
       satuan: det.satuan || "",
@@ -445,7 +458,7 @@
     const semuaEv = L.saringEventKalender(keadaan.portal.allEvents, logs());
     const ev = semuaEv.find((x) => x.portalId === t.portalId) || null;
     const det = ev ? gabungEventKalenderDenganCache(ev) : null;
-    const cocok = det ? L.cariDuplikatLog(det.tanggal, det.namaAktivitas, logs()) : null;
+    const cocok = ev?.duplikatId ? logs().find((x) => x.id === ev.duplikatId) || null : null;
     return {
       judulSumber: det ? `Kalender OSDM · ${det.tanggal}` : "Event Kalender",
       osdm: det,
@@ -518,8 +531,8 @@
             ? `<div class="teks-penuh">${esc(row.osdm || "(kosong)")}</div><span class="redup kecil">${row.osdm.length} karakter</span>`
             : esc(row.osdm || "(kosong)");
         const jkSel =
-          row.field === "rhkId" && !aktif.jk && aktif.osdm
-            ? `<select data-aksi="impor-modal-rhk">${opsi}</select>`
+          row.field === "rhkId" && aktif.osdm
+            ? `${aktif.jk ? `<div class="redup kecil" style="margin-bottom:4px;">DB saat ini: ${esc(row.jk || "(kosong)")}</div>` : ""}<select data-aksi="impor-modal-rhk">${opsi}</select>`
             : row.field === "deskripsi"
               ? `<div class="teks-penuh">${esc(row.jk || "(kosong)")}</div><span class="redup kecil">${row.jk.length} karakter</span>`
               : esc(row.jk || "(kosong)");
@@ -642,7 +655,10 @@
 
     const detailPanel = itemAktif
       ? (() => {
-          const rhkItem = itemAktif.rhkId || p.defaultRhkId || "";
+          const rhkItem =
+            itemAktif.customRhkId !== null && itemAktif.customRhkId !== undefined
+              ? itemAktif.customRhkId
+              : itemAktif.rhkId || p.defaultRhkId || "";
           const rhkOpsiItem = [
             `<option value="" ${rhkItem === "" ? "selected" : ""}>Ikuti RHK bawaan / Menunggu RHK</option>`,
             ...d.rhk.map((r) => `<option value="${esc(r.id)}" ${rhkItem === r.id ? "selected" : ""}>${esc(r.code)} · ${esc(r.shortTitle || r.title)}</option>`),
@@ -733,6 +749,7 @@
     const resSinkron = L.statusSinkronRealisasi({ portalItems: tabelRhk, daftarRhk: d.rhk, realisasiDb: d.realisasi });
     const semua = resSinkron.items.map(gabungRealisasiDenganDetail);
     const perluDetail = semua.filter((x) => x.hasilKerjaId && !keadaan.realDetailCache[x.hasilKerjaId]);
+    const belumAdaDb = tabelRhk.filter((p) => !L.cocokkanRhkRealisasi(p.title, d.rhk));
 
     const tersaring = semua.filter((x) => {
       if (keadaan.realFilter === "perlu") return x.status !== "sesuai" || x.bedaLink;
@@ -759,6 +776,10 @@
                       : `<span class="lencana">Kosong</span>`;
             const bisaKeDb = Boolean(item.rhkId && ((kol.teks && item.teksPortal) || (kol.linkBukti && item.linkPortal)));
             const bisaKeOsdm = Boolean(item.rhkId && item.hasilKerjaId && ((kol.teks && item.teksDb) || (kol.linkBukti && item.linkDb)));
+            const tombolAksiBaris = !item.rhkId
+              ? `<button type="button" class="kecil" data-aksi="tambah-rhk-satuan" data-portal-code="${esc(item.portalCode || "")}" ${keadaan.sedangImpor ? "disabled" : ""}>Tambah RHK ke DB</button>`
+              : `<button type="button" class="kecil" data-aksi="real-besar-ke-db" data-key="${esc(key)}" ${!bisaKeDb || keadaan.sedangImpor ? "disabled" : ""}>OSDM → DB</button>
+                 <button type="button" class="kecil kedua" data-aksi="real-besar-ke-osdm" data-key="${esc(key)}" ${!bisaKeOsdm ? "disabled" : ""}>Isi ke OSDM</button>`;
             return `<div class="kartu real-kartu-besar">
               <div class="baris antara">
                 <div class="baris-ketat">
@@ -768,8 +789,7 @@
                   ${item.adaDetailRaw ? `<span class="lencana hijau">Detail modal</span>` : ""}
                 </div>
                 <div class="baris-ketat">
-                  <button type="button" class="kecil" data-aksi="real-besar-ke-db" data-key="${esc(key)}" ${!bisaKeDb || keadaan.sedangImpor ? "disabled" : ""}>OSDM → DB</button>
-                  <button type="button" class="kecil kedua" data-aksi="real-besar-ke-osdm" data-key="${esc(key)}" ${!bisaKeOsdm ? "disabled" : ""}>Isi ke OSDM</button>
+                  ${tombolAksiBaris}
                 </div>
               </div>
               <p class="redup kecil" style="margin:2px 0 6px;">${esc(item.portalTitle)}</p>
@@ -822,6 +842,7 @@
           </select>
         </label>
         ${perluDetail.length ? `<button type="button" class="kecil kedua" data-aksi="ambil-detail-realisasi" ${keadaan.sedangAmbilDetail ? "disabled" : ""}>${keadaan.sedangAmbilDetail ? `Mengambil ${keadaan.progresDetail.selesai}/${keadaan.progresDetail.total}…` : `Ambil teks mentah OSDM (${perluDetail.length})`}</button>` : ""}
+        ${belumAdaDb.length ? `<button type="button" class="kecil" data-aksi="tambah-rhk-gabung" ${keadaan.sedangImpor ? "disabled" : ""}>Tambah ${belumAdaDb.length} RHK baru ke DB</button>` : ""}
         ${tabelRhk.length ? `<button type="button" class="kecil kedua" data-aksi="impor-rhk">Impor RHK dari tabel OSDM</button>` : ""}
       </div>
       <button type="button" class="kecil" data-aksi="impor-realisasi-tabel" ${!tabelRhk.length ? "disabled" : ""}>Impor Realisasi ${esc(d.tw)} dari OSDM</button>
@@ -833,7 +854,7 @@
   function pilihanRhkImporModal(form, d) {
     const tgl = L.normalisasiTanggal(form.tanggal) || "";
     const terdeteksiLibur = !form.indikatorValue && /^(libur|cuti)\b/i.test(form.namaAktivitas);
-    const cocokOtomatis = form.indikatorValue ? L.cocokkanRhkDariTeks(form.indikatorText, d.rhk) : null;
+    const cocokOtomatis = form.indikatorValue ? L.cocokkanRhkDariTeks(form.indikatorText, d.rhk, form.indikatorGroup) : null;
     const nilai =
       keadaan.modalRhkPilihan !== null
         ? keadaan.modalRhkPilihan
@@ -1102,6 +1123,7 @@
       ? `<span class="lencana hijau">✓ Sinkron</span>`
       : `<span class="lencana">Belum sinkron</span>`;
     const bisaImporRealisasi = ringkas.hanyaPortal + ringkas.beda > 0;
+    const belumAdaDb = tabelRhk.filter((p) => !L.cocokkanRhkRealisasi(p.title, d.rhk));
     return `<div class="kartu sinkron-kartu">
       <div class="baris antara">
         <div>
@@ -1118,6 +1140,7 @@
       </div>
       <div class="baris">
         ${bisaImporRealisasi ? `<button type="button" class="kecil" data-aksi="impor-realisasi-tabel">Impor Realisasi ${esc(d.tw)} dari OSDM</button>` : ""}
+        ${belumAdaDb.length ? `<button type="button" class="kecil" data-aksi="tambah-rhk-gabung" ${keadaan.sedangImpor ? "disabled" : ""}>Tambah ${belumAdaDb.length} RHK baru ke DB</button>` : ""}
         <button type="button" class="kecil kedua" data-aksi="impor-rhk">Impor RHK dari tabel OSDM</button>
       </div>
     </div>`;
@@ -1355,15 +1378,17 @@
     const sel = q("update_indikator");
     let indVal = "";
     let indTeks = "";
+    let indGroup = "";
     if (sel) {
       const optSelected = Array.from(sel.options || []).find((o) => o.selected || o.hasAttribute("selected")) || sel.options?.[sel.selectedIndex];
       indVal = optSelected?.value || sel.value || "";
       indTeks = indVal ? (optSelected?.textContent || "").trim() : "";
+      indGroup = indVal ? bacaOptgroup(optSelected) : "";
     }
     const qty = (q("update_kuantitas_output")?.value || q("update_kuantitas_output")?.getAttribute("value") || "").trim();
     const sat = (q("update_satuan_output")?.value || q("update_satuan_output")?.getAttribute("value") || "").trim();
     const link = (q("update_link")?.value || q("update_link")?.getAttribute("value") || "").trim();
-    const cocokRhk = indVal ? L.cocokkanRhkDariTeks(indTeks, keadaan.data?.rhk || []) : null;
+    const cocokRhk = indVal ? L.cocokkanRhkDariTeks(indTeks, keadaan.data?.rhk || [], indGroup) : null;
     const isHoliday = !indVal && /^(libur|cuti)\b/i.test(akt);
     const hasil = {
       tanggal: tgl,
@@ -1372,6 +1397,7 @@
       deskripsiTeks: deskTeks,
       indikatorValue: indVal,
       indikatorText: indTeks,
+      indikatorGroup: indGroup,
       rhkId: cocokRhk ? cocokRhk.id : null,
       kuantitas: qty,
       satuan: sat,
@@ -1598,6 +1624,48 @@
     info(`Realisasi ${item.rhkCode} terisi ke formulir OSDM. Periksa, lalu tekan Simpan di portal.`);
   }
 
+  async function mintaTambahRhkGabung(daftarPortalRhk = null) {
+    if (keadaan.sedangImpor) return;
+    await segarkanDeteksiPortal();
+    const { tabelRhk, pegawai, tahunPortal } = keadaan.portal;
+    const d = keadaan.data;
+    const sumber = Array.isArray(daftarPortalRhk) && daftarPortalRhk.length
+      ? daftarPortalRhk
+      : tabelRhk.filter((p) => !d?.rhk?.length || !L.cocokkanRhkRealisasi(p.title, d.rhk));
+    if (!sumber.length) return info("Semua RHK dari tabel OSDM sudah ada di Rencana SKP aktif.");
+    const tahun = d?.tahun || tahunPortal || new Date().getFullYear();
+
+    mintaKonfirmasiImpor({
+      judul: `Tambah ${sumber.length} RHK Baru ke DB`,
+      pesan: "RHK yang belum ada di Jejak Kinerja akan ditambahkan ke Rencana SKP aktif tanpa mengarsipkan atau menghapus RHK yang sudah ada.",
+      detail: [
+        `Tahun Rencana SKP: ${tahun}`,
+        ...sumber.slice(0, 4).map((r) => `• ${r.jenis}: ${r.shortTitle || r.title}`),
+        ...(sumber.length > 4 ? [`…dan ${sumber.length - 4} RHK lainnya`] : []),
+      ],
+      labelYa: `Ya, Tambah ${sumber.length} RHK`,
+      jalankan: async () => {
+        const r = await kirim({
+          aksi: "imporRhk",
+          mode: "gabung",
+          tahun,
+          pegawai,
+          rhk: sumber.map((x) => ({
+            code: x.code,
+            jenis: x.jenis,
+            title: x.title,
+            shortTitle: x.shortTitle,
+            penugasanDari: x.penugasanDari,
+            indikator: x.indikator,
+          })),
+        });
+        if (!r.ok) return info(r.data?.galat || "Gagal menambahkan RHK baru dari OSDM.");
+        await muat(true);
+        info(`${r.data?.ditambahkan ?? sumber.length} RHK baru ditambahkan ke Rencana SKP aktif.`);
+      },
+    });
+  }
+
   async function mintaImporRhk() {
     if (keadaan.sedangImpor) return;
     await segarkanDeteksiPortal();
@@ -1609,6 +1677,9 @@
       `Total RHK terbaca: ${tabelRhk.length} (${tabelRhk.filter((r) => r.jenis === "Utama").length} Utama, ${tabelRhk.filter((r) => r.jenis === "Tambahan").length} Tambahan)`,
       "Jika Rencana SKP aktif tahun ini sudah ada, versi lama akan diarsipkan dan log/realisasi berkode sama dipindahkan otomatis.",
     ];
+    if (/evalperiodik/i.test(location.pathname)) {
+      detail.push("Catatan: halaman Evaluasi Periodik triwulan mungkin hanya memuat sebagian RHK tahunan; gunakan \"Tambah RHK baru ke DB\" jika hanya ingin melengkapi RHK yang kurang.");
+    }
     mintaKonfirmasiImpor({
       judul: "Impor RHK dari Tabel OSDM",
       pesan: "Daftar RHK dan indikator dari halaman OSDM akan disimpan sebagai Rencana SKP aktif di Jejak Kinerja.",
@@ -1617,6 +1688,7 @@
       jalankan: async () => {
         const r = await kirim({
           aksi: "imporRhk",
+          mode: "ganti",
           tahun,
           pegawai,
           rhk: tabelRhk.map((x) => ({
@@ -1639,17 +1711,27 @@
     if (keadaan.sedangImpor || keadaan.status !== "siap") return;
     const modal = modalTerbuka("#modalRealisasi");
     const teks = (modal?.querySelector("#isi_realisasi_realisasi")?.value || "").trim();
+    const linkRaw = (modal?.querySelector("#isi_realisasi_link")?.value || "").trim();
+    const linkSah = /^https:\/\//i.test(linkRaw) ? linkRaw.slice(0, 500) : null;
     const rhk = rhkDari(rhkId);
-    if (!modal || !rhk || !teks) return info("Isian realisasi di modal OSDM masih kosong.");
+    if (!modal || !rhk || (!teks && !linkSah)) return info("Isian realisasi maupun tautan bukti di modal OSDM masih kosong.");
 
     const d = keadaan.data;
+    const itemPayload = { rhkId: rhk.id };
+    if (teks) itemPayload.teks = teks;
+    if (linkSah) itemPayload.linkBukti = linkSah;
+
     mintaKonfirmasiImpor({
       judul: `Impor Realisasi ${rhk.code} (${d.tw})`,
-      pesan: `Narasi realisasi ${d.tw} tahun ${d.tahun} untuk ${rhk.code} di database Jejak Kinerja akan disimpan/ditimpa dengan teks dari modal OSDM.`,
-      detail: [`RHK: ${rhk.code} · ${rhk.shortTitle || rhk.title}`, `Panjang teks: ${teks.length} karakter`],
+      pesan: `Isian realisasi ${d.tw} tahun ${d.tahun} untuk ${rhk.code} di database Jejak Kinerja akan disimpan/ditimpa dari modal OSDM.`,
+      detail: [
+        `RHK: ${rhk.code} · ${rhk.shortTitle || rhk.title}`,
+        ...(teks ? [`Panjang narasi: ${teks.length} karakter`] : []),
+        ...(linkSah ? [`Link bukti: ${linkSah}`] : []),
+      ],
       labelYa: "Ya, Simpan Realisasi",
       jalankan: async () => {
-        const r = await kirim({ aksi: "imporRealisasi", tahun: d.tahun, periode: d.tw, items: [{ rhkId: rhk.id, teks }] });
+        const r = await kirim({ aksi: "imporRealisasi", tahun: d.tahun, periode: d.tw, items: [itemPayload] });
         if (!r.ok) return info(r.data?.galat || "Gagal mengimpor realisasi.");
         await muat(true);
         info(`Realisasi ${rhk.code} (${d.tw}) disimpan ke Jejak Kinerja.`);
@@ -1666,17 +1748,34 @@
       daftarRhk: d.rhk,
       realisasiDb: d.realisasi,
     });
-    const kandidat = items.filter((x) => x.rhkId && x.teksPortal && (x.status === "hanyaPortal" || x.status === "beda"));
+    const gabungan = items.map(gabungRealisasiDenganDetail);
+    const kandidat = [];
+    for (const x of gabungan) {
+      if (!x.rhkId) continue;
+      const teksBerubah = Boolean(x.teksPortal && (x.status === "hanyaPortal" || x.status === "beda"));
+      const linkSah = /^https:\/\//i.test(String(x.linkPortal || "").trim()) ? String(x.linkPortal).trim().slice(0, 500) : null;
+      const linkBerubah = Boolean(linkSah && x.bedaLink);
+      if (!teksBerubah && !linkBerubah) continue;
+      const itemPayload = { rhkId: x.rhkId };
+      if (teksBerubah) itemPayload.teks = x.teksPortal;
+      if (linkBerubah) itemPayload.linkBukti = linkSah;
+      kandidat.push({ ...x, itemPayload, teksBerubah, linkBerubah });
+    }
     if (!kandidat.length) return info(`Semua realisasi ${d.tw} yang terbaca di tabel OSDM sudah sesuai dengan DB.`);
 
     const adaTimpa = kandidat.filter((x) => x.status === "beda").length;
+    const jumlahLink = kandidat.filter((x) => x.linkBerubah).length;
+    const jumlahBelumDiDb = gabungan.filter((x) => !x.rhkId).length;
     const detail = [
       `Periode: ${d.tw} ${d.tahun}`,
-      `Total diimpor: ${kandidat.length} RHK (${kandidat.length - adaTimpa} baru${adaTimpa ? `, ${adaTimpa} menimpa isi DB yang berbeda` : ""})`,
+      `Total diimpor: ${kandidat.length} RHK (${kandidat.length - adaTimpa} baru/pembaruan link${adaTimpa ? `, ${adaTimpa} menimpa narasi DB` : ""}${jumlahLink ? `, ${jumlahLink} link bukti` : ""})`,
     ];
+    if (jumlahBelumDiDb > 0) {
+      detail.push(`${jumlahBelumDiDb} RHK OSDM belum ada di Rencana SKP DB (pakai tombol "Tambah RHK baru ke DB" terlebih dahulu agar ikut tersinkron).`);
+    }
     mintaKonfirmasiImpor({
       judul: `Impor Realisasi ${d.tw} dari OSDM`,
-      pesan: `Narasi realisasi pada tabel OSDM akan disimpan ke database Jejak Kinerja.`,
+      pesan: `Narasi realisasi dan tautan bukti yang terbaca pada tabel OSDM akan disimpan ke database Jejak Kinerja.`,
       detail,
       labelYa: `Ya, Impor ${kandidat.length} Realisasi`,
       jalankan: async () => {
@@ -1684,7 +1783,7 @@
           aksi: "imporRealisasi",
           tahun: d.tahun,
           periode: d.tw,
-          items: kandidat.map((k) => ({ rhkId: k.rhkId, teks: k.teksPortal })),
+          items: kandidat.map((k) => k.itemPayload),
         });
         if (!r.ok) return info(r.data?.galat || "Gagal mengimpor realisasi tabel OSDM.");
         await muat(true);
@@ -1706,6 +1805,7 @@
       setJendelaBesar(true);
     } else if (a === "banding-pilih") {
       const jenis = el.dataset.jenis;
+      keadaan.modalRhkPilihan = null;
       keadaan.bandingTarget = { jenis, id: el.dataset.id, portalId: el.dataset.portalId };
       if (jenis === "kalender" && el.dataset.portalId && L.idLogKerjaDariEvent(el.dataset.portalId) && !keadaan.detailPortalCache[el.dataset.portalId]) {
         ambilDetailLogOsdm(el.dataset.portalId).then(() => gambar());
@@ -1775,6 +1875,11 @@
       gambar();
     } else if (a === "simpan-impor-kalender") mintaImporKalender();
     else if (a === "impor-rhk") mintaImporRhk();
+    else if (a === "tambah-rhk-gabung") mintaTambahRhkGabung();
+    else if (a === "tambah-rhk-satuan") {
+      const target = keadaan.portal.tabelRhk.find((r) => r.code === el.dataset.portalCode);
+      if (target) mintaTambahRhkGabung([target]);
+    }
     else if (a === "impor-realisasi-modal") mintaImporRealisasiModal(el.dataset.rhk);
     else if (a === "impor-realisasi-tabel") mintaImporRealisasiTabel();
     else if (a === "konfirmasi-impor-ya") jalankanKonfirmasiImpor();
@@ -1787,6 +1892,7 @@
     if (!e.isTrusted) return;
     const el = e.target;
     if (el.dataset.aksi === "tw") {
+      keadaan.twManual = true;
       keadaan.tw = el.value;
       keadaan.imporKalender = null;
       keadaan.peringatanImpor = null;
@@ -1971,7 +2077,7 @@
         aksiHalaman({ aksi: "select2", selector: `#${p}_indikator`, value: "" });
       } else {
         const rhk = rhkDari(l.rhkId);
-        const opsi = Array.from(pilih.options).map((o) => ({ value: o.value, text: o.text }));
+        const opsi = Array.from(pilih.options).map((o) => ({ value: o.value, text: o.text, group: bacaOptgroup(o) }));
         const ingat = await ingatanRhk();
         const cocok = rhk ? L.cocokkanOpsiRhk(opsi, rhk, ingat[rhk.code]) : null;
         if (cocok) {
@@ -2062,7 +2168,10 @@
     jadwalkanSegarkan();
   }).observe(document.body, { attributes: true, attributeFilter: ["class", "style"], childList: true, subtree: true });
 
-  document.addEventListener("JK_PORTAL_BERUBAH", () => jadwalkanSegarkan());
+  document.addEventListener("JK_PORTAL_BERUBAH", () => {
+    if (!keadaan.jendelaBesar) keadaan.twManual = false;
+    jadwalkanSegarkan();
+  });
   document.addEventListener(
     "click",
     (e) => {
@@ -2099,6 +2208,11 @@
   document.addEventListener(
     "keydown",
     (e) => {
+      if (e.key === "Escape" && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && keadaan.panelBuka && keadaan.jendelaBesar) {
+        e.preventDefault();
+        setJendelaBesar(false);
+        return;
+      }
       if (!e.altKey || e.ctrlKey || e.metaKey) return;
       const peta = { ArrowRight: () => pindah(1), KeyN: () => pindah(1), ArrowLeft: () => pindah(-1), KeyP: () => pindah(-1), KeyF: isiLog, KeyS: () => setPanel(!keadaan.panelBuka) };
       const fn = peta[e.code];
@@ -2125,6 +2239,7 @@
     return `
     :host { all: initial; }
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Helvetica, Arial, sans-serif; }
+    [hidden] { display: none !important; }
     .pemicu { position: fixed; right: 16px; bottom: 16px; z-index: 2147483646; height: 38px; padding: 0 14px; border: 0; border-radius: 999px; background: #1f74c9; color: #fff; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 7px; box-shadow: 0 4px 12px rgba(31, 116, 201, 0.28), 0 1px 3px rgba(0, 0, 0, 0.14); cursor: pointer; transition: background-color 0.15s ease, transform 0.15s ease; }
     .pemicu:hover { background: #1a65b0; transform: translateY(-1px); }
     .pemicu:focus-visible, .panel button:focus-visible, .panel select:focus-visible, .panel input:focus-visible { outline: 2px solid rgba(31, 116, 201, 0.45); outline-offset: 1px; }

@@ -207,10 +207,12 @@ const aksi = {
     return r;
   },
 
-  async imporRhk({ tahun, pegawai, rhk }) {
+  async imporRhk({ tahun, pegawai, rhk, mode }) {
+    const payload = { tahun, pegawai, rhk };
+    if (mode) payload.mode = mode;
     const r = await api("/api/ekstensi/impor/rhk", {
       method: "POST",
-      body: JSON.stringify({ tahun, pegawai, rhk }),
+      body: JSON.stringify(payload),
     });
     if (r.ok && (await baca("sesi"))) {
       await chrome.storage.local.remove("cache");

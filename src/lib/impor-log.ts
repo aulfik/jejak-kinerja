@@ -231,14 +231,28 @@ export function keEntri(m: MentahImpor, baris: number, rhkPerTahun: Record<numbe
   };
 }
 
+const STOPWORDS_AKTIVITAS = new Set([
+  "dan", "yang", "untuk", "pada", "dengan", "atau", "serta", "dalam", "dari",
+  "oleh", "bagi", "atas", "tentang", "melalui", "secara", "para", "ini", "itu",
+]);
+
 function kata(s: string): Set<string> {
   return new Set(s.toLowerCase().split(/[^a-z0-9]+/).filter((k) => k.length >= 3));
 }
 
-/** Duplikat: tanggal sama dan aktivitas sama atau ≥ 70% kata sama dengan log yang sudah ada. */
+function kataBermakna(setKata: Set<string>): Set<string> {
+  const saring = new Set<string>();
+  for (const k of setKata) {
+    if (!STOPWORDS_AKTIVITAS.has(k)) saring.add(k);
+  }
+  return saring.size ? saring : setKata;
+}
+
+/** Duplikat: tanggal sama dan aktivitas sama, atau ≥ 70% kata sama tanpa kata pembeda unik di kedua pihak. */
 export function adaDuplikat(e: { tanggal: string | null; namaAktivitas: string }, ada: { tanggal: string; nama_aktivitas: string }[]): boolean {
   if (!e.tanggal) return false;
   const a = kata(e.namaAktivitas);
+  const aBermakna = kataBermakna(a);
   return ada.some((l) => {
     if (l.tanggal !== e.tanggal) return false;
     if (l.nama_aktivitas.trim().toLowerCase() === e.namaAktivitas.trim().toLowerCase()) return true;
@@ -246,7 +260,13 @@ export function adaDuplikat(e: { tanggal: string | null; namaAktivitas: string }
     if (!a.size || !b.size) return false;
     let sama = 0;
     for (const k of a) if (b.has(k)) sama++;
-    return sama / Math.max(a.size, b.size) >= 0.7;
+    if (sama / Math.max(a.size, b.size) < 0.7) return false;
+    const bBermakna = kataBermakna(b);
+    let hanyaA = 0;
+    let hanyaB = 0;
+    for (const k of aBermakna) if (!bBermakna.has(k)) hanyaA++;
+    for (const k of bBermakna) if (!aBermakna.has(k)) hanyaB++;
+    return !(hanyaA > 0 && hanyaB > 0);
   });
 }
 

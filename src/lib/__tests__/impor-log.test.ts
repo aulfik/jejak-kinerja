@@ -110,4 +110,17 @@ describe("adaDuplikat", () => {
     expect(adaDuplikat({ tanggal: "2026-11-04", namaAktivitas: "Mengajar Statistika kelas B" }, ada)).toBe(false);
     expect(adaDuplikat({ tanggal: "2026-11-03", namaAktivitas: "Rapat prodi" }, ada)).toBe(false);
   });
+
+  it("membedakan aktivitas pada tanggal sama bila keduanya punya kata pembeda unik", () => {
+    const daftar = [{ tanggal: "2026-03-31", nama_aktivitas: "Verifikasi berkas keanggotaan organisasi profesi GATENSI" }];
+    expect(
+      adaDuplikat({ tanggal: "2026-03-31", namaAktivitas: "Verifikasi berkas keanggotaan organisasi profesi HATHI" }, daftar),
+    ).toBe(false);
+    expect(
+      adaDuplikat({ tanggal: "2026-03-31", namaAktivitas: "Verifikasi berkas keanggotaan organisasi profesi PAKKI" }, daftar),
+    ).toBe(false);
+    expect(
+      adaDuplikat({ tanggal: "2026-03-31", namaAktivitas: "Verifikasi berkas keanggotaan organisasi profesi GATENSI" }, daftar),
+    ).toBe(true);
+  });
 });
