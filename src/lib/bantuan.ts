@@ -4,19 +4,12 @@ import path from "node:path";
 import { bacaFrontmatter } from "@/lib/ai/skill";
 import { FITUR } from "@/lib/fitur";
 import { teksPolos } from "@/lib/markdown";
+import { KATEGORI_BANTUAN, type KategoriBantuan } from "@/lib/bantuan-kategori";
+
+export { KATEGORI_BANTUAN, type KategoriBantuan };
 
 // Artikel pusat bantuan: konten/bantuan/<urutan>-<slug>.md dengan frontmatter judul dan ringkasan.
 // Dibaca saat build (halaman statis), jadi tidak perlu disertakan di berkas fungsi server.
-
-export type KategoriBantuan = "mulai" | "log" | "ekstensi" | "akun";
-
-export const KATEGORI_BANTUAN: readonly { id: "semua" | KategoriBantuan; label: string }[] = [
-  { id: "semua", label: "Semua" },
-  { id: "mulai", label: "Mulai & SKP" },
-  { id: "log", label: "Log & Realisasi" },
-  { id: "ekstensi", label: "Ekstensi & Integrasi" },
-  { id: "akun", label: "Akun & Panduan" },
-];
 
 const KATEGORI_ARTIKEL: Record<string, KategoriBantuan> = {
   "01-memulai": "mulai",

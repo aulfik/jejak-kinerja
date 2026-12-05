@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Search } from "lucide-react";
-import { KATEGORI_BANTUAN, type KategoriBantuan } from "@/lib/bantuan";
+import { KATEGORI_BANTUAN, type KategoriBantuan } from "@/lib/bantuan-kategori";
 
 type Ringkas = {
   slug: string;
