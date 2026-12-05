@@ -232,6 +232,7 @@ export function PohonKinerja({
                     <li key={l.id} className="rounded-md border border-slate-200 p-3 text-[13px]">
                       <div className="text-[12px] text-slate-600">{l.tanggal}</div>
                       <div className="font-medium text-slate-800">{l.nama_aktivitas}</div>
+                      {l.indikator_teks && <div className="mt-0.5 text-[12px] font-medium text-slate-600">Output SKP: {l.indikator_teks}</div>}
                       <p className="mt-1 text-slate-700">{l.deskripsi}</p>
                       {bukti && (
                         <div className="mt-1.5 flex items-start justify-between gap-2 text-[12px] text-slate-600">

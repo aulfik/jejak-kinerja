@@ -22,6 +22,7 @@ export type LogPohon = {
   id: string;
   tanggal: string;
   rhk_id: string | null;
+  indikator_teks?: string | null;
   nama_aktivitas: string;
   deskripsi: string;
   kuantitas: number | null;

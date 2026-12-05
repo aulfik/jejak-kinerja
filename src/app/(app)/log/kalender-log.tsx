@@ -20,6 +20,7 @@ import { TombolHapusLog } from "./tombol-hapus";
 import { DialogEditLog, type LogItem, type RhkOption } from "./dialog-edit-log";
 import { DialogHubungkanRhk } from "./dialog-hubungkan-rhk";
 import { TabTampilan } from "./tab-tampilan";
+import { teksBukti } from "@/lib/bukti";
 
 const GAYA: Record<StatusHari, { sel: string; titik: string; label: string }> = {
   terisi: { sel: "bg-green-50", titik: "bg-green-600", label: "Terisi" },
@@ -41,6 +42,7 @@ export function KalenderLog({
   rhkList,
   hariIni,
   mulaiPeriode,
+  folderUtama = null,
   panelChat,
 }: {
   tahun: number;
@@ -50,6 +52,7 @@ export function KalenderLog({
   rhkList: RhkOption[];
   hariIni: string;
   mulaiPeriode: string;
+  folderUtama?: string | null;
   panelChat?: React.ReactNode;
 }) {
   const router = useRouter();
@@ -363,7 +366,21 @@ export function KalenderLog({
                       <span className="font-medium text-slate-800">{l.nama_aktivitas}</span>
                       {l.diinput_portal_at && <Tag color="blue">Sudah di portal</Tag>}
                     </div>
-                    {!l.is_holiday && <p className="mt-1 line-clamp-3 text-[12px] text-slate-600">{l.deskripsi}</p>}
+                    {!l.is_holiday && (
+                      <>
+                        {l.indikator_teks && (
+                          <p className="mt-1 text-[11px] font-medium text-slate-700">Output SKP: {l.indikator_teks}</p>
+                        )}
+                        <p className="mt-1 line-clamp-3 text-[12px] text-slate-600">{l.deskripsi}</p>
+                        <p className="mt-1 text-[11px] text-slate-500">
+                          Volume: {l.kuantitas ?? 1} {l.satuan || "Kegiatan"}
+                          {(() => {
+                            const bukti = teksBukti(l, rhk?.link_bukti, folderUtama);
+                            return bukti ? ` · Bukti: ${bukti}` : "";
+                          })()}
+                        </p>
+                      </>
+                    )}
                     <div className="mt-1.5 flex flex-wrap items-center gap-3">
                       {!l.is_holiday && rhkList.length > 0 && (
                         <button

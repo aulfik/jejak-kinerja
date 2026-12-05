@@ -27,7 +27,7 @@ export async function siapkanKonteksRealisasi(opsi: {
   const { supabase, rencana, targetRhk, periode, mulai, batasAkhir, berjalan, hariIni, userId } = opsi;
   let qLogs = supabase
     .from("logs")
-    .select("id, tanggal, rhk_id, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung")
+    .select("id, tanggal, rhk_id, indikator_teks, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung, link_bukti")
     .eq("rhk_id", targetRhk.id)
     .eq("is_holiday", false)
     .gte("tanggal", mulai)
@@ -101,11 +101,13 @@ export async function siapkanKonteksRealisasi(opsi: {
     `Indikator terstruktur: ${JSON.stringify(terstruktur?.indikator_terstruktur ?? targetRhk.indikator)}`,
     `Ringkasan hitungan (dihitung server): ${ringkasHitungan(logRhk)}`,
     `Log (${logRhk.length}):`,
-    ...logRhk.map((l) =>
-      amanXml(
-        `- ${l.id} | ${l.tanggal} | ${l.nama_aktivitas} | ${l.deskripsi} | ${l.kuantitas ?? "-"} ${l.satuan ?? ""} | bukti: ${(l.dokumen_pendukung ?? []).join("; ") || "-"}`,
-      ),
-    ),
+    ...logRhk.map((l) => {
+      const bukti = [...new Set([...(l.dokumen_pendukung ?? []), ...(l.link_bukti ? [l.link_bukti] : [])].map((s) => s.trim()).filter(Boolean))];
+      const ind = l.indikator_teks ? ` | output SKP: ${l.indikator_teks}` : "";
+      return amanXml(
+        `- ${l.id} | ${l.tanggal} | ${l.nama_aktivitas}${ind} | ${l.deskripsi} | ${l.kuantitas ?? "-"} ${l.satuan ?? ""} | bukti: ${bukti.join("; ") || "-"}`,
+      );
+    }),
     `Realisasi tersimpan di periode lain: ${lain.length ? amanXml(lain.map((t) => `[${t.periode}] ${t.teks}`).join(" || ")) : "-"}`,
     `Realisasi tersimpan periode ini (pembanding saja, bukan sumber): ${tersimpanIni ? amanXml(tersimpanIni.teks) : "-"}`,
     `</rhk>`,

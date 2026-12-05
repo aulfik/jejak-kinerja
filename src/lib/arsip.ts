@@ -24,6 +24,7 @@ export type ArsipRhk = {
   jenis: "Utama" | "Tambahan";
   short_title: string;
   title: string;
+  indikator?: string[];
   target_deskripsi?: string | null;
   default_satuan?: string | null;
   link_bukti?: string | null;
@@ -33,6 +34,7 @@ export type ArsipLog = {
   id: string;
   tanggal: string;
   rhk_id: string | null;
+  indikator_teks?: string | null;
   nama_aktivitas: string;
   deskripsi: string | null;
   kuantitas: number | null;

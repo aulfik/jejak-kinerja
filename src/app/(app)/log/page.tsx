@@ -44,7 +44,8 @@ export default async function HalamanLog({
   if (tampilan === "kalender") {
     const b = bacaBulan(bulanParam) ?? { tahun, bulan: Number(tanggalAcuan.slice(5, 7)) };
     const { mulai, akhir } = rentangBulan(b.tahun, b.bulan);
-    const [{ data: logs }, { data: libur }] = await Promise.all([
+    const [profil, { data: logs }, { data: libur }] = await Promise.all([
+      ambilProfilCached(),
       supabase
         .from("logs")
         .select("id, tanggal, rhk_id, indikator_teks, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung, link_bukti, is_holiday, menunggu_rhk, diinput_portal_at")
@@ -64,6 +65,7 @@ export default async function HalamanLog({
           rhkList={rencana?.rhk ?? []}
           hariIni={hariIni}
           mulaiPeriode={mulaiPeriodeRencana(rencana?.periode, tahun)}
+          folderUtama={profil?.folder_drive_utama ?? null}
           panelChat={
             <ChatLog key={mulai} mulai={mulai} akhir={akhir} labelRentang={`bulan ${new Date(b.tahun, b.bulan - 1, 15).toLocaleString("id-ID", { month: "long" })} ${b.tahun}`} />
           }

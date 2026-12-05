@@ -51,7 +51,7 @@ export async function POST(request: Request) {
 
   const { data } = await supabase
     .from("logs")
-    .select("id, tanggal, rhk_id, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung, is_holiday")
+    .select("id, tanggal, rhk_id, indikator_teks, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung, link_bukti, is_holiday")
     .gte("tanggal", mulai)
     .lte("tanggal", akhir)
     .order("tanggal")
@@ -68,13 +68,15 @@ export async function POST(request: Request) {
       : [`(Rencana SKP ${tahun} belum ada: jangan mengusulkan rhkCode.)`]),
     `</rhk_aktif>`,
     `<log_tersimpan rentang="${mulai} s.d. ${akhir}">`,
-    ...logs.map((l) =>
-      amanXml(
+    ...logs.map((l) => {
+      const bukti = [...new Set([...(l.dokumen_pendukung ?? []), ...(l.link_bukti ? [l.link_bukti] : [])].map((s) => s.trim()).filter(Boolean))];
+      const ind = l.indikator_teks ? ` | output SKP: ${l.indikator_teks}` : "";
+      return amanXml(
         l.is_holiday
           ? `${l.id} | ${l.tanggal} | LIBUR | ${l.nama_aktivitas}`
-          : `${l.id} | ${l.tanggal} | ${l.rhk_id ? (kodeRhk.get(l.rhk_id) ?? "?") : "MENUNGGU RHK"} | ${l.nama_aktivitas} | ${l.deskripsi} | ${l.kuantitas ?? "-"} ${l.satuan ?? ""} | bukti: ${(l.dokumen_pendukung ?? []).join("; ") || "-"}`,
-      ),
-    ),
+          : `${l.id} | ${l.tanggal} | ${l.rhk_id ? (kodeRhk.get(l.rhk_id) ?? "?") : "MENUNGGU RHK"} | ${l.nama_aktivitas}${ind} | ${l.deskripsi} | ${l.kuantitas ?? "-"} ${l.satuan ?? ""} | bukti: ${bukti.join("; ") || "-"}`,
+      );
+    }),
     `</log_tersimpan>`,
     `<percakapan_sebelumnya>\n${riwayatKeTeks(riwayat)}\n</percakapan_sebelumnya>`,
     `<permintaan>\n${amanXml(pesan)}\n</permintaan>`,

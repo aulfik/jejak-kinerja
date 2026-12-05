@@ -10,6 +10,8 @@ export type LogTersimpan = {
   kuantitas: number | null;
   satuan: string | null;
   dokumen_pendukung: string[] | null;
+  link_bukti?: string | null;
+  indikator_teks?: string | null;
   is_holiday: boolean;
 };
 

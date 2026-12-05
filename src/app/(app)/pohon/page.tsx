@@ -24,7 +24,7 @@ export default async function HalamanPohon() {
       ? supabase
           .from("logs")
           .select(
-            "id, tanggal, rhk_id, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung, link_bukti, is_holiday",
+            "id, tanggal, rhk_id, indikator_teks, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung, link_bukti, is_holiday",
           )
           .in("rhk_id", ids)
           .gte("tanggal", `${rencana.tahun}-01-01`)

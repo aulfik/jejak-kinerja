@@ -56,6 +56,53 @@ describe("DialogEditLog", () => {
     expect(handleClose).toHaveBeenCalledWith(false);
   });
 
+  it("menampilkan link_bukti dan indikator_teks serta mengirim keduanya saat simpan", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const handleClose = vi.fn();
+    const handleSaved = vi.fn();
+    const logDenganLink: LogItem = {
+      id: "log-osdm-1",
+      tanggal: "2026-01-05",
+      rhk_id: "rhk-1",
+      indikator_teks: "Laporan Kegiatan",
+      nama_aktivitas: "Penyusunan Dokumen Akreditasi",
+      deskripsi: "Mengisi data LKPS program studi secara lengkap.",
+      kuantitas: 1,
+      satuan: "Dokumen Draf",
+      dokumen_pendukung: [],
+      link_bukti: "https://drive.google.com/drive/folders/1nZGCx",
+      is_holiday: false,
+    };
+
+    render(
+      <DialogEditLog
+        open={true}
+        onOpenChange={handleClose}
+        onSaved={handleSaved}
+        log={logDenganLink}
+        rhkList={mockRhkList}
+      />,
+    );
+
+    expect(screen.getByDisplayValue("Laporan Kegiatan")).toBeDefined();
+    expect(screen.getByDisplayValue("https://drive.google.com/drive/folders/1nZGCx")).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const payload = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(payload.indikatorTeks).toBe("Laporan Kegiatan");
+    expect(payload.linkBukti).toBe("https://drive.google.com/drive/folders/1nZGCx");
+    expect(payload.dokumenPendukung).toEqual([]);
+    expect(handleSaved).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
+
   it("tidak merender dialog saat open=false", () => {
     render(
       <DialogEditLog

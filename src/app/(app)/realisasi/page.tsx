@@ -48,7 +48,7 @@ export default async function HalamanRealisasi({
       .eq("tahun", rencana.tahun),
     supabase
       .from("logs")
-      .select("id, tanggal, rhk_id, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung, link_bukti")
+      .select("id, tanggal, rhk_id, indikator_teks, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung, link_bukti")
       .eq("is_holiday", false)
       .not("rhk_id", "is", null)
       .gte("tanggal", mulai)
@@ -73,6 +73,7 @@ export default async function HalamanRealisasi({
     (logsByRhk[rhkId] ??= []).push({
       id: l.id as string,
       tanggal: l.tanggal as string,
+      indikator_teks: (l.indikator_teks as string | null) ?? null,
       nama_aktivitas: l.nama_aktivitas as string,
       deskripsi: l.deskripsi as string,
       kuantitas: l.kuantitas as number | null,

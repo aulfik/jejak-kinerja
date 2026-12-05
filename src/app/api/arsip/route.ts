@@ -45,7 +45,7 @@ export async function GET(request: NextRequest) {
     supabase
       .from("rencana_skp")
       .select(
-        "tahun, versi, periode_evaluasi, dokumen, rhk(id, code, jenis, short_title, title, target_deskripsi, default_satuan, link_bukti, urutan)",
+        "tahun, versi, periode_evaluasi, dokumen, rhk(id, code, jenis, short_title, title, indikator, target_deskripsi, default_satuan, link_bukti, urutan)",
       )
       .eq("tahun", tahun)
       .eq("status", "aktif")
@@ -53,7 +53,7 @@ export async function GET(request: NextRequest) {
       .maybeSingle(),
     supabase
       .from("logs")
-      .select("id, tanggal, rhk_id, nama_aktivitas, deskripsi, kuantitas, satuan, link_bukti, dokumen_pendukung, is_holiday, menunggu_rhk")
+      .select("id, tanggal, rhk_id, indikator_teks, nama_aktivitas, deskripsi, kuantitas, satuan, link_bukti, dokumen_pendukung, is_holiday, menunggu_rhk")
       .gte("tanggal", `${tahun}-01-01`)
       .lte("tanggal", `${tahun}-12-31`)
       .order("tanggal", { ascending: true }),

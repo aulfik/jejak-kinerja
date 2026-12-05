@@ -171,6 +171,7 @@ export function saringRhk<
     jenis?: string | null;
     title?: string | null;
     short_title?: string | null;
+    indikator?: string[] | null;
     target_deskripsi?: string | null;
     default_satuan?: string | null;
     penugasan_dari?: string[] | null;
@@ -184,6 +185,7 @@ export function saringRhk<
       r.code,
       r.title,
       r.short_title,
+      ...(r.indikator ?? []),
       r.target_deskripsi,
       r.default_satuan,
       ...(r.penugasan_dari ?? []),

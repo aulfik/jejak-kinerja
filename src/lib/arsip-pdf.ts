@@ -262,6 +262,14 @@ export async function buatArsipTahunanPdf(data: DataArsipTahunan): Promise<Uint8
         warna: hitam,
         jarakBaris: 12,
       });
+      if (!l.is_holiday && l.indikator_teks?.trim()) {
+        p.teksTerbungkus(`Output SKP: ${l.indikator_teks.trim()}`, {
+          x: MARGIN_X + 10,
+          ukuran: 8.4,
+          warna: abu,
+          jarakBaris: 11,
+        });
+      }
       if (l.deskripsi?.trim()) {
         p.teksTerbungkus(l.deskripsi.trim(), {
           x: MARGIN_X + 10,

@@ -38,6 +38,7 @@ type Rhk = {
 export type LogRingkasRealisasi = {
   id: string;
   tanggal: string;
+  indikator_teks?: string | null;
   nama_aktivitas: string;
   deskripsi: string;
   kuantitas: number | null;
@@ -700,11 +701,21 @@ function KartuRealisasi(props: {
                   <span className="font-mono text-[11px] text-slate-500">{logTerpilih.tanggal}</span>
                   <span className="font-semibold text-slate-800">{logTerpilih.nama_aktivitas}</span>
                 </div>
+                {logTerpilih.indikator_teks && (
+                  <p className="mt-1 text-[11px] font-medium text-slate-700">
+                    Output SKP: {logTerpilih.indikator_teks}
+                  </p>
+                )}
                 <p className="mt-1 whitespace-pre-wrap text-slate-700">{logTerpilih.deskripsi}</p>
-                <p className="mt-1 text-[11px] text-slate-500">
-                  Output: {logTerpilih.kuantitas ?? 1} {logTerpilih.satuan || "Kegiatan"}
-                  {logTerpilih.dokumen_pendukung.length > 0 && ` · Bukti: ${logTerpilih.dokumen_pendukung.join("; ")}`}
-                </p>
+                {(() => {
+                  const daftarBukti = [...new Set([...logTerpilih.dokumen_pendukung, ...(logTerpilih.link_bukti ? [logTerpilih.link_bukti] : [])].map((s) => s.trim()).filter(Boolean))];
+                  return (
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      Output: {logTerpilih.kuantitas ?? 1} {logTerpilih.satuan || "Kegiatan"}
+                      {daftarBukti.length > 0 && ` · Bukti: ${daftarBukti.join("; ")}`}
+                    </p>
+                  );
+                })()}
               </div>
               <button
                 type="button"

@@ -2,6 +2,7 @@ import { teksBukti } from "@/lib/bukti";
 
 export interface BarisLogCsv {
   tanggal: string;
+  indikator_teks?: string | null;
   nama_aktivitas: string;
   deskripsi: string | null;
   kuantitas: number | null;
@@ -29,7 +30,7 @@ export function amankanSelCsv(val: unknown): string {
 
 /** Susun berkas CSV log harian dengan UTF-8 BOM agar karakter Indonesia terbaca rapi di Excel. */
 export function susunCsvLog(logs: readonly BarisLogCsv[], folderUtama: string | null): Buffer {
-  const headers = ["Tanggal", "RHK", "Aktivitas", "Deskripsi", "Kuantitas", "Satuan", "Bukti"];
+  const headers = ["Tanggal", "RHK", "Output SKP", "Aktivitas", "Deskripsi", "Kuantitas", "Satuan", "Bukti"];
   const lines: string[] = [headers.join(",")];
 
   for (const log of logs) {
@@ -39,12 +40,14 @@ export function susunCsvLog(logs: readonly BarisLogCsv[], folderUtama: string | 
       : rhk
         ? `${rhk.code} - ${rhk.short_title || rhk.title || ""}`
         : "";
+    const outputSkp = log.is_holiday ? "" : (log.indikator_teks ?? "");
     const bukti = teksBukti(log, rhk?.link_bukti ?? null, folderUtama);
 
     lines.push(
       [
         amankanSelCsv(log.tanggal),
         amankanSelCsv(rhkText),
+        amankanSelCsv(outputSkp),
         amankanSelCsv(log.nama_aktivitas),
         amankanSelCsv(log.deskripsi ?? ""),
         amankanSelCsv(log.kuantitas ?? ""),

@@ -39,6 +39,39 @@ export interface RhkOption {
   link_bukti?: string | null;
 }
 
+function gabungBuktiAwal(log: LogItem): string {
+  const unik: string[] = [];
+  for (const s of [...(log.dokumen_pendukung ?? []), ...(log.link_bukti ? [log.link_bukti] : [])]) {
+    const t = s.trim();
+    if (t && !unik.includes(t)) unik.push(t);
+  }
+  return unik.join("; ");
+}
+
+function pisahBukti(input: string): { urlUtama: string | null; sisaDokumen: string[] } {
+  const unik: string[] = [];
+  for (const s of input.split(/[;,]/)) {
+    const t = s.trim();
+    if (t && !unik.includes(t)) unik.push(t);
+  }
+  let urlUtama: string | null = null;
+  for (const item of unik) {
+    if (/^https:\/\//i.test(item) && item.length <= 500) {
+      try {
+        const u = new URL(item);
+        if (u.protocol === "https:") {
+          urlUtama = item;
+          break;
+        }
+      } catch {
+        // bukan URL https sah
+      }
+    }
+  }
+  const sisaDokumen = urlUtama ? unik.filter((x) => x !== urlUtama) : unik;
+  return { urlUtama, sisaDokumen };
+}
+
 export interface DialogEditLogProps {
   log: LogItem | null;
   rhkList: RhkOption[];
@@ -77,7 +110,7 @@ export function DialogEditLog({
       setDeskripsi(log.deskripsi || "");
       setKuantitas(log.kuantitas ?? 1);
       setSatuan(log.satuan || "Kegiatan");
-      setLinkBukti(log.dokumen_pendukung?.join("; ") || "");
+      setLinkBukti(gabungBuktiAwal(log));
       setIsHoliday(Boolean(log.is_holiday));
       setGalat(null);
       setKonfirmasiTutup(false);
@@ -94,7 +127,7 @@ export function DialogEditLog({
         deskripsi !== (log.deskripsi || "") ||
         Number(kuantitas) !== (log.kuantitas ?? 1) ||
         satuan !== (log.satuan || "Kegiatan") ||
-        linkBukti !== (log.dokumen_pendukung?.join("; ") || "") ||
+        linkBukti !== gabungBuktiAwal(log) ||
         isHoliday !== Boolean(log.is_holiday)),
   );
 
@@ -125,10 +158,7 @@ export function DialogEditLog({
     setSaving(true);
     setGalat(null);
 
-    const buktiArray = linkBukti
-      .split(/[;,]/)
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const { urlUtama, sisaDokumen } = pisahBukti(linkBukti);
 
     try {
       const res = await fetch(`/api/log/${log.id}`, {
@@ -142,7 +172,8 @@ export function DialogEditLog({
           deskripsi,
           kuantitas: isHoliday ? null : Number(kuantitas),
           satuan: isHoliday ? null : satuan,
-          dokumenPendukung: buktiArray,
+          dokumenPendukung: isHoliday ? [] : sisaDokumen,
+          linkBukti: isHoliday ? null : urlUtama,
           isHoliday,
         }),
       });

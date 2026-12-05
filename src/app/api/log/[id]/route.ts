@@ -14,6 +14,7 @@ const MasukanEdit = z
     kuantitas: z.number().nullable().optional(),
     satuan: z.string().trim().max(100).nullable().optional(),
     dokumenPendukung: z.array(z.string().trim().min(1).max(300)).max(30).optional().default([]),
+    linkBukti: z.string().trim().url().startsWith("https://").max(500).nullable().optional(),
     isHoliday: z.boolean().optional().default(false),
   });
 
@@ -59,6 +60,9 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
         kuantitas: m.isHoliday ? null : (m.kuantitas ?? 1),
         satuan: m.isHoliday ? null : (m.satuan ?? "Kegiatan"),
         dokumen_pendukung: m.dokumenPendukung,
+        ...(m.linkBukti !== undefined || m.isHoliday
+          ? { link_bukti: m.isHoliday ? null : m.linkBukti ?? null }
+          : {}),
         is_holiday: m.isHoliday,
       },
       { count: "exact" },

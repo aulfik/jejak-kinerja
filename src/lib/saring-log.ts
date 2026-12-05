@@ -22,6 +22,7 @@ export const SARINGAN_AWAL: Saringan = { cari: "", rhk: "ALL", jenis: "ALL", uru
 type LogSaring = {
   tanggal: string;
   rhk_id: string | null;
+  indikator_teks?: string | null;
   nama_aktivitas: string;
   deskripsi: string;
   is_holiday: boolean;
@@ -79,7 +80,7 @@ export function saringLog<L extends LogSaring & { id?: string }>(
   const hasil = logs.filter((log) => {
     const rhk = log.rhk_id ? rhkMap.get(log.rhk_id) : undefined;
     if (cari) {
-      const cocok = [log.nama_aktivitas, log.deskripsi, log.tanggal, rhk?.short_title, rhk?.code].some((t) =>
+      const cocok = [log.nama_aktivitas, log.deskripsi, log.indikator_teks, log.tanggal, rhk?.short_title, rhk?.code].some((t) =>
         t?.toLowerCase().includes(cari),
       );
       if (!cocok) return false;

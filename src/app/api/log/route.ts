@@ -9,11 +9,13 @@ const Masukan = z
   .object({
     tanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     rhkId: z.string().uuid().nullable(),
+    indikatorTeks: z.string().trim().max(500).nullable().optional(),
     namaAktivitas: z.string().trim().min(1).max(300),
     deskripsi: z.string().trim().min(10).max(4000),
     kuantitas: z.number().nullable(),
     satuan: z.string().trim().max(100).nullable(),
     dokumenPendukung: z.array(z.string().trim().min(1).max(300)).max(30),
+    linkBukti: z.string().trim().url().startsWith("https://").max(500).nullable().optional(),
     isHoliday: z.boolean(),
     // Jejak ke draf asal (opsional): pesan asisten dan indeks entrinya.
     pesanId: z.string().uuid().optional(),
@@ -47,6 +49,7 @@ export async function POST(request: Request) {
     .insert({
       user_id: user.id,
       rhk_id: rhk.rhkId,
+      indikator_teks: m.isHoliday ? null : m.indikatorTeks || null,
       menunggu_rhk: rhk.menunggu,
       tanggal: m.tanggal,
       nama_aktivitas: m.namaAktivitas,
@@ -54,6 +57,7 @@ export async function POST(request: Request) {
       kuantitas: m.isHoliday ? null : m.kuantitas,
       satuan: m.isHoliday ? null : m.satuan,
       dokumen_pendukung: m.dokumenPendukung,
+      link_bukti: m.isHoliday ? null : m.linkBukti ?? null,
       is_holiday: m.isHoliday,
       sumber_chat_id: m.pesanId ?? null,
     })

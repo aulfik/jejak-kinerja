@@ -12,6 +12,7 @@ export interface ItemRhkDaftar {
   jenis: string;
   title: string;
   short_title?: string | null;
+  indikator?: string[] | null;
   target_deskripsi?: string | null;
   default_satuan?: string | null;
   penugasan_dari?: string[] | null;
@@ -138,6 +139,22 @@ export function DaftarRhk({
               </div>
 
               {r.title && r.title !== r.short_title && <p className="mt-1 text-[13px] text-slate-700">{r.title}</p>}
+
+              {r.indikator && r.indikator.length > 0 && (
+                <div className="mt-2 space-y-1">
+                  <p className="text-[11px] font-medium text-slate-500">Output / Indikator SKP:</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {r.indikator.map((ind, idx) => (
+                      <span
+                        key={`${r.id}-ind-${idx}`}
+                        className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[12px] text-slate-700"
+                      >
+                        {ind}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {r.target_deskripsi && (
                 <p className="mt-1.5 text-[12px] leading-relaxed text-slate-500">Target: {r.target_deskripsi}</p>

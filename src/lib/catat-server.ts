@@ -181,7 +181,7 @@ export async function jalankanCatat(p: {
   const [{ data: logs }, { data: riwayat }, pengguna, { data: logLama }] = await Promise.all([
     supabase
       .from("logs")
-      .select("id, tanggal, rhk_id, nama_aktivitas, kuantitas, satuan, dokumen_pendukung, is_holiday")
+      .select("id, tanggal, rhk_id, indikator_teks, nama_aktivitas, kuantitas, satuan, dokumen_pendukung, link_bukti, is_holiday")
       .eq("user_id", userId)
       .gte("tanggal", awalJendela)
       .order("tanggal"),
@@ -220,13 +220,15 @@ export async function jalankanCatat(p: {
     ),
     `</rhk_aktif>`,
     `<log_30_hari_terakhir>`,
-    ...(logs ?? []).map((l) =>
-      amanXml(
+    ...(logs ?? []).map((l) => {
+      const bukti = [...new Set([...(l.dokumen_pendukung ?? []), ...(l.link_bukti ? [l.link_bukti] : [])].map((s) => s.trim()).filter(Boolean))];
+      const ind = l.indikator_teks ? ` | output SKP: ${l.indikator_teks}` : "";
+      return amanXml(
         l.is_holiday
           ? `${l.id} | ${l.tanggal} | LIBUR | ${l.nama_aktivitas}`
-          : `${l.id} | ${l.tanggal} | ${kodeLog(l)} | ${l.nama_aktivitas} | ${l.kuantitas ?? "-"} ${l.satuan ?? ""} | bukti: ${(l.dokumen_pendukung ?? []).join("; ") || "-"}`,
-      ),
-    ),
+          : `${l.id} | ${l.tanggal} | ${kodeLog(l)} | ${l.nama_aktivitas}${ind} | ${l.kuantitas ?? "-"} ${l.satuan ?? ""} | bukti: ${bukti.join("; ") || "-"}`,
+      );
+    }),
     `</log_30_hari_terakhir>`,
     ...((logLama ?? []) as LogMirip[]).length
       ? [

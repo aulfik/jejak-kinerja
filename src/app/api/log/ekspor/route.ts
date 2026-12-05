@@ -30,6 +30,7 @@ export async function GET(request: NextRequest) {
       `
       id,
       tanggal,
+      indikator_teks,
       nama_aktivitas,
       deskripsi,
       kuantitas,

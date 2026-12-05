@@ -358,7 +358,7 @@ export function buatServerMcp(konteks: {
 
       let q = supabase
         .from("logs")
-        .select("id, tanggal, rhk_id, menunggu_rhk, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung, is_holiday, diinput_portal_at")
+        .select("id, tanggal, rhk_id, indikator_teks, menunggu_rhk, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung, link_bukti, is_holiday, diinput_portal_at")
         .eq("user_id", userId)
         .gte("tanggal", mulai)
         .lte("tanggal", akhir)
@@ -911,11 +911,13 @@ export function buatServerMcp(konteks: {
         tanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
         rhkId: z.string().uuid().nullable().optional(),
         rhkCode: z.string().trim().max(20).nullable().optional(),
+        indikatorTeks: z.string().trim().max(500).nullable().optional(),
         namaAktivitas: z.string().trim().min(1).max(300),
         deskripsi: z.string().trim().min(10).max(4000),
         kuantitas: z.number().nullable().optional().default(1),
         satuan: z.string().trim().max(100).nullable().optional().default("Kegiatan"),
         dokumenPendukung: z.array(z.string().trim().min(1).max(300)).max(30).optional().default([]),
+        linkBukti: z.string().trim().url().startsWith("https://").max(500).nullable().optional(),
         isHoliday: z.boolean().optional().default(false),
         pesanId: z.string().uuid().optional(),
         indeks: z.number().int().min(0).optional(),
@@ -1005,6 +1007,7 @@ export function buatServerMcp(konteks: {
         .insert({
           user_id: userId,
           rhk_id: rhk.rhkId,
+          indikator_teks: args.isHoliday ? null : args.indikatorTeks || null,
           menunggu_rhk: rhk.menunggu,
           tanggal: args.tanggal,
           nama_aktivitas: args.namaAktivitas,
@@ -1012,6 +1015,7 @@ export function buatServerMcp(konteks: {
           kuantitas: args.isHoliday ? null : args.kuantitas,
           satuan: args.isHoliday ? null : args.satuan,
           dokumen_pendukung: args.dokumenPendukung,
+          link_bukti: args.isHoliday ? null : args.linkBukti ?? null,
           is_holiday: args.isHoliday,
           sumber_chat_id: args.pesanId ?? null,
           idempotency_key: args.idempotencyKey ?? null,
@@ -1082,10 +1086,12 @@ export function buatServerMcp(konteks: {
         rhkId: z.string().uuid().nullable().optional(),
         rhkCode: z.string().trim().max(20).nullable().optional(),
         namaAktivitas: z.string().trim().min(1).max(300).optional(),
+        indikatorTeks: z.string().trim().max(500).nullable().optional(),
         deskripsi: z.string().trim().min(10).max(4000).optional(),
         kuantitas: z.number().nullable().optional(),
         satuan: z.string().trim().max(100).nullable().optional(),
         dokumenPendukung: z.array(z.string().trim().min(1).max(300)).max(30).optional(),
+        linkBukti: z.string().trim().url().startsWith("https://").max(500).nullable().optional(),
         isHoliday: z.boolean().optional(),
       },
       outputSchema: {
@@ -1101,7 +1107,7 @@ export function buatServerMcp(konteks: {
 
       const { data: lama } = await supabase
         .from("logs")
-        .select("id, tanggal, rhk_id, menunggu_rhk, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung, is_holiday")
+        .select("id, tanggal, rhk_id, indikator_teks, menunggu_rhk, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung, link_bukti, is_holiday")
         .eq("id", args.logId)
         .eq("user_id", userId)
         .maybeSingle();
@@ -1119,11 +1125,15 @@ export function buatServerMcp(konteks: {
       if (args.isHoliday !== undefined) pembaruan.is_holiday = args.isHoliday;
 
       if (isHolidayEfektif) {
+        pembaruan.indikator_teks = null;
         pembaruan.kuantitas = null;
         pembaruan.satuan = null;
+        pembaruan.link_bukti = null;
       } else {
+        if (args.indikatorTeks !== undefined) pembaruan.indikator_teks = args.indikatorTeks || null;
         if (args.kuantitas !== undefined) pembaruan.kuantitas = args.kuantitas;
         if (args.satuan !== undefined) pembaruan.satuan = args.satuan;
+        if (args.linkBukti !== undefined) pembaruan.link_bukti = args.linkBukti ?? null;
       }
 
       const ubahRhk =
