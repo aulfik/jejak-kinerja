@@ -196,6 +196,8 @@ describe("helper SEO & metadata terstruktur", () => {
 
     expect(teks).toContain("Harga & Akses");
     expect(teks).toContain("Halaman Publik");
+    expect(teks).toContain("/demo");
+    expect(teks).toContain("ekstensi Chrome pengisi portal e-Kinerja");
     expect(teks).toContain("/fitur/catat");
     expect(teks).toContain("/bantuan/istilah");
     expect(teks).toContain("11-contoh-log-harian-skp");

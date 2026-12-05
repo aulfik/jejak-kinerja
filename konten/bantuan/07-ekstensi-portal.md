@@ -10,7 +10,7 @@ Ekstensi Chrome Jejak Kinerja bekerja langsung di halaman portal OSDM (`osdm.kem
 
 ## Syarat dan cara memasang
 
-Akses ekstensi aktif otomatis bagi akun yang sudah pernah membeli paket kredit.
+Akses ekstensi aktif otomatis bagi akun yang sudah pernah membeli paket kredit (**Paket Dasar** maupun **Paket Hemat**). Jika akun gratis masuk di ekstensi, akan tampil pemberitahuan beserta tombol **Beli paket kredit** yang mengarahkan langsung ke [Kredit & Paket](/langganan). Setelah pembelian dicatat admin, cukup tekan **Sinkronkan** di popup ekstensi untuk langsung membuka akses.
 
 1. Klik tombol **Pasang ekstensi** di [Integrasi](/integrasi#ekstensi) (atau unduh paket `.zip` rilis ekstensi dan ekstrak ke sebuah folder).
 2. Jika memasang manual, buka `chrome://extensions`, aktifkan **Mode pengembang** (**Developer mode**) di sudut kanan atas, klik **Load unpacked** (**Muat yang belum dibongkar**), lalu pilih folder ekstensi tersebut.

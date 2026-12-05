@@ -19,6 +19,7 @@ const RUTE_PUBLIK = [
   "/kontak",
   "/bantuan",
   "/fitur",
+  "/demo",
 ];
 
 /** Rewrite internal Next.js di balik reverse proxy TLS (Caddy/Nginx) agar tidak memanggil localhost lewat HTTPS. */

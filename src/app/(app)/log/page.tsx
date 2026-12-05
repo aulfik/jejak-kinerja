@@ -1,4 +1,5 @@
 import { ambilRencanaAktifCached } from "@/lib/data";
+import { ambilKredit } from "@/lib/kredit-server";
 import { ambilProfilCached, serverSupabase } from "@/lib/sesi-server";
 import { PERIODE, rentangPeriode, triwulanDari, type Periode } from "@/lib/periode";
 import { konteksTahun } from "@/lib/tahun-server";
@@ -78,7 +79,7 @@ export default async function HalamanLog({
     twParam === "semua" ? "ALL" : PILIHAN.includes(twParam as never) ? (twParam as Exclude<Periode, "Tahunan">) : triwulanDari(tanggalAcuan);
   const { mulai, akhir } = rentangPeriode(tw === "ALL" ? "Tahunan" : tw, tahun);
 
-  const [profil, { data: logs }, menungguRes, { count: jumlahBayar }] = await Promise.all([
+  const [profil, { data: logs }, menungguRes, kredit] = await Promise.all([
     ambilProfilCached(),
     supabase
       .from("logs")
@@ -95,7 +96,7 @@ export default async function HalamanLog({
           .gte("tanggal", `${tahun}-01-01`)
           .lte("tanggal", `${tahun}-12-31`)
       : Promise.resolve({ count: null }),
-    supabase.from("pembayaran").select("id", { count: "exact", head: true }),
+    ambilKredit(supabase),
   ]);
 
   // Log tahun ini yang belum punya RHK (dicatat sebelum Rencana SKP-nya ada).
@@ -132,7 +133,7 @@ export default async function HalamanLog({
         tahun={tahun}
         hariIni={hariIni}
         folderUtama={profil?.folder_drive_utama ?? null}
-        pernahBeli={(jumlahBayar ?? 0) > 0}
+        pernahBeli={Boolean(kredit?.pernahBeli)}
         tabTampilan={
           <>
             <TabTampilan aktif="daftar" />

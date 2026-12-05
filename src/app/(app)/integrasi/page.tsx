@@ -1,6 +1,7 @@
 import { PageHeader } from "@/components/notion/ui";
 import { ambilStatusDrive } from "@/lib/drive-server";
 import { ambilKontakAdmin } from "@/lib/kontak-server";
+import { ambilKredit } from "@/lib/kredit-server";
 import { URL_EKSTENSI } from "@/lib/portal";
 import { ambilProfilCached, ambilUserCached, serverSupabase } from "@/lib/sesi-server";
 import { konteksTahun } from "@/lib/tahun-server";
@@ -33,7 +34,7 @@ export default async function HalamanIntegrasi({
 
   const sekarangIso = new Date().toISOString();
   const [
-    { count: jumlahBayar },
+    kredit,
     { count: jumlahLogTahun },
     { count: jumlahLogPortal },
     { data: tautanTelegram },
@@ -45,7 +46,7 @@ export default async function HalamanIntegrasi({
     driveAwal,
     kontakAdmin,
   ] = await Promise.all([
-    supabase.from("pembayaran").select("id", { count: "exact", head: true }),
+    ambilKredit(supabase),
     supabase
       .from("logs")
       .select("id", { count: "exact", head: true })
@@ -176,7 +177,7 @@ export default async function HalamanIntegrasi({
         pilihanTahun={pilihan}
         jumlahLogTahun={jumlahLogTahun ?? 0}
         jumlahLogPortal={jumlahLogPortal ?? 0}
-        pernahBeli={(jumlahBayar ?? 0) > 0}
+        pernahBeli={Boolean(kredit?.pernahBeli)}
         urlEkstensi={URL_EKSTENSI || null}
         telegramAdmin={kontakAdmin.telegram}
         telegramAwal={{

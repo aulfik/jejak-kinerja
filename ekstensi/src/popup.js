@@ -70,6 +70,13 @@ function renderRingkasanSiap(kotak, d) {
   kotak.appendChild(buatEl("p", "ringkasan-waktu", `Data Jejak Kinerja terakhir dimuat pukul ${jam}`));
 }
 
+function aturModeTerkunci(terkunci) {
+  const form = $("form-catat-cepat");
+  const petunjuk = $("petunjuk-sinkron");
+  if (form) form.hidden = terkunci;
+  if (petunjuk) petunjuk.hidden = terkunci;
+}
+
 async function muatRingkasan(paksa) {
   const kotak = $("ringkasan");
   kotak.textContent = "";
@@ -78,21 +85,31 @@ async function muatRingkasan(paksa) {
   try {
     const r = await kirim({ aksi: "data", paksa });
     if (r.ok) {
+      aturModeTerkunci(false);
       renderRingkasanSiap(kotak, r.data);
       return;
     }
     if (r.status === 401) return mulai();
     kotak.textContent = "";
     if (r.status === 402) {
-      kotak.appendChild(
+      aturModeTerkunci(true);
+      const kartu = buatEl("div", "ringkasan-peringatan");
+      kartu.appendChild(buatEl("p", "peringatan-judul", "Aktifkan ekstensi dengan paket kredit"));
+      kartu.appendChild(
         buatEl(
-          "div",
-          "ringkasan-peringatan",
-          "Ekstensi untuk akun yang sudah membeli paket kredit. Anda tetap bisa memakai Salin Berurutan di halaman Log Jejak Kinerja.",
+          "p",
+          "",
+          "Ekstensi untuk akun yang sudah membeli paket kredit (Paket Dasar atau Paket Hemat). Anda tetap bisa memakai Salin Berurutan di halaman Log Jejak Kinerja.",
         ),
       );
+      const tombolBeli = buatEl("button", "primer penuh peringatan-aksi", "Beli paket kredit");
+      tombolBeli.type = "button";
+      tombolBeli.addEventListener("click", () => kirim({ aksi: "bukaApp", jalur: "/langganan" }));
+      kartu.appendChild(tombolBeli);
+      kotak.appendChild(kartu);
       return;
     }
+    aturModeTerkunci(false);
     kotak.appendChild(buatEl("p", "ringkasan-muat", r.data?.galat || "Gagal memuat data. Coba tekan Sinkronkan lagi."));
   } finally {
     aturMuatTombolSinkron(false);
@@ -103,6 +120,7 @@ async function mulai() {
   pesan("");
   const s = await kirim({ aksi: "status" });
   if (!s.masuk) {
+    aturModeTerkunci(false);
     tampil("masuk");
     $("form-email").hidden = false;
     $("form-kode").hidden = true;

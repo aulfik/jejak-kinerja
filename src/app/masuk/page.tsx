@@ -171,6 +171,12 @@ function FormMasuk() {
         </p>
       )}
 
+      <div className="text-center">
+        <Link href="/demo" className="text-[13px] font-medium text-blue-700 hover:underline">
+          Lihat demo interaktif tanpa login →
+        </Link>
+      </div>
+
       <div className="flex flex-wrap items-center justify-center gap-3 text-[12px] text-slate-500">
         <Link href="/privasi" className="hover:text-slate-600 underline">
           Kebijakan Privasi

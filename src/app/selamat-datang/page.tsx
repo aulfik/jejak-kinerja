@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Sparkles, CheckCircle2, ShieldCheck, HelpCircle, MessageSquare } from "lucide-react";
+import { ArrowRight, Sparkles, CheckCircle2, ShieldCheck, HelpCircle, MessageSquare, Compass } from "lucide-react";
 import { tautanTelegram, tautanWa } from "@/lib/kontak";
 import { ambilKontakAdmin } from "@/lib/kontak-server";
 import { KREDIT_AWAL, PAKET_KREDIT, rupiah } from "@/lib/kredit";
@@ -61,6 +61,9 @@ export default async function HalamanSelamatDatang() {
               <Link href="/fitur/catat" className="rounded-md px-2.5 py-1.5 text-slate-700 hover:bg-slate-50">
                 Fitur
               </Link>
+              <Link href="/demo" className="rounded-md px-2.5 py-1.5 text-slate-700 hover:bg-slate-50">
+                Demo
+              </Link>
               <Link href="/bantuan" className="rounded-md px-2.5 py-1.5 text-slate-700 hover:bg-slate-50">
                 Bantuan
               </Link>
@@ -107,13 +110,20 @@ export default async function HalamanSelamatDatang() {
             Tidak perlu bingung merangkai kata atau mengingat kegiatan berbulan-bulan lalu. Ceritakan kegiatan Anda dengan bahasa santai, sistem kami mengelompokkannya ke RHK yang tepat tanpa mengarang fakta, angka, atau bukti.
           </p>
 
-          <div className="flex flex-col items-center justify-center gap-3 pt-4 sm:flex-row">
+          <div className="flex flex-col items-center justify-center gap-3 pt-4 sm:flex-row sm:flex-wrap">
             <Link
               href="/masuk"
               className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-6 py-3.5 text-[15px] font-semibold text-white shadow-sm hover:bg-blue-700 transition-colors sm:w-auto"
             >
               <span>Coba gratis sekarang</span>
               <ArrowRight className="size-4" />
+            </Link>
+            <Link
+              href="/demo"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-blue-200 bg-blue-50/70 px-5 py-3.5 text-[15px] font-semibold text-blue-800 hover:bg-blue-100 transition-colors sm:w-auto"
+            >
+              <Compass className="size-4 text-blue-600" />
+              <span>Lihat demo interaktif</span>
             </Link>
             {linkTelegram && (
               <a
@@ -208,9 +218,9 @@ export default async function HalamanSelamatDatang() {
               <div className="flex size-9 items-center justify-center rounded-lg bg-blue-100 text-sm font-bold text-blue-800">
                 4
               </div>
-              <h3 className="font-semibold text-slate-900 text-[15px]">Salin ke e-SKP</h3>
+              <h3 className="font-semibold text-slate-900 text-[15px]">Salin atau isi ke e-SKP</h3>
               <p className="text-[13px] text-slate-600 leading-relaxed">
-                Gunakan tombol salin sekali klik untuk memindahkan entri log dan narasi realisasi langsung ke portal e-SKP.
+                Gunakan Salin Berurutan gratis atau ekstensi Chrome untuk memindahkan entri log dan narasi realisasi ke portal e-SKP.
               </p>
             </div>
           </div>
@@ -279,15 +289,15 @@ export default async function HalamanSelamatDatang() {
                   <ul className="space-y-2.5 text-[13px] text-slate-700">
                     <li className="flex items-center gap-2">
                       <CheckCircle2 className="size-4 text-blue-600 shrink-0" />
-                      <span>Setara ±{Math.floor(p.kredit / 850)} tahun pemakaian pegawai ASN biasa</span>
+                      <span>Untuk semua fitur AI: catat, realisasi, impor, dan revisi</span>
                     </li>
                     <li className="flex items-center gap-2">
                       <CheckCircle2 className="size-4 text-blue-600 shrink-0" />
-                      <span>Ekstensi pengisi portal e-Kinerja</span>
+                      <span>Ekstensi pengisi portal e-Kinerja langsung aktif</span>
                     </li>
                     <li className="flex items-center gap-2">
                       <CheckCircle2 className="size-4 text-blue-600 shrink-0" />
-                      <span>Kuitansi pembayaran</span>
+                      <span>Kuitansi pembayaran PDF</span>
                     </li>
                   </ul>
                 </div>
@@ -303,11 +313,10 @@ export default async function HalamanSelamatDatang() {
             ))}
           </div>
           <p className="text-center text-[12px] text-slate-600">
-            Perkiraan pemakaian: satu catatan 1–3 kredit, realisasi satu RHK ±8 kredit, impor Rencana SKP ±18 kredit.
+            Perkiraan pemakaian pada model standar: satu catatan 1–3 kredit, realisasi satu RHK ±8 kredit, impor Rencana SKP ±18 kredit. Pembelian paket saat ini diproses melalui CS Telegram atau WhatsApp.
           </p>
           <p className="text-center text-[12px] text-slate-600">
-            Jejak Kinerja bersifat open-source (AGPL-3.0) dan dapat dipasang sendiri dengan API key Anda sendiri; paket
-            kredit ditujukan bagi pengguna layanan cloud terkelola, biaya pemrosesan AI, dan ekstensi portal.
+            Jejak Kinerja bersifat open-source (AGPL-3.0). Anda dapat memasangnya sendiri atau memakai kunci API AI pribadi (BYOK) di layanan cloud tanpa memotong kredit; paket kredit ditujukan bagi pengguna layanan AI terkelola dan akses ekstensi portal.
           </p>
         </div>
       </section>

@@ -162,6 +162,21 @@ main {
   padding: 8px 10px;
 }
 
+.peringatan-judul {
+  margin: 0 0 4px;
+  font-weight: 700;
+  color: var(--kuning);
+}
+
+.ringkasan-peringatan p {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.ringkasan-peringatan .peringatan-aksi {
+  margin-top: 8px;
+}
+
 .ringkasan-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

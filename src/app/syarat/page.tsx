@@ -41,8 +41,9 @@ export default function HalamanSyarat() {
           <h2 className="text-lg font-semibold text-slate-900">2. Kode Terbuka (AGPL-3.0) &amp; Pemasangan Mandiri</h2>
           <p>
             Kode sumber Jejak Kinerja dirilis di bawah lisensi <strong>AGPL-3.0</strong>. Anda bebas mengunduh,
-            menjalankan secara mandiri (<em>self-hosted</em>), dan menggunakan kunci API AI milik Anda sendiri (River AI
-            atau Anthropic) tanpa perlu membeli paket kredit apa pun, sepanjang mematuhi ketentuan lisensi AGPL-3.0.
+            menjalankan secara mandiri (<em>self-hosted</em>), dan menggunakan kunci API AI pribadi (BYOK: River AI,
+            Anthropic, OpenAI, atau endpoint kompatibel OpenAI) baik secara mandiri maupun di layanan cloud tanpa perlu
+            membeli paket kredit apa pun, sepanjang mematuhi ketentuan lisensi AGPL-3.0.
           </p>
         </section>
 

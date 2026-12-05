@@ -375,8 +375,11 @@
       isi = `<div class="kartu peringatan keadaan-kosong">
         <p class="judul">Akses Ekstensi Paket Kredit</p>
         <p class="kecil">Ekstensi untuk akun yang sudah membeli paket kredit.</p>
-        <p class="redup kecil">Anda tetap bisa memakai <strong>Salin Berurutan</strong> di halaman Log Jejak Kinerja.</p>
-        <div class="baris"><button type="button" data-aksi="buka-log">Buka halaman Log</button></div>
+        <p class="redup kecil">Beli Paket Dasar atau Paket Hemat untuk mengaktifkan ekstensi. Anda tetap bisa memakai <strong>Salin Berurutan</strong> di halaman Log Jejak Kinerja.</p>
+        <div class="baris">
+          <button type="button" data-aksi="buka-langganan">Beli paket kredit</button>
+          <button type="button" class="kedua" data-aksi="buka-log">Buka halaman Log</button>
+        </div>
       </div>`;
     } else if (keadaan.status === "rencana") {
       isi = gambarBelumAdaRencana();
@@ -1957,6 +1960,7 @@
       gambar();
     } else if (a === "real-besar-ke-db") mintaImporRealisasiBesar(el.dataset.key);
     else if (a === "real-besar-ke-osdm") isiRealisasiDariBesar(el.dataset.key);
+    else if (a === "buka-langganan") kirim({ aksi: "bukaApp", jalur: "/langganan" });
     else if (a === "buka-log") kirim({ aksi: "bukaApp", jalur: "/log" });
     else if (a === "muat-ulang") muat(true);
     else if (a === "tab") {

@@ -23,12 +23,13 @@ Jejak Kinerja adalah asisten dokumentasi kinerja harian dan realisasi SKP (Perme
 
 ## Harga & Akses
 - Akun baru mendapat ${KREDIT_AWAL} kredit gratis sekali pakai tanpa kartu kredit.
-- Paket kredit layanan cloud terkelola (kredit tidak hangus, tanpa langganan berulang): ${daftarPaket}.
+- Paket kredit layanan cloud terkelola (kredit tidak hangus, tanpa langganan berulang): ${daftarPaket}. Pembelian paket kredit (Paket Dasar maupun Paket Hemat) otomatis mengaktifkan akses ekstensi Chrome pengisi portal e-Kinerja.
 - Melihat, mengubah, dan mengekspor log ke CSV selalu gratis tanpa kredit.
 - Mendukung pemasangan mandiri (self-hosted) dan kunci API pribadi (BYOK: Anthropic, OpenAI, atau endpoint kompatibel OpenAI).
 
 ## Halaman Publik
 - [Beranda](${origin}/): Ringkasan produk, contoh ASN Fungsional/Pelaksana dan Dosen ASN, harga kredit, dan FAQ.
+- [Demo Interaktif](${origin}/demo): Jelajahi isi aplikasi dengan data fiktif ASN dan Dosen serta tur 10 langkah tanpa login.
 - [Ringkasan Fitur](${origin}/fitur): Alur lengkap catat kegiatan, susun realisasi, dan pengisian portal.
 ${daftarHalamanFitur}
 - [Pusat Bantuan](${origin}/bantuan): Panduan langkah demi langkah dan pencarian artikel.
