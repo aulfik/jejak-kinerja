@@ -13,7 +13,8 @@ export type Blok =
   | { t: "judul"; level: 2 | 3; id: string; v: Inline[] }
   | { t: "paragraf"; v: Inline[] }
   | { t: "daftar"; urut: boolean; butir: Inline[][] }
-  | { t: "catatan"; v: Inline[] };
+  | { t: "catatan"; v: Inline[] }
+  | { t: "gambar"; alt: string; src: string; keterangan?: string };
 
 export function slug(teks: string): string {
   return teks
@@ -56,9 +57,21 @@ export function uraiMarkdown(md: string): Blok[] {
     daftar = null;
   };
   for (const b of baris) {
+    const t = b.trim();
+    const imgMatch = /^!\[([^\]]*)\]\((\/bantuan\/[a-z0-9._/-]+\.(?:png|webp|jpg|jpeg))(?:\s+"([^"]*)")?\)$/i.exec(t);
+    const img = imgMatch && !imgMatch[2].includes("..") ? imgMatch : null;
     const j = /^(#{2,3})\s+(.*)$/.exec(b);
     const butir = /^\s*(?:([-*])|(\d+)\.)\s+(.*)$/.exec(b);
-    if (j) {
+    if (img) {
+      tutup();
+      const ket = img[3]?.trim();
+      blok.push({
+        t: "gambar",
+        alt: img[1].trim(),
+        src: img[2],
+        ...(ket ? { keterangan: ket } : {}),
+      });
+    } else if (j) {
       tutup();
       blok.push({ t: "judul", level: j[1].length as 2 | 3, id: slug(j[2]), v: uraiInline(j[2]) });
     } else if (butir) {
@@ -94,6 +107,7 @@ export function uraiMarkdown(md: string): Blok[] {
 /** Teks polos untuk pencarian. */
 export function teksPolos(md: string): string {
   return md
+    .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
     .replace(/[#>*`]/g, "")
     .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
     .replace(/\s+/g, " ")

@@ -55,6 +55,16 @@ export function Markdown({ blok }: { blok: Blok[] }) {
           <p key={i} className="rounded-md border-l-4 border-blue-300 bg-blue-50 px-3 py-2 text-slate-800">
             <Isi v={b.v} />
           </p>
+        ) : b.t === "gambar" ? (
+          <figure key={i} className="my-5 overflow-hidden rounded-lg border border-slate-200 bg-slate-50 shadow-2xs">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={b.src} alt={b.alt} loading="lazy" className="block h-auto w-full" />
+            {(b.keterangan || b.alt) && (
+              <figcaption className="border-t border-slate-200 bg-white px-3 py-2 text-[12px] text-slate-600">
+                {b.keterangan || b.alt}
+              </figcaption>
+            )}
+          </figure>
         ) : b.urut ? (
           <ol key={i} className="list-decimal space-y-1 pl-5">
             {b.butir.map((x, j) => (

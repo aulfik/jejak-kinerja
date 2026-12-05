@@ -10,6 +10,25 @@ describe("uraiMarkdown", () => {
     expect(b[2]).toMatchObject({ urut: false, butir: [[{ t: "teks", v: "a" }], [{ t: "teks", v: "b" }]] });
     expect(b[3]).toMatchObject({ urut: true });
   });
+
+  it("mendukung gambar lokal /bantuan/ yang aman dan menolak jalur berisiko", () => {
+    const b = uraiMarkdown(
+      'Teks pembuka.\n\n![Beranda Jejak Kinerja](/bantuan/beranda.webp "Tampilan beranda")\n\n![Tanpa keterangan](/bantuan/log-harian.png)\n\n![Traversal](/bantuan/../secret.png)\n\n![Eksternal](https://evil.example/a.png)\n\n![XSS](javascript:alert(1))',
+    );
+    expect(b[0]).toEqual({ t: "paragraf", v: [{ t: "teks", v: "Teks pembuka." }] });
+    expect(b[1]).toEqual({
+      t: "gambar",
+      alt: "Beranda Jejak Kinerja",
+      src: "/bantuan/beranda.webp",
+      keterangan: "Tampilan beranda",
+    });
+    expect(b[2]).toEqual({
+      t: "gambar",
+      alt: "Tanpa keterangan",
+      src: "/bantuan/log-harian.png",
+    });
+    expect(b.filter((x) => x.t === "gambar")).toHaveLength(2);
+  });
 });
 
 describe("uraiInline", () => {
@@ -32,6 +51,6 @@ describe("uraiInline", () => {
 describe("pembantu", () => {
   it("slug dan teks polos", () => {
     expect(slug("Kredit & Paket?")).toBe("kredit-paket");
-    expect(teksPolos("## Judul\n**tebal** [tautan](/x)")).toBe("Judul tebal tautan");
+    expect(teksPolos("## Judul\n**tebal** ![Alt gambar](/bantuan/uji.webp) [tautan](/x)")).toBe("Judul tebal Alt gambar tautan");
   });
 });

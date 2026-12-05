@@ -1,33 +1,44 @@
 ---
 judul: Log Harian dan Salin Berurutan
-ringkasan: Cari, saring, kalender, dan menyalin log ke portal e-Kinerja kolom demi kolom.
+ringkasan: Kelola daftar dan kalender log, sunting Output SKP dan tautan Drive, serta salin ke portal.
 ---
-## Log Harian
+Halaman **Log Harian** menjadi pusat pemeriksaan seluruh catatan kerja dan cuti sebelum dipindahkan ke portal e-Kinerja BKN atau OSDM Kemdiktisaintek. Mengakses, menyaring, mengubah, maupun mengekspor data di halaman ini **tidak memakai kredit**.
 
-- **Tabel**: cari, saring per RHK/jenis/bulan, dan urutkan. Pilihan saringan tersimpan di alamat halaman.
-- **Kalender**: melihat hari yang sudah terisi, libur nasional, dan hari kerja yang belum ada log.
-- **Ubah dan hapus** per log; ekspor seluruh log ke CSV.
+![Daftar Log Harian dengan tab triwulan, pencarian, dan pemeriksaan kualitas](/bantuan/log-harian.webp "Tampilan Daftar Log Harian lengkap dengan filter RHK/bulan/status, penanda duplikat, dan tombol Salin Berurutan.")
 
-## Impor log yang sudah ada
+## Tampilan Daftar dan pemeriksaan kualitas
 
-Bergabung di tengah tahun? Buka **Log Harian → Impor**.
+Di tab **Daftar**, Anda dapat meninjau log per periode **TW1** sampai **TW4** serta memastikan kebersihan data sebelum pelaporan periodik:
 
-- **CSV/Excel** (tanpa kredit): kolom minimal Tanggal dan Aktivitas. Dari Excel pilih *Simpan Sebagai → CSV*.
-  Ekspor CSV aplikasi ini juga bisa diimpor ulang. Kolom dicocokkan otomatis dan bisa diubah.
-- **PDF e-Kinerja** (memakai kredit, sekitar 30 per berkas): AI membaca daftar kegiatan dari cetakan log harian.
-  PDF hasil pindaian tidak terbaca.
-- Pratinjau menandai tanggal yang tidak dikenali, RHK yang perlu dipilih, dan **kemungkinan duplikat** (tanggal
-  sama, aktivitas mirip) yang tidak dicentang. Paling banyak 500 baris per impor.
+- **Cari dan saring**: cari berdasarkan judul, deskripsi, tanggal, atau teks **Output SKP**, lalu saring berdasarkan RHK, bulan, urutan (`Terbaru dulu`, `Terlama dulu`, `Per RHK`), atau kategori (`Utama`, `Tambahan`, `Terjadwal`, `Libur`, `Menunggu RHK`, `Duplikat`, `Tanpa Bukti`).
+- **Pemeriksaan kualitas log**: banner di bagian atas otomatis menghitung log yang terindikasi **kemungkinan duplikat** dan log terlaksana yang **belum memiliki bukti dukung**, disertai tautan saringan cepat.
+- **Tombol Salin per bidang**: setiap baris `Tanggal`, `Aktivitas`, `Deskripsi`, `Kuantitas`, `Satuan`, dan `Bukti Dukung` memiliki tombol **Salin** terpisah.
+- **Ekspor CSV**: klik **Ekspor CSV** untuk mengunduh log periode aktif dalam format CSV (UTF-8 BOM, siap dibuka di Excel), termasuk kolom `RHK` dan `Output SKP`.
 
-## Salin Berurutan
+## Mengubah log, Output SKP, dan tautan Google Drive
 
-Portal e-Kinerja meminta isian per kolom. **Salin Berurutan** membuka log satu per satu dan menyalin kolom
-berurutan (aktivitas, deskripsi, jumlah, bukti) sehingga Anda cukup menempel di portal. Fitur ini tidak memakai
-kredit.
+Klik **Ubah** pada salah satu kartu log untuk membuka dialog **Ubah Log Kegiatan**.
 
-Untuk mengisi otomatis tanpa menyalin manual, lihat [Ekstensi portal](/bantuan/07-ekstensi-portal).
+![Dialog Ubah Log Kegiatan menampilkan bidang Output SKP dan Tautan Bukti Drive](/bantuan/log-edit-modal.webp "Dialog Ubah Log Kegiatan memuat pilihan RHK, Output / Indikator SKP dengan saran otomatis, kuantitas, satuan, serta tautan Google Drive.")
 
-## Log menunggu RHK
+1. Sesuaikan **Tanggal** atau centang **Hari Libur / Cuti Bersama** bila log merupakan cuti pribadi.
+2. Pilih **Rencana Hasil Kerja (RHK)** yang tepat.
+3. Isi atau pilih **Output / Indikator SKP (opsional)**; daftar saran otomatis mengikuti butir indikator milik RHK yang dipilih.
+4. Perbarui **Nama Aktivitas**, **Deskripsi Rincian Kegiatan**, **Kuantitas / Volume**, dan **Satuan**.
+5. Tempel tautan folder atau berkas bukti `https://...` di **Tautan Bukti Dukung / Dokumen**, atau klik **Ambil dari Drive** untuk memilih berkas langsung dari Google Drive.
+6. Tekan **Simpan Perubahan**.
 
-Log yang dicatat sebelum Rencana SKP tahunnya ada disimpan sebagai **menunggu RHK**. Setelah Rencana SKP dimasukkan,
-buka **Pilih RHK** dari Beranda atau Log Harian; AI bisa mengusulkan RHK untuk semuanya sekaligus.
+## Tampilan Kalender
+
+Buka tab **Kalender** untuk melihat kelengkapan pengisian hari kerja dalam satu bulan sekaligus.
+
+![Tampilan Kalender Log Harian bulanan dengan status hari kerja dan hari libur](/bantuan/log-kalender.webp "Tampilan Kalender menandai hari terisi hijau, hari kerja belum diisi merah, serta libur nasional dan cuti bersama sesuai SKB 3 Menteri.")
+
+- Tanggal dengan titik hijau sudah memiliki log, titik merah menandakan hari kerja yang belum diisi, dan titik oranye menandakan libur nasional, cuti bersama, atau cuti pribadi.
+- Klik tanggal mana saja untuk melihat daftar log di panel kanan (termasuk **Output SKP**, volume, dan bukti dukung), membuat log baru lewat **Catat untuk tanggal ini**, atau menandai cuti dengan **Tandai cuti**.
+
+## Salin Berurutan ke portal e-Kinerja
+
+Jika tidak memakai ekstensi browser, klik **Salin Berurutan** di bilah atas atau pada kartu log tertentu untuk menyalin isian secara berurutan kolom demi kolom (`Tanggal`, `RHK`, `Output / Indikator SKP`, `Nama Aktivitas`, `Deskripsi Rincian`, `Kuantitas / Volume`, dan `Tautan Bukti Dukung`) menggunakan panah kiri dan kanan keyboard.
+
+Untuk pengisian otomatis satu klik sekaligus sinkronisasi dua arah dengan OSDM, gunakan [Ekstensi pengisi portal e-Kinerja](/bantuan/07-ekstensi-portal). Untuk impor massal dan pemetaan log berstatus Menunggu RHK, lihat [Impor Log dan Pemetaan RHK](/bantuan/15-impor-log-dan-petakan-rhk).

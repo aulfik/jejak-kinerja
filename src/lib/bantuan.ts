@@ -8,7 +8,44 @@ import { teksPolos } from "@/lib/markdown";
 // Artikel pusat bantuan: konten/bantuan/<urutan>-<slug>.md dengan frontmatter judul dan ringkasan.
 // Dibaca saat build (halaman statis), jadi tidak perlu disertakan di berkas fungsi server.
 
-export type Artikel = { slug: string; judul: string; ringkasan: string; isi: string; teks: string };
+export type KategoriBantuan = "mulai" | "log" | "ekstensi" | "akun";
+
+export const KATEGORI_BANTUAN: readonly { id: "semua" | KategoriBantuan; label: string }[] = [
+  { id: "semua", label: "Semua" },
+  { id: "mulai", label: "Mulai & SKP" },
+  { id: "log", label: "Log & Realisasi" },
+  { id: "ekstensi", label: "Ekstensi & Integrasi" },
+  { id: "akun", label: "Akun & Panduan" },
+];
+
+const KATEGORI_ARTIKEL: Record<string, KategoriBantuan> = {
+  "01-memulai": "mulai",
+  "02-impor-rencana-skp": "mulai",
+  "08-pergantian-tahun": "mulai",
+  "14-pohon-kinerja-dan-arsip": "mulai",
+  "03-mencatat-kegiatan": "log",
+  "04-log-dan-salin-berurutan": "log",
+  "05-realisasi": "log",
+  "15-impor-log-dan-petakan-rhk": "log",
+  "07-ekstensi-portal": "ekstensi",
+  "13-bukti-dukung-skp-google-drive": "ekstensi",
+  "16-integrasi-telegram-drive-mcp": "ekstensi",
+  "06-kredit-dan-paket": "akun",
+  "09-privasi-data": "akun",
+  "10-faq": "akun",
+  "11-contoh-log-harian-skp": "akun",
+  "12-panduan-narasi-realisasi-triwulan": "akun",
+  "17-pengaturan-asisten-dan-byok": "akun",
+};
+
+export type Artikel = {
+  slug: string;
+  judul: string;
+  ringkasan: string;
+  kategori: KategoriBantuan;
+  isi: string;
+  teks: string;
+};
 export type TautanTerkait = { judul: string; ringkasan: string; href: string };
 
 const FOLDER = () => path.join(process.cwd(), "konten", "bantuan");
@@ -18,11 +55,13 @@ export function daftarArtikel(): Artikel[] {
     .filter((f) => f.endsWith(".md"))
     .sort()
     .map((f) => {
+      const slug = f.replace(/\.md$/, "");
       const { data, isi } = bacaFrontmatter(readFileSync(path.join(FOLDER(), f), "utf8"));
       return {
-        slug: f.replace(/\.md$/, ""),
+        slug,
         judul: String(data.judul ?? f),
         ringkasan: String(data.ringkasan ?? ""),
+        kategori: KATEGORI_ARTIKEL[slug] ?? "akun",
         isi,
         teks: teksPolos(isi),
       };
@@ -34,19 +73,23 @@ export function ambilArtikel(slug: string): Artikel | null {
 }
 
 const PETA_TERKAIT: Record<string, readonly string[]> = {
-  "01-memulai": ["02-impor-rencana-skp", "11-contoh-log-harian-skp", "/fitur/catat"],
-  "02-impor-rencana-skp": ["03-mencatat-kegiatan", "08-pergantian-tahun", "/bantuan/istilah"],
-  "03-mencatat-kegiatan": ["11-contoh-log-harian-skp", "04-log-dan-salin-berurutan", "/fitur/catat"],
-  "04-log-dan-salin-berurutan": ["03-mencatat-kegiatan", "07-ekstensi-portal", "/fitur/ekstensi"],
-  "05-realisasi": ["12-panduan-narasi-realisasi-triwulan", "13-bukti-dukung-skp-google-drive", "/fitur/realisasi"],
-  "06-kredit-dan-paket": ["01-memulai", "07-ekstensi-portal", "/fitur"],
-  "07-ekstensi-portal": ["04-log-dan-salin-berurutan", "06-kredit-dan-paket", "/fitur/ekstensi"],
-  "08-pergantian-tahun": ["02-impor-rencana-skp", "05-realisasi", "/bantuan/istilah"],
-  "09-privasi-data": ["13-bukti-dukung-skp-google-drive", "10-faq", "/privasi"],
+  "01-memulai": ["02-impor-rencana-skp", "03-mencatat-kegiatan", "/fitur/catat"],
+  "02-impor-rencana-skp": ["14-pohon-kinerja-dan-arsip", "08-pergantian-tahun", "/bantuan/istilah"],
+  "03-mencatat-kegiatan": ["11-contoh-log-harian-skp", "04-log-dan-salin-berurutan", "17-pengaturan-asisten-dan-byok"],
+  "04-log-dan-salin-berurutan": ["15-impor-log-dan-petakan-rhk", "07-ekstensi-portal", "/fitur/ekstensi"],
+  "05-realisasi": ["12-panduan-narasi-realisasi-triwulan", "14-pohon-kinerja-dan-arsip", "/fitur/realisasi"],
+  "06-kredit-dan-paket": ["17-pengaturan-asisten-dan-byok", "07-ekstensi-portal", "/fitur"],
+  "07-ekstensi-portal": ["04-log-dan-salin-berurutan", "16-integrasi-telegram-drive-mcp", "/fitur/ekstensi"],
+  "08-pergantian-tahun": ["02-impor-rencana-skp", "15-impor-log-dan-petakan-rhk", "14-pohon-kinerja-dan-arsip"],
+  "09-privasi-data": ["13-bukti-dukung-skp-google-drive", "17-pengaturan-asisten-dan-byok", "/privasi"],
   "10-faq": ["01-memulai", "06-kredit-dan-paket", "/bantuan/istilah"],
   "11-contoh-log-harian-skp": ["03-mencatat-kegiatan", "12-panduan-narasi-realisasi-triwulan", "/fitur/catat"],
   "12-panduan-narasi-realisasi-triwulan": ["05-realisasi", "13-bukti-dukung-skp-google-drive", "/fitur/realisasi"],
-  "13-bukti-dukung-skp-google-drive": ["09-privasi-data", "05-realisasi", "/bantuan/istilah"],
+  "13-bukti-dukung-skp-google-drive": ["16-integrasi-telegram-drive-mcp", "09-privasi-data", "/bantuan/istilah"],
+  "14-pohon-kinerja-dan-arsip": ["02-impor-rencana-skp", "05-realisasi", "08-pergantian-tahun"],
+  "15-impor-log-dan-petakan-rhk": ["04-log-dan-salin-berurutan", "02-impor-rencana-skp", "08-pergantian-tahun"],
+  "16-integrasi-telegram-drive-mcp": ["13-bukti-dukung-skp-google-drive", "07-ekstensi-portal", "03-mencatat-kegiatan"],
+  "17-pengaturan-asisten-dan-byok": ["03-mencatat-kegiatan", "06-kredit-dan-paket", "09-privasi-data"],
 };
 
 const TAUTAN_STATIS: Record<string, TautanTerkait> = {

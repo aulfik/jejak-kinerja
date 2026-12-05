@@ -14,7 +14,13 @@ export const metadata = buatMetadataPublik({
 });
 
 export default function HalamanBantuan() {
-  const artikel = daftarArtikel().map(({ slug, judul, ringkasan, teks }) => ({ slug, judul, ringkasan, teks }));
+  const artikel = daftarArtikel().map(({ slug, judul, ringkasan, kategori, teks }) => ({
+    slug,
+    judul,
+    ringkasan,
+    kategori,
+    teks,
+  }));
   return (
     <HalamanPublik>
       <JsonLd
