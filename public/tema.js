@@ -1,9 +1,1 @@
-(function () {
-  try {
-    var m = document.cookie.match(/(?:^|;\s*)skp_tema=([^;]+)/);
-    var v = m ? decodeURIComponent(m[1]) : "";
-    if (v === "gelap" || v === "sistem" || v === "terang") {
-      document.documentElement.dataset.tema = v;
-    }
-  } catch {}
-})();
+(function(){try{var d=document.documentElement.dataset,c=document.cookie,t=c.match(/(?:^|;\s*)skp_tema=(terang|gelap|sistem)(?:;|$)/),l=c.match(/(?:^|;\s*)skp_lebar=(penuh|boxed)(?:;|$)/);if(t)d.tema=t[1];if(l)d.lebar=l[1]}catch{}})();

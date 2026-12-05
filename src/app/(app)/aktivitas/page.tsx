@@ -19,7 +19,7 @@ export default async function HalamanAktivitas() {
   const { items } = await ambilNotifikasiPengguna(supabase);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 py-2">
+    <div className="jk-wadah-app mx-auto max-w-3xl space-y-6 py-2">
       <PageHeader
         icon="🔔"
         title="Aktivitas & Notifikasi"

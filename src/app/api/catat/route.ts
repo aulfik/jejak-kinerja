@@ -245,3 +245,20 @@ export async function POST(request: Request) {
     }
   }
 }
+
+// Hapus seluruh riwayat percakapan Catat milik pengguna yang sedang masuk.
+export async function DELETE() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ galat: "Silakan masuk dulu." }, { status: 401 });
+
+  const { error } = await supabase.from("chat_messages").delete().eq("user_id", user.id);
+  if (error) {
+    console.error("bersihkan obrolan catat gagal", error);
+    return NextResponse.json({ galat: "Gagal membersihkan riwayat obrolan." }, { status: 500 });
+  }
+
+  return NextResponse.json({ ok: true });
+}

@@ -1171,3 +1171,9 @@ html[data-tema="gelap"] ::-webkit-scrollbar-thumb:hover {
     transition: none !important;
   }
 }
+
+/* Mode lebar tampilan: izinkan halaman dengan max-w bawaan melebar penuh saat Layar Penuh aktif. */
+[data-lebar="penuh"] .jk-wadah-app,
+html[data-lebar="penuh"] .jk-wadah-publik {
+  max-width: none;
+}

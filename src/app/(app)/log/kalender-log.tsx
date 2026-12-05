@@ -136,12 +136,24 @@ export function KalenderLog({
         title={`Log Harian ${tahun}`}
         description="Kelengkapan log per hari. Hari kerja tanpa log ditandai merah; libur nasional dan cuti bersama mengikuti SKB 3 Menteri."
         actions={
-          <Link href="/catat">
-            <Button variant="blue" size="sm" className="h-8 gap-1.5 text-[13px]">
-              <Sparkles className="size-3.5" />
-              <span>Catat Baru</span>
-            </Button>
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            {rhkList.length > 0 && (
+              <Link
+                href={`/log/petakan?tahun=${tahun}`}
+                className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-slate-200 bg-white text-[13px] font-medium text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs"
+                title="Tinjau atau ubah hubungan log harian dengan RHK"
+              >
+                <Link2 className="size-3.5 text-slate-500" aria-hidden />
+                <span>Pilih RHK →</span>
+              </Link>
+            )}
+            <Link href="/catat">
+              <Button variant="blue" size="sm" className="h-8 gap-1.5 text-[13px]">
+                <Sparkles className="size-3.5" />
+                <span>Catat Baru</span>
+              </Button>
+            </Link>
+          </div>
         }
       />
       <TabTampilan aktif="kalender" />

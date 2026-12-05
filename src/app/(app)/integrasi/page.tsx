@@ -161,7 +161,7 @@ export default async function HalamanIntegrasi({
       : null;
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 py-2">
+    <div className="jk-wadah-app mx-auto max-w-3xl space-y-6 py-2">
       <NavPengaturan />
       <PageHeader
         icon="🔌"

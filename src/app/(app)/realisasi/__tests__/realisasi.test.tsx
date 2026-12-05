@@ -253,4 +253,74 @@ describe("Realisasi Component", () => {
     expect(screen.getByText(/2 log kemungkinan duplikat/i)).toBeDefined();
     expect(screen.getByText(/2 log tanpa bukti dukung/i)).toBeDefined();
   });
+
+  it("menampilkan tombol Batal setelah Susun ulang RHK membentuk draf AI dan mengembalikan teks tersimpan saat diklik", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ok: true,
+        item: {
+          rhkCode: "U-1",
+          narasi: "Draf baru hasil susun ulang AI",
+          kondisi: "terisi",
+          jejak: "BAP",
+          peringatan: [],
+          kekurangan: [],
+        },
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <Realisasi
+        periode="TW1"
+        tahun={2026}
+        rhk={mockRhk}
+        tersimpan={{ "rhk-1": "Narasi tersimpan awal." }}
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: "Batal" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Susun ulang U-1 dengan AI" }));
+
+    expect(await screen.findByDisplayValue("Draf baru hasil susun ulang AI")).toBeDefined();
+    const btnBatal = screen.getByRole("button", { name: "Batal" });
+    fireEvent.click(btnBatal);
+
+    expect(screen.getByDisplayValue("Narasi tersimpan awal.")).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Batal" })).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it("membuka dialog konfirmasi in-app saat menyimpan timpa realisasi tersimpan", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <Realisasi
+        periode="TW1"
+        tahun={2026}
+        rhk={mockRhk}
+        tersimpan={{ "rhk-1": "Narasi tersimpan lama." }}
+      />,
+    );
+
+    const editor = screen.getByDisplayValue("Narasi tersimpan lama.");
+    fireEvent.change(editor, { target: { value: "Narasi realisasi yang diperbarui." } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan (timpa)" }));
+
+    expect(screen.getByRole("dialog")).toBeDefined();
+    expect(screen.getByText("Timpa realisasi U-1?")).toBeDefined();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ya, Timpa" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/realisasi/simpan");
+    vi.unstubAllGlobals();
+  });
 });

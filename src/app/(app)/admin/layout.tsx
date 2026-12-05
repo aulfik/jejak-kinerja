@@ -7,7 +7,7 @@ export default async function LayoutAdmin({ children }: { children: React.ReactN
   if (!admin) notFound();
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 py-2">
+    <div className="jk-wadah-app mx-auto max-w-5xl space-y-6 py-2">
       <NavAdmin />
       {children}
     </div>

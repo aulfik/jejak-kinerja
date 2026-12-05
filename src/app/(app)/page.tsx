@@ -246,10 +246,16 @@ export default async function Beranda() {
             <span className="text-slate-500 block text-[11px] uppercase tracking-wider">
               Cakupan <Istilah arti={ARTI_ISTILAH.RHK}>RHK</Istilah>
             </span>
-            <span className="font-medium text-slate-700 block">
+            <span className="font-medium text-slate-700 flex flex-wrap items-center gap-2">
               <Tag color={filledRhkCount === rencana.rhk.length ? "green" : "yellow"}>
                 {filledRhkCount} / {rencana.rhk.length} RHK terisi
               </Tag>
+              <Link
+                href={`/log/petakan?tahun=${tahun}`}
+                className="text-[12px] font-medium text-blue-700 hover:underline"
+              >
+                Pilih RHK →
+              </Link>
             </span>
           </div>
         </div>

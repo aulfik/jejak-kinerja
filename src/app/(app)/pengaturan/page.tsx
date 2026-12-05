@@ -2,6 +2,7 @@ import { ambilUserCached, serverSupabase } from "@/lib/sesi-server";
 import { PageHeader } from "@/components/notion/ui";
 import { IsianFolder } from "@/components/isian-folder";
 import { PemilihTema } from "@/components/pilih-tema";
+import { PemilihLebar } from "@/components/pilih-lebar";
 import { FormProfil } from "./form-profil";
 
 export const metadata = { title: "Profil · Pengaturan · Jejak Kinerja" };
@@ -52,7 +53,7 @@ export default async function HalamanProfil() {
         />
       </section>
 
-      <section aria-labelledby="judul-tampilan" className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">
+      <section aria-labelledby="judul-tampilan" className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
         <div>
           <h2 id="judul-tampilan" className="text-[15px] font-semibold text-slate-800">Tampilan</h2>
           <p className="mt-1 text-[13px] text-slate-600">
@@ -60,6 +61,13 @@ export default async function HalamanProfil() {
           </p>
         </div>
         <PemilihTema />
+        <div className="border-t border-slate-100 pt-3 space-y-2">
+          <p className="text-[13px] font-medium text-slate-800">Lebar Halaman</p>
+          <p className="text-[12px] text-slate-600">
+            Pilih tampilan layar penuh yang melebar mengikuti layar atau boxed agar konten terpusat.
+          </p>
+          <PemilihLebar />
+        </div>
       </section>
     </>
   );

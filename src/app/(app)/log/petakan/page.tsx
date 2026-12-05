@@ -9,7 +9,12 @@ import { PetakanLog } from "./petakan-log";
 
 const BATAS = 500;
 
-export const metadata = { title: "Petakan RHK · Log Harian · Jejak Kinerja" };
+export const metadata = { title: "Pilih & Tinjau RHK · Log Harian · Jejak Kinerja" };
+
+type LogPetakanRow = LogMenunggu & {
+  rhk_id: string | null;
+  menunggu_rhk: boolean;
+};
 
 export default async function HalamanPetakan({ searchParams }: { searchParams: Promise<{ tahun?: string }> }) {
   const supabase = await createClient();
@@ -21,20 +26,22 @@ export default async function HalamanPetakan({ searchParams }: { searchParams: P
     ambilRencanaAktif(supabase, tahun),
     supabase
       .from("logs")
-      .select("id, tanggal, nama_aktivitas, deskripsi, kuantitas, satuan", { count: "exact" })
-      .eq("menunggu_rhk", true)
+      .select("id, tanggal, rhk_id, menunggu_rhk, nama_aktivitas, deskripsi, kuantitas, satuan", { count: "exact" })
+      .eq("is_holiday", false)
       .gte("tanggal", `${tahun}-01-01`)
       .lte("tanggal", `${tahun}-12-31`)
-      .order("tanggal")
+      .order("tanggal", { ascending: false })
+      .order("created_at", { ascending: false })
       .limit(BATAS),
   ]);
-  const logs = (data ?? []) as LogMenunggu[];
+  const logs = (data ?? []) as LogPetakanRow[];
+  const jumlahMenunggu = logs.filter((l) => l.menunggu_rhk || !l.rhk_id).length;
 
   const header = (
     <PageHeader
       icon="🗂️"
-      title={`Pilih RHK untuk log ${tahun}`}
-      description={`Log ini dicatat sebelum Rencana SKP ${tahun} dimasukkan. Setelah diberi RHK, log ikut terhitung di Beranda dan Realisasi.`}
+      title={`Pilih & Tinjau RHK (${tahun})`}
+      description={`Hubungkan log yang masih menunggu RHK atau tinjau dan perbarui pasangan RHK pada log harian ${tahun}. Perubahan ikut terhitung di Beranda dan Realisasi.`}
     />
   );
 
@@ -44,7 +51,7 @@ export default async function HalamanPetakan({ searchParams }: { searchParams: P
         {header}
         <Callout icon="💡" tone="blue">
           <p>
-            Rencana SKP {tahun} belum dimasukkan{logs.length ? `, sedangkan ${count ?? logs.length} log ${tahun} menunggu RHK` : ""}.
+            Rencana SKP {tahun} belum dimasukkan{jumlahMenunggu ? `, sedangkan ${jumlahMenunggu} log ${tahun} menunggu RHK` : ""}.
             RHK baru bisa dipilih setelah Rencana SKP-nya ada.
           </p>
           <Link href="/rencana/impor" className="mt-1 inline-block text-[12px] font-medium text-blue-700 hover:underline">
@@ -70,7 +77,12 @@ export default async function HalamanPetakan({ searchParams }: { searchParams: P
         tahun={tahun}
         rhk={rhk}
         total={count ?? logs.length}
-        logs={logs.map((l) => ({ ...l, tanggalLabel: tanggalPanjang(l.tanggal), tebakan: tebakRhk(l, rhk) }))}
+        jumlahMenunggu={jumlahMenunggu}
+        logs={logs.map((l) => ({
+          ...l,
+          tanggalLabel: tanggalPanjang(l.tanggal),
+          tebakan: !l.rhk_id ? tebakRhk(l, rhk) : null,
+        }))}
       />
     </div>
   );

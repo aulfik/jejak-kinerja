@@ -13,6 +13,7 @@ import { PanelChat, type RiwayatChat } from "@/components/panel-chat";
 import { KreditHabis } from "@/components/kredit-habis";
 import { usePenjagaPerubahan } from "@/components/penjaga-perubahan";
 import { useToast } from "@/components/toast";
+import { DialogKonfirmasi } from "@/components/dialog-konfirmasi";
 import { PERKIRAAN_KREDIT } from "@/lib/kredit";
 import {
   Button,
@@ -503,6 +504,13 @@ export function Realisasi(props: {
               onTersimpan={(teks) => setTersimpan((t) => ({ ...t, [r.id]: teks }))}
               onSusunAi={() => susunBaris(r.code)}
               onItem={(it) => setDrafItems((prev) => ({ ...prev, [r.code]: it }))}
+              onBatalDraf={() =>
+                setDrafItems((prev) => {
+                  const next = { ...prev };
+                  delete next[r.code];
+                  return next;
+                })
+              }
               onKotorChange={(kotor) =>
                 setKotorCodes((prev) => (prev[r.code] === kotor ? prev : { ...prev, [r.code]: kotor }))
               }
@@ -526,22 +534,26 @@ function KartuRealisasi(props: {
   onTersimpan: (teks: string) => void;
   onSusunAi: () => void;
   onItem: (item: Item) => void;
+  onBatalDraf: () => void;
   onKotorChange: (kotor: boolean) => void;
 }) {
   const { rhk, logsRhk, item, onKotorChange } = props;
   const [teks, setTeks] = useState(item?.narasi ?? props.tersimpan ?? "");
-  const [drafAsal, setDrafAsal] = useState(item?.narasi);
+  const [drafItemAsal, setDrafItemAsal] = useState<Item | null>(item);
   const [tersimpanAsal, setTersimpanAsal] = useState(props.tersimpan);
   const [sibukSimpan, setSibukSimpan] = useState(false);
+  const [konfirmasiTimpa, setKonfirmasiTimpa] = useState(false);
   const [galat, setGalat] = useState<string | null>(null);
   const [logDipilihId, setLogDipilihId] = useState<string | null>(null);
   const [tampilSemuaLog, setTampilSemuaLog] = useState(false);
   const { tampilToast } = useToast();
 
   // Draf baru dari AI menggantikan isi editor.
-  if (item && item.narasi !== drafAsal) {
-    setDrafAsal(item.narasi);
+  if (item && item !== drafItemAsal) {
+    setDrafItemAsal(item);
     setTeks(item.narasi);
+  } else if (!item && drafItemAsal !== null) {
+    setDrafItemAsal(null);
   }
   if (!item && props.tersimpan !== tersimpanAsal) {
     setTersimpanAsal(props.tersimpan);
@@ -553,10 +565,15 @@ function KartuRealisasi(props: {
     onKotorChange(kotor);
   }, [kotor, onKotorChange]);
 
-  async function simpan() {
-    if (props.tersimpan && !window.confirm("Timpa realisasi yang sudah tersimpan untuk RHK ini?")) {
-      return;
-    }
+  function batalkanDraf() {
+    props.onBatalDraf();
+    setDrafItemAsal(null);
+    setTeks(props.tersimpan);
+    setGalat(null);
+    tampilToast(`Draf ${rhk.code} dibatalkan.`);
+  }
+
+  async function eksekusiSimpan() {
     setGalat(null);
     setSibukSimpan(true);
     try {
@@ -569,12 +586,22 @@ function KartuRealisasi(props: {
       if (!res.ok) throw new Error(json.galat ?? "Gagal menyimpan.");
       setTersimpanAsal(teks);
       props.onTersimpan(teks);
+      setKonfirmasiTimpa(false);
       tampilToast(`Realisasi ${rhk.code} tersimpan.`);
     } catch (err) {
       setGalat(err instanceof Error ? err.message : "Gagal menyimpan.");
+      setKonfirmasiTimpa(false);
     } finally {
       setSibukSimpan(false);
     }
+  }
+
+  function simpan() {
+    if (props.tersimpan) {
+      setKonfirmasiTimpa(true);
+      return;
+    }
+    void eksekusiSimpan();
   }
 
   const adaPeringatanBukti = teks.includes("⚠");
@@ -785,10 +812,34 @@ function KartuRealisasi(props: {
             <Save className="size-3.5" />
             <span>{sibukSimpan ? "Menyimpan…" : props.tersimpan ? "Simpan (timpa)" : "Simpan"}</span>
           </Button>
+          {(Boolean(item) || kotor) && (
+            <Button
+              type="button"
+              variant="white"
+              size="sm"
+              onClick={batalkanDraf}
+              disabled={sibukSimpan || Boolean(props.sedangDisusun)}
+              className="h-8 gap-1.5 text-[13px]"
+            >
+              <X className="size-3.5" aria-hidden="true" />
+              <span>Batal</span>
+            </Button>
+          )}
           {teks.trim() && <TombolSalin nilai={teks} label={`realisasi ${rhk.code}`} />}
           {galat && <span className="text-[13px] text-red-600">{galat}</span>}
         </div>
       </div>
+
+      <DialogKonfirmasi
+        open={konfirmasiTimpa}
+        onOpenChange={setKonfirmasiTimpa}
+        judul={`Timpa realisasi ${rhk.code}?`}
+        pesan="Narasi realisasi yang sudah tersimpan untuk RHK ini akan diganti dengan teks di editor."
+        labelKonfirmasi="Ya, Timpa"
+        varianKonfirmasi="blue"
+        sibuk={sibukSimpan}
+        onKonfirmasi={eksekusiSimpan}
+      />
 
       {narasiDasar.trim() !== "" && (
         <div className="mt-3">

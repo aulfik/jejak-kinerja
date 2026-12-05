@@ -4,17 +4,14 @@ import React, { Suspense, useState, useEffect } from "react";
 import { SidebarProvider, SidebarInset } from "@/components/layout/sidebar";
 import { AppSidebar, type AppSidebarProfile } from "./app-sidebar";
 import { Topbar } from "./topbar";
-import { COOKIE_LEBAR } from "@/lib/tata-letak";
+import { COOKIE_LEBAR, type ModeLebar } from "@/lib/tata-letak";
+import { ACARA_UBAH_LEBAR, pasangLebar } from "@/components/pilih-lebar";
 import { PenjagaPerubahanProvider } from "@/components/penjaga-perubahan";
 import { ToastProvider } from "@/components/toast";
 import { BilahNavigasi } from "@/components/bilah-navigasi";
 
 // Kunci lama di localStorage; dipindahkan sekali ke cookie.
 const KUNCI_LAMA = "skp_layout_full_width";
-
-function simpanCookie(penuh: boolean) {
-  document.cookie = `${COOKIE_LEBAR}=${penuh ? "penuh" : "boxed"}; path=/; max-age=31536000; samesite=lax`;
-}
 
 export interface AppShellProps {
   profile: AppSidebarProfile | null;
@@ -50,20 +47,36 @@ export function AppShell({
   useEffect(() => {
     try {
       const lama = localStorage.getItem(KUNCI_LAMA);
-      if (lama === null) return;
-      localStorage.removeItem(KUNCI_LAMA);
-      if (document.cookie.includes(`${COOKIE_LEBAR}=`)) return;
-      simpanCookie(lama === "true");
-      setIsFullWidth(lama === "true");
+      if (lama !== null) {
+        localStorage.removeItem(KUNCI_LAMA);
+        if (!document.cookie.includes(`${COOKIE_LEBAR}=`)) {
+          const penuh = lama === "true";
+          pasangLebar(penuh ? "penuh" : "boxed");
+          setIsFullWidth(penuh);
+          return;
+        }
+      }
     } catch {
       // localStorage bisa tidak tersedia (mis. mode privat).
     }
+    document.documentElement.dataset.lebar = awalPenuh ? "penuh" : "boxed";
+  }, [awalPenuh]);
+
+  useEffect(() => {
+    const onUbah = (e: Event) => {
+      const custom = e as CustomEvent<ModeLebar>;
+      if (custom.detail === "penuh" || custom.detail === "boxed") {
+        setIsFullWidth(custom.detail === "penuh");
+      }
+    };
+    window.addEventListener(ACARA_UBAH_LEBAR, onUbah);
+    return () => window.removeEventListener(ACARA_UBAH_LEBAR, onUbah);
   }, []);
 
   const handleToggleFullWidth = () => {
     const next = !isFullWidth;
     setIsFullWidth(next);
-    simpanCookie(next);
+    pasangLebar(next ? "penuh" : "boxed");
   };
 
   return (
@@ -82,7 +95,10 @@ export function AppShell({
               notifBelumDibaca={notifBelumDibaca}
               onToggleFullWidth={handleToggleFullWidth}
             />
-            <main className={`flex-1 w-full px-4 sm:px-6 py-6 ${isFullWidth ? "max-w-none" : "max-w-5xl mx-auto"}`}>
+            <main
+              data-lebar={isFullWidth ? "penuh" : "boxed"}
+              className={`flex-1 w-full px-4 sm:px-6 py-6 ${isFullWidth ? "max-w-none" : "max-w-5xl mx-auto"}`}
+            >
               {children}
             </main>
           </SidebarInset>

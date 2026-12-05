@@ -183,6 +183,16 @@ export function TabelLog({
               <Upload className="size-3.5 text-slate-500" aria-hidden />
               <span>Impor</span>
             </Link>
+            {rhkList.length > 0 && (
+              <Link
+                href={`/log/petakan?tahun=${tahun}`}
+                className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-slate-200 bg-white text-[13px] font-medium text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs"
+                title="Tinjau atau ubah hubungan log harian dengan RHK"
+              >
+                <Link2 className="size-3.5 text-slate-500" aria-hidden />
+                <span>{jumlahMenunggu > 0 ? `Pilih RHK (${jumlahMenunggu}) →` : "Pilih RHK →"}</span>
+              </Link>
+            )}
             <TombolUnduh
               href={`/api/log/ekspor?tw=${currentTw !== "ALL" ? currentTw : ""}&tahun=${tahun}`}
               label="Ekspor CSV"

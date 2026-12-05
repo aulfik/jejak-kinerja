@@ -7,7 +7,8 @@ import { usePenjagaPerubahan } from "@/components/penjaga-perubahan";
 import { tautanTelegram, tautanWa } from "@/lib/kontak";
 import type { DrafLog, EntriLog } from "@/lib/ai/log";
 import { PageHeader, Callout, Tag, inputClass, selectClass } from "@/components/notion/ui";
-import { Check, FileText, Loader2, Mic, Paperclip, Square, X } from "lucide-react";
+import { Check, FileText, Loader2, Mic, Paperclip, Square, Trash2, X } from "lucide-react";
+import { DialogKonfirmasi } from "@/components/dialog-konfirmasi";
 import { IndikatorAi } from "@/components/indikator-ai";
 import { useToast } from "@/components/toast";
 import { rapikanDrafLog } from "@/lib/draf-log";
@@ -93,6 +94,8 @@ export function Chat(props: {
   const [galat, setGalat] = useState<string | null>(null);
   const [kreditHabis, setKreditHabis] = useState<string | null>(null);
   const [dibuangSesi, setDibuangSesi] = useState<Record<string, boolean>>({});
+  const [konfirmasiBersihkan, setKonfirmasiBersihkan] = useState(false);
+  const [sedangBersihkan, setSedangBersihkan] = useState(false);
   const [kreditTampil, setKreditTampil] = useState<number | null>(props.kredit ?? null);
   useEffect(() => {
     setKreditTampil(props.kredit ?? null);
@@ -568,8 +571,30 @@ export function Chat(props: {
     setDibuangSesi((prev) => ({ ...prev, [`${pesanId}:${indeks}`]: true }));
   }
 
+  async function bersihkanObrolan() {
+    setSedangBersihkan(true);
+    setGalat(null);
+    try {
+      const res = await fetch("/api/catat", { method: "DELETE" });
+      const json = (await res.json().catch(() => ({}))) as { galat?: string };
+      if (!res.ok) throw new Error(json.galat ?? "Gagal membersihkan riwayat obrolan.");
+      pesanAwalIdsRef.current = new Set();
+      setPesan([]);
+      setDibuangSesi({});
+      setKreditHabis(null);
+      setKonfirmasiBersihkan(false);
+      tampilToast("Riwayat obrolan dibersihkan.");
+      router.refresh();
+    } catch (e) {
+      setGalat(e instanceof Error ? e.message : "Gagal membersihkan riwayat obrolan.");
+      setKonfirmasiBersihkan(false);
+    } finally {
+      setSedangBersihkan(false);
+    }
+  }
+
   return (
-    <section className="flex min-h-[calc(100dvh-8rem)] flex-col">
+    <section className="flex min-h-[calc(100dvh-8rem)] w-full min-w-0 flex-col">
       <PageHeader
         icon="✨"
         title="Catat Kegiatan"
@@ -587,15 +612,27 @@ export function Chat(props: {
           const sapaan = "Halo CS Jejak Kinerja, saya butuh bantuan:";
           const linkTg = tautanTelegram(props.telegramAdmin, sapaan);
           const linkWa = tautanWa(props.waAdmin, sapaan);
-          if (!linkTg && !linkWa) return undefined;
+          const adaPesan = pesan.length > 0;
+          if (!adaPesan && !linkTg && !linkWa) return undefined;
           return (
             <div className="flex flex-wrap items-center gap-2">
+              {adaPesan && (
+                <button
+                  type="button"
+                  disabled={sibuk || sedangBersihkan}
+                  onClick={() => setKonfirmasiBersihkan(true)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-[13px] font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
+                >
+                  <Trash2 className="size-3.5 text-slate-500" aria-hidden="true" />
+                  <span>Bersihkan obrolan</span>
+                </button>
+              )}
               {linkTg && (
                 <a
                   href={linkTg}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-[13px] text-slate-700 hover:bg-slate-50 transition-colors"
+                  className="inline-flex h-8 items-center rounded-md border border-slate-200 bg-white px-3 text-[13px] text-slate-700 hover:bg-slate-50 transition-colors"
                 >
                   CS Telegram
                 </a>
@@ -605,7 +642,7 @@ export function Chat(props: {
                   href={linkWa}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-[13px] text-slate-700 hover:bg-slate-50 transition-colors"
+                  className="inline-flex h-8 items-center rounded-md border border-slate-200 bg-white px-3 text-[13px] text-slate-700 hover:bg-slate-50 transition-colors"
                 >
                   CS WhatsApp
                 </a>
@@ -625,7 +662,7 @@ export function Chat(props: {
         </Callout>
       )}
 
-      <div className="flex-1 space-y-4 py-4">
+      <div className="min-w-0 flex-1 space-y-4 py-4">
         {pesan.length === 0 && (
           <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/50 p-5">
             <p className="text-[13px] text-slate-700">
@@ -763,7 +800,7 @@ export function Chat(props: {
             e.target.value = "";
           }}
         />
-        <div className="flex items-end gap-2">
+        <div className="flex min-w-0 items-end gap-2">
           <button
             type="button"
             disabled={sibuk}
@@ -818,18 +855,29 @@ export function Chat(props: {
             rows={2}
             placeholder="Ceritakan kegiatan Anda atau lampirkan surat tugas/foto…"
             aria-label="Cerita kegiatan"
-            className="flex-1 resize-none rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-[14px] outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+            className="min-h-[44px] min-w-0 flex-1 resize-none rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-[14px] outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
           />
           <button
             type="submit"
             disabled={sibuk || (!teks.trim() && lampiran.length === 0)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2.5 font-medium text-[14px] text-white hover:bg-blue-700 transition-colors disabled:opacity-50"
+            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-blue-600 px-4 font-medium text-[14px] text-white hover:bg-blue-700 transition-colors disabled:opacity-50"
           >
             {sibuk && <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />}
             <span>Kirim</span>
           </button>
         </div>
       </form>
+
+      <DialogKonfirmasi
+        open={konfirmasiBersihkan}
+        onOpenChange={setKonfirmasiBersihkan}
+        judul="Bersihkan riwayat obrolan?"
+        pesan="Semua percakapan di halaman Catat Kegiatan akan dihapus. Log harian yang sudah Anda setujui dan simpan tetap aman tersimpan."
+        labelKonfirmasi="Bersihkan"
+        varianKonfirmasi="red"
+        sibuk={sedangBersihkan}
+        onKonfirmasi={bersihkanObrolan}
+      />
     </section>
   );
 }
@@ -847,7 +895,7 @@ function BalasanAsisten(props: {
   const d = pesan.draf ? rapikanDrafLog(pesan.draf) : null;
   const balasan = d ? d.balasan : pesan.content;
   return (
-    <div className="max-w-[95%] space-y-3">
+    <div className="w-full min-w-0 max-w-full space-y-3">
       <div className="rounded-lg border border-slate-200 bg-white p-4 text-[14px] text-slate-800 shadow-xs">
         <p className="mb-1 text-[12px] font-semibold text-slate-500">{props.namaAsisten}</p>
         <p className="whitespace-pre-wrap">{balasan}</p>
@@ -1024,18 +1072,18 @@ function KartuEntri(props: {
   }
 
   return (
-    <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 shadow-xs">
+    <div className="min-w-0 space-y-3 rounded-lg border border-slate-200 bg-white p-4 shadow-xs">
       <div className="grid gap-3 sm:grid-cols-[10rem_1fr]">
-        <div>
-          <label className="text-[12px] font-medium text-slate-600">Tanggal ({e.hari})</label>
+        <div className="min-w-0">
+          <label className="mb-1 block text-[12px] font-medium text-slate-600">Tanggal ({e.hari})</label>
           <input type="date" value={tanggal} onChange={(x) => setTanggal(x.target.value)} className={inputClass} />
         </div>
         {e.isHoliday ? (
-          <div className="flex items-end pb-2">
+          <div className="flex min-w-0 items-end pb-2">
             <Tag color="yellow">Hari Libur</Tag>
           </div>
         ) : menunggu ? (
-          <div className="flex flex-col justify-end gap-1 pb-1">
+          <div className="flex min-w-0 flex-col justify-end gap-1 pb-1">
             <span className="text-[12px] font-medium text-slate-600">RHK</span>
             <span className="text-[13px] text-slate-600">
               <Tag color="blue">Menunggu RHK {tahunDari(tanggal)}</Tag>{" "}
@@ -1043,9 +1091,9 @@ function KartuEntri(props: {
             </span>
           </div>
         ) : (
-          <div>
-            <label className="text-[12px] font-medium text-slate-600">RHK</label>
-            <select value={rhkSah} onChange={(x) => setRhkId(x.target.value)} className={selectClass}>
+          <div className="min-w-0">
+            <label className="mb-1 block text-[12px] font-medium text-slate-600">RHK</label>
+            <select value={rhkSah} onChange={(x) => setRhkId(x.target.value)} className={`${selectClass} w-full min-w-0`}>
               <option value="">— pilih RHK —</option>
               {daftarRhk.map((r) => (
                 <option key={r.id} value={r.id}>
@@ -1056,18 +1104,18 @@ function KartuEntri(props: {
           </div>
         )}
       </div>
-      <div>
-        <label className="text-[12px] font-medium text-slate-600">Aktivitas</label>
+      <div className="min-w-0">
+        <label className="mb-1 block text-[12px] font-medium text-slate-600">Aktivitas</label>
         <input value={nama} onChange={(x) => setNama(x.target.value)} className={inputClass} />
       </div>
-      <div>
-        <label className="text-[12px] font-medium text-slate-600">Deskripsi (hasil dan bukti)</label>
-        <textarea value={deskripsi} onChange={(x) => setDeskripsi(x.target.value)} rows={3} className={inputClass} />
+      <div className="min-w-0">
+        <label className="mb-1 block text-[12px] font-medium text-slate-600">Deskripsi (hasil dan bukti)</label>
+        <textarea value={deskripsi} onChange={(x) => setDeskripsi(x.target.value)} rows={3} className={`${inputClass} h-auto min-h-[76px] py-2`} />
       </div>
       {!e.isHoliday && (
         <div className="grid gap-3 sm:grid-cols-[8rem_10rem_1fr]">
-          <div>
-            <label className="text-[12px] font-medium text-slate-600">Kuantitas</label>
+          <div className="min-w-0">
+            <label className="mb-1 block text-[12px] font-medium text-slate-600">Kuantitas</label>
             <input
               inputMode="decimal"
               value={kuantitas}
@@ -1075,12 +1123,12 @@ function KartuEntri(props: {
               className={inputClass}
             />
           </div>
-          <div>
-            <label className="text-[12px] font-medium text-slate-600">Satuan</label>
+          <div className="min-w-0">
+            <label className="mb-1 block text-[12px] font-medium text-slate-600">Satuan</label>
             <input value={satuan} onChange={(x) => setSatuan(x.target.value)} className={inputClass} />
           </div>
-          <div>
-            <label className="text-[12px] font-medium text-slate-600">Bukti (pisahkan dengan ;)</label>
+          <div className="min-w-0">
+            <label className="mb-1 block text-[12px] font-medium text-slate-600">Bukti (pisahkan dengan ;)</label>
             <input value={bukti} onChange={(x) => setBukti(x.target.value)} className={inputClass} />
           </div>
         </div>

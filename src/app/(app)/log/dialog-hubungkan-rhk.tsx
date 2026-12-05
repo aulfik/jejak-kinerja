@@ -157,28 +157,30 @@ export function DialogHubungkanRhk({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-w-[calc(100%-2rem)] p-6 md:max-w-2xl">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
+          <DialogTitle className="flex items-center gap-2 text-[17px] font-semibold text-slate-800">
             <Link2 className="size-4 text-blue-700" aria-hidden />
             <span>{judul}</span>
           </DialogTitle>
-          {keterangan && <DialogDescription>{keterangan}</DialogDescription>}
+          {keterangan && <DialogDescription className="text-[13px] text-slate-500">{keterangan}</DialogDescription>}
         </DialogHeader>
 
         {rhkList.length === 0 ? (
-          <Callout icon="💡" tone="blue">
-            <p className="text-[13px]">
-              Rencana SKP {tahun} belum tersedia sehingga RHK belum bisa dipilih.{" "}
-              <Link href="/rencana/impor" className="font-medium text-blue-700 hover:underline">
-                Masukkan Rencana SKP {tahun} →
-              </Link>
-            </p>
-          </Callout>
+          <div className="mt-4">
+            <Callout icon="💡" tone="blue">
+              <p className="text-[13px]">
+                Rencana SKP {tahun} belum tersedia sehingga RHK belum bisa dipilih.{" "}
+                <Link href="/rencana/impor" className="font-medium text-blue-700 hover:underline">
+                  Masukkan Rencana SKP {tahun} →
+                </Link>
+              </p>
+            </Callout>
+          </div>
         ) : logKerja.length === 0 ? (
-          <p className="py-4 text-[13px] text-slate-600">Tidak ada log kerja yang perlu dihubungkan pada pilihan ini.</p>
+          <p className="mt-4 py-4 text-[13px] text-slate-600">Tidak ada log kerja yang perlu dihubungkan pada pilihan ini.</p>
         ) : (
-          <div className="space-y-3">
+          <div className="mt-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-[12px]">
               <span className="text-slate-600">
                 <strong className="text-slate-800">{logKerja.length}</strong> log kerja ·{" "}
@@ -241,7 +243,7 @@ export function DialogHubungkanRhk({
                           setPilihan((p) => ({ ...p, [l.id]: v }));
                           setAsal((prev) => ({ ...prev, [l.id]: "pilihan" }));
                         }}
-                        className={`${selectClass} h-8 w-full text-[12px]`}
+                        className={`${selectClass} h-8 w-full min-w-0 text-[12px]`}
                       >
                         <option value="">— belum dihubungkan —</option>
                         {rhkList.map((r) => (
@@ -258,7 +260,7 @@ export function DialogHubungkanRhk({
           </div>
         )}
 
-        <DialogFooter>
+        <DialogFooter className="mt-5 border-t border-slate-100 pt-4">
           <Button type="button" variant="white" size="sm" onClick={() => onOpenChange(false)} disabled={sibukSimpan}>
             Tutup
           </Button>

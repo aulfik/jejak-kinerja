@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { PanelChat, type RiwayatChat } from "@/components/panel-chat";
 import type { IsiLog, UsulanLog } from "@/lib/usulan-log";
 import { UsulanIngatan } from "@/components/usulan-ingatan";
+import { DialogKonfirmasi } from "@/components/dialog-konfirmasi";
 
 const LABEL: Partial<Record<keyof IsiLog, string>> = {
   tanggal: "Tanggal",
@@ -71,6 +72,7 @@ export function ChatLog(props: { mulai: string; akhir: string; labelRentang: str
 export function DaftarUsulan({ usulan }: { usulan: UsulanLog[] }) {
   const router = useRouter();
   const [status, setStatus] = useState<Record<string, "sibuk" | "diterapkan" | "diabaikan" | string>>({});
+  const [konfirmasiHapus, setKonfirmasiHapus] = useState<UsulanLog | null>(null);
 
   async function terapkan(u: UsulanLog): Promise<boolean> {
     setStatus((s) => ({ ...s, [u.logId]: "sibuk" }));
@@ -103,8 +105,19 @@ export function DaftarUsulan({ usulan }: { usulan: UsulanLog[] }) {
   }
 
   async function terapkanSatu(u: UsulanLog) {
-    if (u.aksi === "hapus" && !window.confirm(`Hapus log "${u.sebelum.namaAktivitas}" (${u.sebelum.tanggal})?`)) return;
+    if (u.aksi === "hapus") {
+      setKonfirmasiHapus(u);
+      return;
+    }
     if (await terapkan(u)) router.refresh();
+  }
+
+  async function konfirmasiTerapkanHapus() {
+    if (!konfirmasiHapus) return;
+    const target = konfirmasiHapus;
+    const ok = await terapkan(target);
+    setKonfirmasiHapus(null);
+    if (ok) router.refresh();
   }
 
   async function terapkanSemua() {
@@ -181,6 +194,22 @@ export function DaftarUsulan({ usulan }: { usulan: UsulanLog[] }) {
           Terapkan semua perubahan ({menunggu})
         </button>
       )}
+      <DialogKonfirmasi
+        open={Boolean(konfirmasiHapus)}
+        onOpenChange={(open) => {
+          if (!open) setKonfirmasiHapus(null);
+        }}
+        judul="Hapus log kegiatan?"
+        pesan={
+          konfirmasiHapus
+            ? `Hapus log "${konfirmasiHapus.sebelum.namaAktivitas}" (${konfirmasiHapus.sebelum.tanggal})? Catatan yang dihapus tidak dapat dikembalikan.`
+            : ""
+        }
+        labelKonfirmasi="Hapus"
+        varianKonfirmasi="red"
+        sibuk={Boolean(konfirmasiHapus && status[konfirmasiHapus.logId] === "sibuk")}
+        onKonfirmasi={konfirmasiTerapkanHapus}
+      />
     </div>
   );
 }

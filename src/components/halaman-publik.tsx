@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { TombolTema } from "@/components/pilih-tema";
+import { TombolLebar } from "@/components/pilih-lebar";
 import { LogoJejakKinerja } from "@/components/logo";
 import { TautanSosial } from "@/components/tautan-sosial";
 import { bacaTautanSosial } from "@/lib/sosial";
@@ -17,7 +18,7 @@ export function HalamanPublik({ children, lebar = "max-w-3xl" }: { children: Rea
   return (
     <div className="flex min-h-screen flex-col bg-white text-slate-800 antialiased">
       <header className="sticky top-0 z-30 border-b border-slate-100 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-5 py-3">
+        <div className="jk-wadah-publik mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-5 py-3">
           <Link href="/" className="rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40">
             <LogoJejakKinerja ukuran="md" />
           </Link>
@@ -28,13 +29,14 @@ export function HalamanPublik({ children, lebar = "max-w-3xl" }: { children: Rea
               </Link>
             ))}
             <TombolTema />
+            <TombolLebar />
             <Link href="/masuk" className="ml-1 rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-700">
               Masuk
             </Link>
           </nav>
         </div>
       </header>
-      <main className={`mx-auto w-full flex-1 px-5 py-10 ${lebar}`}>{children}</main>
+      <main className={`jk-wadah-publik mx-auto w-full flex-1 px-5 py-10 ${lebar}`}>{children}</main>
       <KakiPublik />
     </div>
   );
@@ -44,7 +46,7 @@ export function KakiPublik() {
   const sosial = bacaTautanSosial();
   return (
     <footer className="border-t border-slate-200 bg-slate-50 px-5 py-9 text-[12px] text-slate-600">
-      <div className="mx-auto max-w-5xl space-y-5">
+      <div className="jk-wadah-publik mx-auto max-w-5xl space-y-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1.5">
             <Link href="/" className="inline-flex items-center">

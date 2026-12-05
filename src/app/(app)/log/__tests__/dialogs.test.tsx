@@ -5,6 +5,15 @@ import React from "react";
 import { DialogEditLog, type LogItem, type RhkOption } from "../dialog-edit-log";
 import { DialogHubungkanRhk } from "../dialog-hubungkan-rhk";
 import { DialogSalinBerurutan } from "../dialog-salin-berurutan";
+import { TombolHapusLog } from "../tombol-hapus";
+
+const refreshMock = vi.fn();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+    refresh: refreshMock,
+  }),
+}));
 
 const mockLog: LogItem = {
   id: "log-1",
@@ -234,5 +243,38 @@ describe("DialogHubungkanRhk", () => {
     expect(fetchMock.mock.calls[1][1].method).toBe("PUT");
     expect(onSaved).toHaveBeenCalledTimes(1);
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+});
+
+describe("TombolHapusLog", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    refreshMock.mockReset();
+  });
+
+  it("membuka dialog konfirmasi in-app dan menghapus log saat dikonfirmasi", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<TombolHapusLog id="log-99" judul="Rapat Tim Akreditasi" />);
+    fireEvent.click(screen.getByRole("button", { name: "Hapus" }));
+
+    expect(screen.getByRole("dialog")).toBeDefined();
+    expect(screen.getByText("Hapus log kegiatan?")).toBeDefined();
+    expect(screen.getByText(/Rapat Tim Akreditasi/)).toBeDefined();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const semuaHapus = screen.getAllByRole("button", { name: "Hapus" });
+    fireEvent.click(semuaHapus[semuaHapus.length - 1]);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/log/log-99");
+    expect(fetchMock.mock.calls[0][1].method).toBe("DELETE");
+    expect(refreshMock).toHaveBeenCalledTimes(1);
   });
 });

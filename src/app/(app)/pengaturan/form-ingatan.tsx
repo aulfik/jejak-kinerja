@@ -14,6 +14,7 @@ import {
 } from "@/lib/ingatan";
 import { inputClass, selectClass } from "@/components/notion/ui";
 import { usePenjagaPerubahan } from "@/components/penjaga-perubahan";
+import { DialogKonfirmasi } from "@/components/dialog-konfirmasi";
 import { cocokTeks } from "@/lib/saring-log";
 
 type UsulanKoreksi = { isi: string; jumlah: number; kunci: string };
@@ -47,6 +48,8 @@ export function FormIngatan({
   const [ubahIsi, setUbahIsi] = useState("");
   const [ubahBerlaku, setUbahBerlaku] = useState("");
   const [cari, setCari] = useState("");
+  const [hapusTarget, setHapusTarget] = useState<Ingatan | null>(null);
+  const [sibukHapus, setSibukHapus] = useState(false);
 
   usePenjagaPerubahan({
     aktif: isi.trim().length > 0 || ubahId !== null,
@@ -116,13 +119,18 @@ export function FormIngatan({
     }
   }
 
-  async function hapus(i: Ingatan) {
-    if (!window.confirm(`Hapus ingatan "${i.isi}"?`)) return;
+  async function konfirmasiHapus() {
+    if (!hapusTarget) return;
+    setSibukHapus(true);
     try {
-      await minta(`/api/ingatan/${i.id}`, { method: "DELETE" });
-      setDaftar((d) => d.filter((x) => x.id !== i.id));
+      await minta(`/api/ingatan/${hapusTarget.id}`, { method: "DELETE" });
+      setDaftar((d) => d.filter((x) => x.id !== hapusTarget.id));
+      setHapusTarget(null);
     } catch (e) {
       setGalat(e instanceof Error ? e.message : "Ingatan belum bisa dihapus. Periksa koneksi lalu coba lagi.");
+      setHapusTarget(null);
+    } finally {
+      setSibukHapus(false);
     }
   }
 
@@ -357,7 +365,7 @@ export function FormIngatan({
                     <button type="button" onClick={() => ubah(i.id, { aktif: !i.aktif })} className="text-[12px] text-slate-600 hover:underline">
                       {i.aktif ? "Nonaktifkan" : "Aktifkan"}
                     </button>
-                    <button type="button" onClick={() => hapus(i)} className="text-[12px] text-red-700 hover:underline">
+                    <button type="button" onClick={() => setHapusTarget(i)} className="text-[12px] text-red-700 hover:underline">
                       Hapus
                     </button>
                   </li>
@@ -387,6 +395,18 @@ export function FormIngatan({
         Tip: di halaman Catat, ketik &ldquo;ingat: …&rdquo; untuk menyimpan langsung. Ingatan hanya dipakai untuk akun
         Anda dan ikut terhapus bila akun dihapus.
       </p>
+      <DialogKonfirmasi
+        open={Boolean(hapusTarget)}
+        onOpenChange={(open) => {
+          if (!open) setHapusTarget(null);
+        }}
+        judul="Hapus ingatan asisten?"
+        pesan={hapusTarget ? `Anda akan menghapus ingatan "${hapusTarget.isi}".` : ""}
+        labelKonfirmasi="Hapus"
+        varianKonfirmasi="red"
+        sibuk={sibukHapus}
+        onKonfirmasi={konfirmasiHapus}
+      />
     </div>
   );
 }
