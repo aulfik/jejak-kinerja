@@ -509,6 +509,7 @@ export function TabelLog({
               : [
                   ["Tanggal", log.tanggal],
                   ["Aktivitas", log.nama_aktivitas],
+                  ...(log.indikator_teks ? ([["Output SKP", log.indikator_teks]] as [string, string][]) : []),
                   ["Deskripsi", log.deskripsi],
                   ["Kuantitas", log.kuantitas ? `${log.kuantitas}` : "1"],
                   ["Satuan", log.satuan || "Kegiatan"],

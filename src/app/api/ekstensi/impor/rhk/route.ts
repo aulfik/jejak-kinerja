@@ -32,9 +32,65 @@ function normalisasiJudulRhk(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
 
+function tokenRhk(s: string): Set<string> {
+  return new Set(normalisasiJudulRhk(s).split(" ").filter((t) => t.length > 1));
+}
+
+function miripRhk(a: string, b: string): number {
+  const A = tokenRhk(a);
+  const B = tokenRhk(b);
+  if (!A.size || !B.size) return 0;
+  let sama = 0;
+  A.forEach((t) => {
+    if (B.has(t)) sama++;
+  });
+  return sama / (A.size + B.size - sama);
+}
+
+type RhkAdaRow = {
+  id: string;
+  code: string;
+  jenis: "Utama" | "Tambahan";
+  title: string;
+  urutan: number;
+  indikator: string[];
+  indikator_terstruktur: Record<string, unknown>[];
+};
+
+function cocokkanRhkAda(judul: string, daftar: RhkAdaRow[]): RhkAdaRow | null {
+  const norm = normalisasiJudulRhk(judul);
+  if (!norm) return null;
+
+  const persis = daftar.find((r) => normalisasiJudulRhk(r.title) === norm);
+  if (persis) return persis;
+
+  if (norm.length >= 20) {
+    const memuat = daftar.filter((r) => {
+      const nr = normalisasiJudulRhk(r.title);
+      return nr.length >= 20 && (nr.includes(norm) || norm.includes(nr));
+    });
+    if (memuat.length === 1) return memuat[0];
+  }
+
+  let terbaik: RhkAdaRow | null = null;
+  let skor = 0;
+  let seri = false;
+  for (const r of daftar) {
+    const s = miripRhk(r.title, judul);
+    if (s > skor + 1e-9) {
+      terbaik = r;
+      skor = s;
+      seri = false;
+    } else if (Math.abs(s - skor) < 1e-9 && s > 0) {
+      seri = true;
+    }
+  }
+  return terbaik && skor >= 0.75 && !seri ? terbaik : null;
+}
+
 /**
  * Impor daftar RHK yang terbaca di tabel portal OSDM sebagai Rencana SKP aktif tahun terkait.
- * Mode "ganti": arsipkan versi lama dan pindahkan log/realisasi. Mode "gabung": hanya tambah RHK yang belum ada.
+ * Mode "ganti": arsipkan versi lama dan pindahkan log/realisasi. Mode "gabung": tambah RHK yang belum ada dan lengkapi indikator RHK yang sudah ada.
  */
 export async function POST(request: Request) {
   const auth = await autentikasiEkstensi(request);
@@ -57,23 +113,33 @@ export async function POST(request: Request) {
       .maybeSingle();
 
     if (rencanaAktif?.id) {
-      const { data: rhkAda, error: errBaca } = await auth.supabase
+      const { data: rhkAdaRaw, error: errBaca } = await auth.supabase
         .from("rhk")
-        .select("id, code, jenis, title, urutan")
+        .select("id, code, jenis, title, urutan, indikator, indikator_terstruktur")
         .eq("rencana_id", rencanaAktif.id);
 
       if (errBaca) {
         return NextResponse.json({ galat: "Gagal membaca daftar RHK aktif." }, { status: 500 });
       }
 
-      const judulAda = new Set((rhkAda ?? []).map((r) => normalisasiJudulRhk(String(r.title || ""))));
+      const rhkAda: RhkAdaRow[] = (rhkAdaRaw ?? []).map((r) => ({
+        id: String(r.id),
+        code: String(r.code || ""),
+        jenis: r.jenis === "Tambahan" ? "Tambahan" : "Utama",
+        title: String(r.title || ""),
+        urutan: Number(r.urutan ?? 0),
+        indikator: Array.isArray(r.indikator) ? r.indikator.map((x) => String(x || "").trim()).filter(Boolean) : [],
+        indikator_terstruktur: Array.isArray(r.indikator_terstruktur)
+          ? (r.indikator_terstruktur as Record<string, unknown>[])
+          : [],
+      }));
+
       const maxNo: Record<"Utama" | "Tambahan", number> = { Utama: 0, Tambahan: 0 };
       let urutanMax = 0;
 
-      for (const r of rhkAda ?? []) {
-        const u = Number(r.urutan ?? 0);
-        if (u > urutanMax) urutanMax = u;
-        const m = /^([UT])-(\d+)$/i.exec(String(r.code || ""));
+      for (const r of rhkAda) {
+        if (r.urutan > urutanMax) urutanMax = r.urutan;
+        const m = /^([UT])-(\d+)$/i.exec(r.code);
         if (m) {
           const jenis = m[1].toUpperCase() === "U" ? "Utama" : "Tambahan";
           const nomor = Number(m[2]);
@@ -83,14 +149,61 @@ export async function POST(request: Request) {
 
       const sisip: Record<string, unknown>[] = [];
       let dilewati = 0;
+      let diperbaruiIndikator = 0;
+      let indikatorDitambahkan = 0;
 
       for (const r of rhk) {
         const norm = normalisasiJudulRhk(r.title);
-        if (!norm || judulAda.has(norm)) {
+        if (!norm) {
           dilewati++;
           continue;
         }
-        judulAda.add(norm);
+
+        const ada = cocokkanRhkAda(r.title, rhkAda);
+        if (ada) {
+          const indSet = new Set(ada.indikator.map((x) => normalisasiJudulRhk(x)).filter(Boolean));
+          const baruInd: string[] = [];
+          for (const teksRaw of r.indikator) {
+            const teks = String(teksRaw || "").trim();
+            const nTeks = normalisasiJudulRhk(teks);
+            if (!nTeks || indSet.has(nTeks)) continue;
+            indSet.add(nTeks);
+            baruInd.push(teks);
+          }
+
+          if (baruInd.length > 0 && ada.id) {
+            const gabunganInd = [...ada.indikator, ...baruInd];
+            const gabunganTerstruktur = [
+              ...ada.indikator_terstruktur,
+              ...baruInd.map((teks) => ({
+                teks,
+                aspek: ["kuantitas"],
+                target: null,
+                jenisBukti: [],
+                catatan: "Dilengkapi dari portal OSDM",
+              })),
+            ];
+            const { error: errUpd } = await auth.supabase
+              .from("rhk")
+              .update({
+                indikator: gabunganInd,
+                indikator_terstruktur: gabunganTerstruktur,
+              })
+              .eq("id", ada.id);
+            if (errUpd) {
+              console.error("lengkapi indikator RHK gagal", errUpd);
+              return NextResponse.json({ galat: "Gagal melengkapi output/indikator RHK yang sudah ada." }, { status: 500 });
+            }
+            ada.indikator = gabunganInd;
+            ada.indikator_terstruktur = gabunganTerstruktur;
+            diperbaruiIndikator++;
+            indikatorDitambahkan += baruInd.length;
+          } else {
+            dilewati++;
+          }
+          continue;
+        }
+
         maxNo[r.jenis] += 1;
         urutanMax += 1;
         const kodeBaru = `${r.jenis === "Utama" ? "U" : "T"}-${maxNo[r.jenis]}`;
@@ -115,6 +228,15 @@ export async function POST(request: Request) {
           target_deskripsi: "",
           default_satuan: "Dokumen",
         });
+        rhkAda.push({
+          id: "",
+          code: kodeBaru,
+          jenis: r.jenis,
+          title: r.title,
+          urutan: urutanMax,
+          indikator: [...r.indikator],
+          indikator_terstruktur: indikatorTerstruktur,
+        });
       }
 
       if (sisip.length) {
@@ -129,6 +251,8 @@ export async function POST(request: Request) {
         id: rencanaAktif.id,
         jumlahRhk: sisip.length,
         ditambahkan: sisip.length,
+        diperbaruiIndikator,
+        indikatorDitambahkan,
         dilewati,
         mode: "gabung",
       });

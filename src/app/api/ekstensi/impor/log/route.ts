@@ -9,6 +9,7 @@ const Tanggal = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const Baris = z.object({
   tanggal: Tanggal,
   rhkId: z.string().uuid().nullable(),
+  indikatorTeks: z.string().trim().max(500).nullable().optional().default(null),
   isHoliday: z.boolean().optional().default(false),
   namaAktivitas: z.string().trim().min(1).max(300),
   deskripsi: z.string().trim().min(1).max(2000),
@@ -17,12 +18,12 @@ const Baris = z.object({
   linkBukti: z.string().trim().url().startsWith("https://").max(500).nullable().optional().default(null),
 });
 
-const KolomLog = z.enum(["tanggal", "namaAktivitas", "deskripsi", "rhkId", "kuantitas", "satuan", "linkBukti"]);
+const KolomLog = z.enum(["tanggal", "namaAktivitas", "deskripsi", "rhkId", "indikatorTeks", "kuantitas", "satuan", "linkBukti"]);
 
 const Masukan = z.object({
   sumber: z.enum(["modal", "kalender"]).default("modal"),
   perbaruiId: z.string().uuid().optional(),
-  kolom: z.array(KolomLog).min(1).max(7).optional(),
+  kolom: z.array(KolomLog).min(1).max(8).optional(),
   baris: z.array(Baris).min(1).max(BATAS_BARIS_IMPOR),
 });
 
@@ -77,11 +78,13 @@ export async function POST(request: Request) {
       pembaruan.menunggu_rhk = menunggu;
       pembaruan.is_holiday = b.isHoliday;
       if (b.isHoliday) {
+        pembaruan.indikator_teks = null;
         pembaruan.kuantitas = null;
         pembaruan.satuan = null;
         pembaruan.link_bukti = null;
       }
     }
+    if (!pilih || pilih.has("indikatorTeks")) pembaruan.indikator_teks = b.isHoliday ? null : b.indikatorTeks || null;
     if (!pilih || pilih.has("tanggal")) pembaruan.tanggal = b.tanggal;
     if (!pilih || pilih.has("namaAktivitas")) pembaruan.nama_aktivitas = b.namaAktivitas;
     if (!pilih || pilih.has("deskripsi")) pembaruan.deskripsi = deskripsiSah(b.namaAktivitas, b.deskripsi);
@@ -135,6 +138,7 @@ export async function POST(request: Request) {
     sisip.push({
       user_id: user.id,
       rhk_id: rhkId,
+      indikator_teks: b.isHoliday ? null : b.indikatorTeks || null,
       menunggu_rhk: menunggu,
       tanggal: b.tanggal,
       nama_aktivitas: b.namaAktivitas,

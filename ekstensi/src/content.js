@@ -31,6 +31,7 @@
       activeEvents: [],
       allEvents: [],
       tabelRhk: [],
+      dropdownRhk: [],
       pegawai: null,
       tahunPortal: null,
     },
@@ -49,6 +50,7 @@
       namaAktivitas: true,
       deskripsi: true,
       rhkId: true,
+      indikatorTeks: true,
       kuantitas: true,
       satuan: true,
       linkBukti: true,
@@ -82,11 +84,21 @@
     setJendelaBesar(false);
   });
 
+  function muatDetailAktifJikaPerlu() {
+    if (!keadaan.panelBuka || !keadaan.jendelaBesar || keadaan.status !== "siap" || keadaan.tab !== "log") return;
+    const aktif = konteksBandingAktif();
+    const pid = aktif?.portalId;
+    if (pid && L.idLogKerjaDariEvent(pid) && !keadaan.detailPortalCache[pid] && !keadaan.sedangAmbilDetail) {
+      ambilDetailLogOsdm(pid).then(() => gambar());
+    }
+  }
+
   function setJendelaBesar(besar) {
     keadaan.jendelaBesar = Boolean(besar);
     panel.classList.toggle("besar", keadaan.jendelaBesar);
     latarBesar.hidden = !(keadaan.panelBuka && keadaan.jendelaBesar);
     gambar();
+    if (keadaan.jendelaBesar) muatDetailAktifJikaPerlu();
   }
 
   function setPanel(buka) {
@@ -146,6 +158,56 @@
     return opt?.parentElement?.tagName === "OPTGROUP" ? (opt.parentElement.getAttribute("label") || "").trim() : "";
   }
 
+  function ekstrakDropdownRhkDariSelect(sel) {
+    if (!sel) return [];
+    const groups = Array.from(sel.querySelectorAll("optgroup"));
+    if (!groups.length) return [];
+    let noUtama = 0;
+    let noTambahan = 0;
+    const hasil = [];
+    for (const og of groups) {
+      const title = (og.getAttribute("label") || "").replace(/\s+/g, " ").trim();
+      if (!title || title.length < 3) continue;
+      const indikator = Array.from(og.querySelectorAll("option"))
+        .map((o) => (o.textContent || "").replace(/\s+/g, " ").trim())
+        .filter((t) => t && !/^[-–]?\s*silakan pilih\b/i.test(t));
+      let jenis = null;
+      const matchTabel = L.cocokkanRhkRealisasi(title, keadaan.portal?.tabelRhk || []);
+      if (matchTabel?.jenis) jenis = matchTabel.jenis;
+      if (!jenis) {
+        const matchDb = L.cocokkanRhkRealisasi(title, keadaan.data?.rhk || []);
+        if (matchDb?.code) jenis = String(matchDb.code).toUpperCase().startsWith("T") ? "Tambahan" : "Utama";
+      }
+      if (!jenis) {
+        const teksInd = indikator.join(" ");
+        const polaUtama = /\b(persentase|jumlah|target\s+terlaksana|minimal\s+1)\b/i.test(teksInd);
+        const polaTambahan = /\b(tim\s|panitia|anggota|peningkatan\s+kapasitas|pelaksana\s+kegiatan|kuliah\s+lapangan|guest\s+lecture)\b/i.test(title);
+        jenis = polaUtama && !polaTambahan ? "Utama" : "Tambahan";
+      }
+      if (jenis === "Utama") noUtama++;
+      else noTambahan++;
+      const code = `${jenis === "Utama" ? "U" : "T"}-${jenis === "Utama" ? noUtama : noTambahan}`;
+      hasil.push({
+        code,
+        jenis,
+        title: title.slice(0, 1000),
+        shortTitle: title.replace(/\s*\(Penugasan\s+dari[^)]*\)\s*/gi, "").trim().slice(0, 60),
+        penugasanDari: [],
+        indikator: [...new Set(indikator)].slice(0, 30),
+      });
+    }
+    return hasil;
+  }
+
+  function segarCocokCacheDetail() {
+    const daftarRhk = keadaan.data?.rhk || [];
+    for (const det of Object.values(keadaan.detailPortalCache)) {
+      if (!det) continue;
+      const cocok = det.indikatorValue ? L.cocokkanRhkDariTeks(det.indikatorText, daftarRhk, det.indikatorGroup) : null;
+      det.rhkId = cocok ? cocok.id : null;
+    }
+  }
+
   function bacaFormModal(modal, deskripsiHtmlBridge) {
     if (!modal) return null;
     const p = modal.id === "modalUbah" ? "update" : "create";
@@ -165,6 +227,7 @@
     const s2Text = modal.querySelector(".select2-selection__rendered")?.textContent || "";
     const indikatorText = indikatorValue ? optText || s2Text : "";
     const indikatorGroup = indikatorValue ? bacaOptgroup(optDipilih) : "";
+    const dropdownRhk = ekstrakDropdownRhkDariSelect(selEl);
     const deskripsiHtml =
       typeof deskripsiHtmlBridge === "string" && deskripsiHtmlBridge !== ""
         ? deskripsiHtmlBridge
@@ -179,6 +242,7 @@
       indikatorValue,
       indikatorText: indikatorText.trim(),
       indikatorGroup,
+      dropdownRhk,
       kuantitas: qtyEl?.value ?? "",
       satuan: (satEl?.value || "").trim(),
       linkBukti: (linkEl?.value || "").trim(),
@@ -236,6 +300,8 @@
     if (deteksiBerjalan) return;
     deteksiBerjalan = true;
     try {
+      const formSebelumnya = Boolean(keadaan.portal.form);
+      const dropdownSebelumnya = keadaan.portal.dropdownRhk || [];
       const modal = modalTerbuka("#modalUbah") || modalTerbuka("#modalTambah");
       const deskripsiSelector = modal ? `#${modal.id === "modalUbah" ? "update" : "create"}_deskripsi` : null;
       const bridge = await bacaBridge({ deskripsiSelector });
@@ -244,6 +310,7 @@
       const activeEvents = Array.isArray(bridge.activeEvents) ? bridge.activeEvents : [];
       const allEvents = Array.isArray(bridge.calendarEvents) ? bridge.calendarEvents : [];
       const { tabelRhk, pegawai, tahunPortal } = bacaTabelPortal();
+      const dropdownRhk = form?.dropdownRhk?.length ? form.dropdownRhk : dropdownSebelumnya;
 
       keadaan.portal = {
         modalMode: form ? form.mode : null,
@@ -252,10 +319,11 @@
         activeEvents,
         allEvents,
         tabelRhk,
+        dropdownRhk,
         pegawai,
         tahunPortal,
       };
-      if (!form) keadaan.modalRhkPilihan = null;
+      if (formSebelumnya && !form) keadaan.modalRhkPilihan = null;
 
       const tglFokus = L.normalisasiTanggal(form?.tanggal) || tanggalKalender;
       if (tglFokus && keadaan.status === "siap" && !keadaan.imporKalender && !keadaan.konfirmasi && !keadaan.peringatanImpor) {
@@ -522,6 +590,13 @@
 
     const rincian = L.rincianBandingLog(aktif.jk, aktif.osdm, d.rhk);
     const { opsi } = aktif.osdm ? pilihanRhkImporModal(aktif.osdm, d) : { opsi: "" };
+    const sinkronDrop = L.ringkasSinkronDropdownRhk(keadaan.portal.dropdownRhk, d.rhk);
+    const labelSinkronDrop = [
+      sinkronDrop.rhkBaru ? `${sinkronDrop.rhkBaru} RHK baru` : "",
+      sinkronDrop.totalOutputBaru ? `${sinkronDrop.totalOutputBaru} output` : "",
+    ]
+      .filter(Boolean)
+      .join(", ");
     const tabelKolom = rincian
       .map((row) => {
         const dicentang = Boolean(keadaan.kolomDipilih[row.field]);
@@ -530,9 +605,15 @@
           row.field === "deskripsi"
             ? `<div class="teks-penuh">${esc(row.osdm || "(kosong)")}</div><span class="redup kecil">${row.osdm.length} karakter</span>`
             : esc(row.osdm || "(kosong)");
+        const rhkBelumAdaDb = Boolean(
+          row.field === "rhkId" && aktif.osdm?.indikatorGroup && !L.cocokkanRhkRealisasi(aktif.osdm.indikatorGroup, d.rhk),
+        );
+        const tombolTambahRhk = rhkBelumAdaDb
+          ? `<div style="margin-top:4px;"><button type="button" class="kecil" data-aksi="tambah-rhk-dropdown-satu" data-rhk-title="${esc(aktif.osdm.indikatorGroup)}" ${keadaan.sedangImpor ? "disabled" : ""}>Tambah RHK &amp; Output ini ke DB</button></div>`
+          : "";
         const jkSel =
           row.field === "rhkId" && aktif.osdm
-            ? `${aktif.jk ? `<div class="redup kecil" style="margin-bottom:4px;">DB saat ini: ${esc(row.jk || "(kosong)")}</div>` : ""}<select data-aksi="impor-modal-rhk">${opsi}</select>`
+            ? `${aktif.jk ? `<div class="redup kecil" style="margin-bottom:4px;">DB saat ini: ${esc(row.jk || "(kosong)")}</div>` : ""}<select data-aksi="impor-modal-rhk">${opsi}</select>${tombolTambahRhk}`
             : row.field === "deskripsi"
               ? `<div class="teks-penuh">${esc(row.jk || "(kosong)")}</div><span class="redup kecil">${row.jk.length} karakter</span>`
               : esc(row.jk || "(kosong)");
@@ -567,6 +648,7 @@
       <div class="baris-ketat">
         <button type="button" class="kecil kedua" data-aksi="pindai-kalender" ${!allEvents.length ? "disabled" : ""}>Impor Massal Kalender OSDM</button>
         ${kerjaBelumDetail.length ? `<button type="button" class="kecil" data-aksi="ambil-detail-semua" ${keadaan.sedangAmbilDetail ? "disabled" : ""}>${keadaan.sedangAmbilDetail ? `Mengambil ${keadaan.progresDetail.selesai}/${keadaan.progresDetail.total}…` : `Ambil detail utuh ${kerjaBelumDetail.length} log OSDM`}</button>` : ""}
+        ${sinkronDrop.kandidatGabung.length ? `<button type="button" class="kecil" data-aksi="sinkron-rhk-dropdown" ${keadaan.sedangImpor ? "disabled" : ""}>Sinkronkan RHK &amp; Output OSDM (${esc(labelSinkronDrop || `${sinkronDrop.kandidatGabung.length} item`)})</button>` : ""}
       </div>
       <span class="redup kecil">Centang kolom yang ingin dipindahkan antar OSDM dan Jejak Kinerja.</span>
     </div>
@@ -1236,6 +1318,7 @@
       baris: {
         tanggal,
         rhkId,
+        indikatorTeks: !isHoliday && form.indikatorText ? form.indikatorText.trim().slice(0, 500) : null,
         isHoliday,
         namaAktivitas: form.namaAktivitas.slice(0, 300),
         deskripsi,
@@ -1314,6 +1397,7 @@
     return {
       tanggal: det?.tanggal || e.tanggal,
       rhkId: rhkTerpilih,
+      indikatorTeks: !isHoliday && det?.indikatorText ? det.indikatorText.trim().slice(0, 500) : null,
       isHoliday,
       namaAktivitas: (det?.namaAktivitas || e.namaAktivitas).slice(0, 300),
       deskripsi: (deskripsi || det?.namaAktivitas || e.namaAktivitas).slice(0, 2000),
@@ -1380,6 +1464,8 @@
     let indTeks = "";
     let indGroup = "";
     if (sel) {
+      const dropdownRhk = ekstrakDropdownRhkDariSelect(sel);
+      if (dropdownRhk.length) keadaan.portal.dropdownRhk = dropdownRhk;
       const optSelected = Array.from(sel.options || []).find((o) => o.selected || o.hasAttribute("selected")) || sel.options?.[sel.selectedIndex];
       indVal = optSelected?.value || sel.value || "";
       indTeks = indVal ? (optSelected?.textContent || "").trim() : "";
@@ -1490,6 +1576,15 @@
 
     const selIsHoliday = keadaan.kolomDipilih.rhkId ? isHolidayBaru : Boolean(jk?.isHoliday);
     const selRhkId = keadaan.kolomDipilih.rhkId ? rhkBaruId : jk?.rhkId || null;
+    const selIndikatorTeks = selIsHoliday
+      ? null
+      : keadaan.kolomDipilih.indikatorTeks
+        ? osdm.indikatorText
+          ? String(osdm.indikatorText).trim().slice(0, 500)
+          : null
+        : jk?.indikatorTeks
+          ? String(jk.indikatorTeks).trim().slice(0, 500)
+          : null;
     const qtyNum = osdm.kuantitas !== undefined && osdm.kuantitas !== null && String(osdm.kuantitas).trim() !== "" && !Number.isNaN(Number(osdm.kuantitas)) ? Number(osdm.kuantitas) : null;
     const selKuantitas = selIsHoliday ? null : keadaan.kolomDipilih.kuantitas ? qtyNum : jk?.kuantitas ?? null;
     const selSatuan = selIsHoliday ? null : keadaan.kolomDipilih.satuan ? (osdm.satuan ? String(osdm.satuan).slice(0, 50) : null) : jk?.satuan || null;
@@ -1500,6 +1595,7 @@
     const baris = {
       tanggal: selTanggal,
       rhkId: selRhkId,
+      indikatorTeks: selIndikatorTeks,
       isHoliday: selIsHoliday,
       namaAktivitas: selNama.slice(0, 300),
       deskripsi: String(selDesk || selNama).slice(0, 2000),
@@ -1513,6 +1609,7 @@
       namaAktivitas: "Nama Aktivitas",
       deskripsi: "Deskripsi",
       rhkId: "SKP / RHK",
+      indikatorTeks: "Output / Indikator SKP",
       kuantitas: "Kuantitas Output",
       satuan: "Satuan",
       linkBukti: "Link / Tautan",
@@ -1627,23 +1724,31 @@
   async function mintaTambahRhkGabung(daftarPortalRhk = null) {
     if (keadaan.sedangImpor) return;
     await segarkanDeteksiPortal();
-    const { tabelRhk, pegawai, tahunPortal } = keadaan.portal;
+    const { tabelRhk, dropdownRhk, pegawai, tahunPortal } = keadaan.portal;
     const d = keadaan.data;
-    const sumber = Array.isArray(daftarPortalRhk) && daftarPortalRhk.length
-      ? daftarPortalRhk
-      : tabelRhk.filter((p) => !d?.rhk?.length || !L.cocokkanRhkRealisasi(p.title, d.rhk));
-    if (!sumber.length) return info("Semua RHK dari tabel OSDM sudah ada di Rencana SKP aktif.");
+    let sumber = [];
+    if (Array.isArray(daftarPortalRhk) && daftarPortalRhk.length) {
+      sumber = daftarPortalRhk;
+    } else if (tabelRhk.length) {
+      sumber = L.ringkasSinkronDropdownRhk(tabelRhk, d?.rhk).kandidatGabung;
+    } else if (dropdownRhk.length) {
+      sumber = L.ringkasSinkronDropdownRhk(dropdownRhk, d?.rhk).kandidatGabung;
+    }
+    if (!sumber.length) return info("Semua RHK & Output dari OSDM sudah ada di Rencana SKP aktif.");
     const tahun = d?.tahun || tahunPortal || new Date().getFullYear();
+    const ringkas = L.ringkasSinkronDropdownRhk(sumber, d?.rhk);
 
     mintaKonfirmasiImpor({
-      judul: `Tambah ${sumber.length} RHK Baru ke DB`,
-      pesan: "RHK yang belum ada di Jejak Kinerja akan ditambahkan ke Rencana SKP aktif tanpa mengarsipkan atau menghapus RHK yang sudah ada.",
+      judul: `Sinkronkan ${sumber.length} RHK & Output ke DB`,
+      pesan: "RHK dan Output/Indikator dari OSDM yang belum ada di Jejak Kinerja akan ditambahkan ke Rencana SKP aktif tanpa mengarsipkan RHK yang sudah ada.",
       detail: [
         `Tahun Rencana SKP: ${tahun}`,
-        ...sumber.slice(0, 4).map((r) => `• ${r.jenis}: ${r.shortTitle || r.title}`),
+        ...(ringkas.rhkBaru ? [`RHK baru: ${ringkas.rhkBaru}`] : []),
+        ...(ringkas.rhkKurangOutput ? [`RHK dilengkapi output-nya: ${ringkas.rhkKurangOutput}`] : []),
+        ...sumber.slice(0, 4).map((r) => `• ${r.jenis}: ${r.shortTitle || r.title} (${(r.indikator || []).length} output)`),
         ...(sumber.length > 4 ? [`…dan ${sumber.length - 4} RHK lainnya`] : []),
       ],
-      labelYa: `Ya, Tambah ${sumber.length} RHK`,
+      labelYa: "Ya, Tambahkan ke DB",
       jalankan: async () => {
         const r = await kirim({
           aksi: "imporRhk",
@@ -1655,13 +1760,18 @@
             jenis: x.jenis,
             title: x.title,
             shortTitle: x.shortTitle,
-            penugasanDari: x.penugasanDari,
-            indikator: x.indikator,
+            penugasanDari: x.penugasanDari || [],
+            indikator: x.indikator || [],
           })),
         });
-        if (!r.ok) return info(r.data?.galat || "Gagal menambahkan RHK baru dari OSDM.");
+        if (!r.ok) return info(r.data?.galat || "Gagal menambahkan RHK & Output baru dari OSDM.");
         await muat(true);
-        info(`${r.data?.ditambahkan ?? sumber.length} RHK baru ditambahkan ke Rencana SKP aktif.`);
+        const tambahRhk = r.data?.ditambahkan ?? 0;
+        const tambahInd = r.data?.indikatorDitambahkan ?? 0;
+        const bagian = [];
+        if (tambahRhk) bagian.push(`${tambahRhk} RHK baru`);
+        if (tambahInd) bagian.push(`${tambahInd} output baru`);
+        info(bagian.length ? `${bagian.join(" dan ")} ditambahkan ke Rencana SKP aktif.` : "Semua RHK & Output OSDM sudah lengkap di DB.");
       },
     });
   }
@@ -1807,8 +1917,13 @@
       const jenis = el.dataset.jenis;
       keadaan.modalRhkPilihan = null;
       keadaan.bandingTarget = { jenis, id: el.dataset.id, portalId: el.dataset.portalId };
-      if (jenis === "kalender" && el.dataset.portalId && L.idLogKerjaDariEvent(el.dataset.portalId) && !keadaan.detailPortalCache[el.dataset.portalId]) {
-        ambilDetailLogOsdm(el.dataset.portalId).then(() => gambar());
+      let targetPid = el.dataset.portalId || null;
+      if (!targetPid && jenis === "log" && el.dataset.id) {
+        const l = logs().find((x) => x.id === el.dataset.id);
+        targetPid = l ? cariEventKalenderUntukLog(l)?.portalId || null : null;
+      }
+      if (targetPid && L.idLogKerjaDariEvent(targetPid) && !keadaan.detailPortalCache[targetPid]) {
+        ambilDetailLogOsdm(targetPid).then(() => gambar());
       }
       gambar();
     } else if (a === "ambil-detail-satu" && el.dataset.portalId) {
@@ -1876,7 +1991,18 @@
     } else if (a === "simpan-impor-kalender") mintaImporKalender();
     else if (a === "impor-rhk") mintaImporRhk();
     else if (a === "tambah-rhk-gabung") mintaTambahRhkGabung();
-    else if (a === "tambah-rhk-satuan") {
+    else if (a === "sinkron-rhk-dropdown") {
+      const { kandidatGabung } = L.ringkasSinkronDropdownRhk(keadaan.portal.dropdownRhk, keadaan.data?.rhk);
+      mintaTambahRhkGabung(kandidatGabung);
+    } else if (a === "tambah-rhk-dropdown-satu") {
+      const judul = L.normal(el.dataset.rhkTitle || "");
+      const target = keadaan.portal.dropdownRhk.find((r) => {
+        const nr = L.normal(r.title);
+        return nr === judul || (judul.length >= 20 && (nr.includes(judul) || judul.includes(nr)));
+      });
+      if (target) mintaTambahRhkGabung([target]);
+      else info("RHK OSDM tidak ditemukan pada daftar dropdown. Buka atau ambil detail log OSDM dulu.");
+    } else if (a === "tambah-rhk-satuan") {
       const target = keadaan.portal.tabelRhk.find((r) => r.code === el.dataset.portalCode);
       if (target) mintaTambahRhkGabung([target]);
     }
@@ -1959,6 +2085,7 @@
     if (r.ok) {
       keadaan.data = r.data;
       keadaan.tw = r.data.tw;
+      segarCocokCacheDetail();
       const targetIdx = keadaan.targetTanggal ? L.indeksUntukTanggal(r.data.logs, keadaan.targetTanggal) : -1;
       keadaan.targetTanggal = null;
       keadaan.idx = targetIdx !== -1 ? targetIdx : L.indeksAwal(r.data.logs);
@@ -2064,7 +2191,7 @@
       if (editable) editable.innerHTML = html;
     }
 
-    const libur = l.isHoliday || !l.rhkId;
+    const libur = Boolean(l.isHoliday);
     if (boleh("kuantitas")) setNilai(q("kuantitas_output"), libur || l.kuantitas == null ? "" : String(l.kuantitas));
     if (boleh("satuan")) setNilai(q("satuan_output"), libur ? "" : l.satuan || "");
     if (boleh("linkBukti")) setNilai(q("link"), libur ? "" : l.tautanBukti || "");
@@ -2075,11 +2202,13 @@
       if (libur) {
         setNilai(pilih, "");
         aksiHalaman({ aksi: "select2", selector: `#${p}_indikator`, value: "" });
+      } else if (!l.rhkId) {
+        catatan = " Log ini berstatus Menunggu RHK; pilih RHK secara manual di dropdown portal.";
       } else {
         const rhk = rhkDari(l.rhkId);
         const opsi = Array.from(pilih.options).map((o) => ({ value: o.value, text: o.text, group: bacaOptgroup(o) }));
         const ingat = await ingatanRhk();
-        const cocok = rhk ? L.cocokkanOpsiRhk(opsi, rhk, ingat[rhk.code]) : null;
+        const cocok = rhk ? L.cocokkanOpsiRhk(opsi, rhk, ingat[rhk.code], l.indikatorTeks) : null;
         if (cocok) {
           setNilai(pilih, cocok.value);
           aksiHalaman({ aksi: "select2", selector: `#${p}_indikator`, value: cocok.value });

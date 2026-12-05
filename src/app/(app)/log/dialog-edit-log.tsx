@@ -17,6 +17,7 @@ export interface LogItem {
   id: string;
   tanggal: string;
   rhk_id: string | null;
+  indikator_teks?: string | null;
   nama_aktivitas: string;
   deskripsi: string;
   kuantitas: number | null;
@@ -33,6 +34,7 @@ export interface RhkOption {
   code: string;
   short_title: string;
   title: string;
+  indikator?: string[];
   default_satuan?: string | null;
   link_bukti?: string | null;
 }
@@ -54,6 +56,7 @@ export function DialogEditLog({
 }: DialogEditLogProps) {
   const [tanggal, setTanggal] = useState("");
   const [rhkId, setRhkId] = useState("");
+  const [indikatorTeks, setIndikatorTeks] = useState("");
   const [namaAktivitas, setNamaAktivitas] = useState("");
   const [deskripsi, setDeskripsi] = useState("");
   const [kuantitas, setKuantitas] = useState<number>(1);
@@ -69,6 +72,7 @@ export function DialogEditLog({
       setTanggal(log.tanggal || "");
       // Log tanpa RHK (menunggu) tidak boleh diam-diam diberi RHK pertama; pengguna memilih sendiri.
       setRhkId(log.rhk_id || "");
+      setIndikatorTeks(log.indikator_teks || "");
       setNamaAktivitas(log.nama_aktivitas || "");
       setDeskripsi(log.deskripsi || "");
       setKuantitas(log.kuantitas ?? 1);
@@ -85,6 +89,7 @@ export function DialogEditLog({
       open &&
       (tanggal !== (log.tanggal || "") ||
         rhkId !== (log.rhk_id || "") ||
+        indikatorTeks !== (log.indikator_teks || "") ||
         namaAktivitas !== (log.nama_aktivitas || "") ||
         deskripsi !== (log.deskripsi || "") ||
         Number(kuantitas) !== (log.kuantitas ?? 1) ||
@@ -132,6 +137,7 @@ export function DialogEditLog({
         body: JSON.stringify({
           tanggal,
           rhkId: isHoliday ? null : rhkId || null,
+          indikatorTeks: isHoliday ? null : indikatorTeks.trim() || null,
           namaAktivitas,
           deskripsi,
           kuantitas: isHoliday ? null : Number(kuantitas),
@@ -237,6 +243,29 @@ export function DialogEditLog({
                   </option>
                 ))}
               </select>
+            </div>
+          )}
+
+          {!isHoliday && (
+            <div>
+              <label className="block text-[12px] font-medium text-slate-600 mb-1" htmlFor="edit-indikator">
+                Output / Indikator SKP (opsional)
+              </label>
+              <input
+                id="edit-indikator"
+                type="text"
+                maxLength={500}
+                list="daftar-indikator-edit"
+                value={indikatorTeks}
+                onChange={(e) => setIndikatorTeks(e.target.value)}
+                placeholder="Contoh: Laporan Kegiatan, SK Penugasan..."
+                className={inputClass}
+              />
+              <datalist id="daftar-indikator-edit">
+                {(rhkList.find((r) => r.id === rhkId)?.indikator ?? []).map((ind) => (
+                  <option key={ind} value={ind} />
+                ))}
+              </datalist>
             </div>
           )}
 

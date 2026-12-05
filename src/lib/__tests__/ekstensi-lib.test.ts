@@ -2,7 +2,12 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 type Lib = {
   normal: (s: string) => string;
-  cocokkanOpsiRhk: (o: { value: string; text: string; group?: string }[], r: { code: string; title: string; indikator: string[] }, ingatan?: string) => { value: string; cara: string } | null;
+  cocokkanOpsiRhk: (
+    o: { value: string; text: string; group?: string }[],
+    r: { code: string; title: string; indikator: string[] },
+    ingatan?: string,
+    targetIndikator?: string,
+  ) => { value: string; cara: string } | null;
   cocokkanRhkRealisasi: (j: string, r: { code: string; title: string }[]) => { code: string } | null;
   cocokkanRhkDariTeks: (t: string, r: { id: string; code: string; title: string; indikator: string[] }[], g?: string) => { id: string; code: string } | null;
   samaAktivitas: (a: string, b: string) => boolean;
@@ -62,6 +67,16 @@ type Lib = {
   ) => { field: string; label: string; osdm: string; jk: string; osdmKosong: boolean; jkKosong: boolean; berbeda: boolean }[];
   idLogKerjaDariEvent: (id: string) => string | null;
   indikasiTerpotongKalender: (teks: string) => boolean;
+  ringkasSinkronDropdownRhk: (
+    dropdownRhk: { code: string; jenis: string; title: string; indikator: string[] }[],
+    daftarRhk: { id: string; code: string; title: string; indikator: string[] }[],
+  ) => {
+    totalDropdown: number;
+    rhkBaru: number;
+    rhkKurangOutput: number;
+    totalOutputBaru: number;
+    kandidatGabung: { code: string; jenis: string; title: string; indikator: string[]; alasan: string }[];
+  };
 };
 let L: Lib;
 beforeAll(async () => {
@@ -161,6 +176,7 @@ describe("deteksi log harian dan penyaringan kalender", () => {
       tanggal: "2026-10-05",
       rhkId: "r1",
       rhkCode: "U-1",
+      indikatorTeks: "Jumlah SKS mata kuliah yang diampu per semester",
       namaAktivitas: "Mengajar kelas A",
       deskripsi: "Mengajar pertemuan 3",
       kuantitas: 2,
@@ -319,8 +335,13 @@ describe("deteksi log harian dan penyaringan kalender", () => {
       linkBukti: "https://drive.google.com/b",
     };
     const rincian = L.rincianBandingLog(logJk, formPortal, daftarRhk);
-    expect(rincian).toHaveLength(7);
+    expect(rincian).toHaveLength(8);
     expect(rincian.find((x) => x.field === "namaAktivitas")?.berbeda).toBe(false);
+    expect(rincian.find((x) => x.field === "indikatorTeks")).toMatchObject({
+      berbeda: true,
+      osdm: "Jumlah SKS mata kuliah",
+      jk: "",
+    });
     expect(rincian.find((x) => x.field === "deskripsi")).toMatchObject({
       berbeda: true,
       osdm: "Deskripsi lengkap resmi dari modal.",
@@ -382,8 +403,76 @@ describe("deteksi log harian dan penyaringan kalender", () => {
 
     const opsi = [
       { value: "k_1", text: "Laporan Kegiatan", group: "Tim Penyusun Rencana Pembelajaran Semester (RPS) PS Sarjana" },
-      { value: "k_2", text: "Laporan Kegiatan", group: "Tim Task Force Akreditasi Program Studi" },
+      { value: "k_2", text: "SK Penugasan", group: "Tim Task Force Akreditasi Program Studi" },
+      { value: "k_3", text: "Laporan Kegiatan", group: "Tim Task Force Akreditasi Program Studi" },
     ];
-    expect(L.cocokkanOpsiRhk(opsi, daftarRhk[1])?.value).toBe("k_2");
+    expect(L.cocokkanOpsiRhk(opsi, daftarRhk[1], "k_2", "Laporan Kegiatan")).toEqual({ value: "k_3", cara: "output" });
+    expect(L.cocokkanOpsiRhk(opsi, daftarRhk[1], "k_2")).toEqual({ value: "k_2", cara: "ingatan" });
+  });
+
+  it("menampilkan kuantitas/satuan/link/output pada log Menunggu RHK dan fallback deskripsi kalender", () => {
+    const daftarRhk = [
+      { id: "r-1", code: "T-1", shortTitle: "RPS", title: "Tim Penyusun RPS", indikator: ["Laporan Kegiatan"] },
+    ];
+    const logMenunggu = {
+      id: "l-wait",
+      tanggal: "2026-01-05",
+      rhkId: null,
+      indikatorTeks: "Laporan Kegiatan",
+      namaAktivitas: "Penyusunan Dokumen Akreditasi",
+      deskripsi: "Mengisi data LKPS prodi teknik sipil.",
+      kuantitas: 1,
+      satuan: "Dokumen Draf",
+      tautanBukti: "https://drive.google.com/drive/folders/abc",
+      isHoliday: false,
+    };
+    const evKalender = {
+      tanggal: "2026-01-05",
+      namaAktivitas: "Penyusunan Dokumen Akreditasi",
+      deskripsi: "Cuplikan deskripsi kalender OSDM...",
+      indikatorValue: "kualitatif_99",
+      indikatorGroup: "Tim Task Force Akreditasi Program Studi",
+      indikatorText: "Laporan Kegiatan",
+      kuantitas: "1",
+      satuan: "Dokumen Draf",
+      linkBukti: "https://drive.google.com/drive/folders/abc",
+    };
+
+    const rincian = L.rincianBandingLog(logMenunggu, evKalender, daftarRhk);
+    expect(rincian.find((x) => x.field === "deskripsi")?.osdm).toBe("Cuplikan deskripsi kalender OSDM...");
+    expect(rincian.find((x) => x.field === "kuantitas")).toMatchObject({ jk: "1", berbeda: false });
+    expect(rincian.find((x) => x.field === "satuan")).toMatchObject({ jk: "Dokumen Draf", berbeda: false });
+    expect(rincian.find((x) => x.field === "linkBukti")).toMatchObject({
+      jk: "https://drive.google.com/drive/folders/abc",
+      berbeda: false,
+    });
+    expect(rincian.find((x) => x.field === "indikatorTeks")).toMatchObject({
+      osdm: "Laporan Kegiatan",
+      jk: "Laporan Kegiatan",
+      berbeda: false,
+    });
+    expect(rincian.find((x) => x.field === "rhkId")).toMatchObject({ jk: "Menunggu RHK", berbeda: true });
+
+    const diffs = L.bandingkanLog(logMenunggu, evKalender, daftarRhk);
+    expect(diffs.find((d) => d.field === "rhkId")?.jk).toBe("Menunggu RHK");
+    expect(diffs.some((d) => d.field === "kuantitas" || d.field === "satuan" || d.field === "linkBukti")).toBe(false);
+  });
+
+  it("ringkasSinkronDropdownRhk mendeteksi RHK baru dan output yang belum ada di DB", () => {
+    const dropdownRhk = [
+      { code: "T-1", jenis: "Tambahan", title: "Tim Penyusun RPS", indikator: ["SK Penugasan", "Laporan Kegiatan"] },
+      { code: "T-2", jenis: "Tambahan", title: "Tim Task Force Akreditasi", indikator: ["SK Penugasan", "Laporan Kegiatan", "Hasil Akreditasi"] },
+    ];
+    const daftarRhk = [
+      { id: "r-1", code: "T-1", title: "Tim Penyusun RPS", indikator: ["Laporan Kegiatan"] },
+    ];
+    const ringkas = L.ringkasSinkronDropdownRhk(dropdownRhk, daftarRhk);
+    expect(ringkas.totalDropdown).toBe(2);
+    expect(ringkas.rhkBaru).toBe(1);
+    expect(ringkas.rhkKurangOutput).toBe(1);
+    expect(ringkas.totalOutputBaru).toBe(4);
+    expect(ringkas.kandidatGabung).toHaveLength(2);
+    expect(ringkas.kandidatGabung[0]).toMatchObject({ title: "Tim Penyusun RPS", indikator: ["SK Penugasan"], alasan: "output" });
+    expect(ringkas.kandidatGabung[1]).toMatchObject({ title: "Tim Task Force Akreditasi", alasan: "baru" });
   });
 });

@@ -91,17 +91,50 @@
     return [];
   }
 
+  function cocokkanTargetDiOpsi(daftarOpsi, target) {
+    const nt = normal(target);
+    if (!nt) return null;
+    const persis = daftarOpsi.find((o) => normal(o.text) === nt);
+    if (persis) return persis;
+    if (nt.length >= 10) {
+      const memuat = daftarOpsi.filter((o) => {
+        const no = normal(o.text);
+        return no.length >= 10 && (no.includes(nt) || nt.includes(no));
+      });
+      if (memuat.length === 1) return memuat[0];
+    }
+    let terbaik = null;
+    let skor = 0;
+    let seri = false;
+    for (const o of daftarOpsi) {
+      const s = mirip(o.text, target);
+      if (s > skor + 1e-9) {
+        terbaik = o;
+        skor = s;
+        seri = false;
+      } else if (Math.abs(s - skor) < 1e-9 && s > 0) {
+        seri = true;
+      }
+    }
+    return terbaik && skor >= 0.6 && !seri ? terbaik : null;
+  }
+
   /**
    * Pilih opsi dropdown RHK portal untuk satu RHK. Opsi portal berisi teks indikator RHK
    * dan dapat memiliki properti group (<optgroup label>).
-   * Urutan: pilihan yang diingat → grup RHK cocok → teks indikator persis → memuat/termuat → paling mirip.
+   * Urutan: output spesifik pada log → pilihan yang diingat → indikator persis/mirip di grup RHK → semua opsi.
    */
-  function cocokkanOpsiRhk(opsi, rhk, ingatan) {
+  function cocokkanOpsiRhk(opsi, rhk, ingatan, targetIndikator) {
     const sah = (opsi || []).filter((o) => o && o.value);
     if (!sah.length || !rhk) return null;
-    if (ingatan && sah.some((o) => o.value === ingatan)) return { value: ingatan, cara: "ingatan" };
-
     const opsiGrup = pilihOpsiSegrup(sah, rhk);
+    const ruangTarget = opsiGrup.length ? opsiGrup : sah;
+    if (targetIndikator) {
+      const tepat = cocokkanTargetDiOpsi(ruangTarget, targetIndikator);
+      if (tepat) return { value: tepat.value, cara: "output" };
+    }
+    if (ingatan && ruangTarget.some((o) => o.value === ingatan)) return { value: ingatan, cara: "ingatan" };
+
     if (opsiGrup.length) {
       const diGrup = cocokkanIndikatorDiOpsi(opsiGrup, rhk);
       if (diGrup) return diGrup;
@@ -332,7 +365,7 @@
     if (normal(deskPortal) !== normal(logJk.deskripsi)) {
       diffs.push({ field: "deskripsi", label: "Deskripsi", portal: deskPortal || "(kosong)", jk: logJk.deskripsi });
     }
-    const libur = Boolean(logJk.isHoliday || !logJk.rhkId);
+    const libur = Boolean(logJk.isHoliday);
     const rhkPortal = formPortal.indikatorValue
       ? cocokkanRhkDariTeks(formPortal.indikatorText, daftarRhk, formPortal.indikatorGroup)
       : null;
@@ -349,8 +382,20 @@
         field: "rhkId",
         label: "SKP/RHK",
         portal: labelPortalRhk || "(belum dipilih)",
-        jk: rhkJk ? rhkJk.code : logJk.rhkCode || "(RHK)",
+        jk: !logJk.rhkId ? "Menunggu RHK" : rhkJk ? rhkJk.code : logJk.rhkCode || "(RHK)",
       });
+    }
+    if (!libur) {
+      const indPortal = formPortal.indikatorValue ? String(formPortal.indikatorText || "").trim() : "";
+      const indJk = String(logJk.indikatorTeks || "").trim();
+      if (indPortal && normal(indPortal) !== normal(indJk)) {
+        diffs.push({
+          field: "indikatorTeks",
+          label: "Output / Indikator SKP",
+          portal: indPortal,
+          jk: indJk || "(kosong)",
+        });
+      }
     }
     const qPortal = formPortal.kuantitas !== undefined && formPortal.kuantitas !== null && String(formPortal.kuantitas).trim() !== ""
       ? Number(formPortal.kuantitas)
@@ -611,10 +656,10 @@
     const aktOsdm = formPortal ? String(formPortal.namaAktivitas || "").trim() : "";
     const aktJk = logJk ? String(logJk.namaAktivitas || "").trim() : "";
 
-    const deskOsdm = formPortal ? htmlKeTeks(formPortal.deskripsiHtml || formPortal.deskripsiTeks || "") : "";
+    const deskOsdm = formPortal ? htmlKeTeks(formPortal.deskripsiHtml || formPortal.deskripsiTeks || formPortal.deskripsi || "") : "";
     const deskJk = logJk ? String(logJk.deskripsi || "").trim() : "";
 
-    const liburJk = logJk ? Boolean(logJk.isHoliday || !logJk.rhkId) : false;
+    const liburJk = logJk ? Boolean(logJk.isHoliday) : false;
     const rhkJkObj = logJk && logJk.rhkId ? (daftarRhk || []).find((r) => r.id === logJk.rhkId) : null;
     const labelRhkJk = !logJk
       ? ""
@@ -635,10 +680,14 @@
       : formPortal.isHoliday
         ? "Hari Libur / Cuti"
         : rhkOsdmObj
-          ? `${rhkOsdmObj.code} · ${formPortal.indikatorText || rhkOsdmObj.shortTitle || rhkOsdmObj.title}`
-          : formPortal.indikatorGroup
-            ? `${formPortal.indikatorGroup}${formPortal.indikatorText ? ` · ${formPortal.indikatorText}` : ""}`
-            : formPortal.indikatorText || "";
+          ? `${rhkOsdmObj.code} · ${rhkOsdmObj.shortTitle || rhkOsdmObj.title}`
+          : formPortal.indikatorGroup || formPortal.indikatorText || "";
+
+    const indOsdm =
+      formPortal && !formPortal.isHoliday && formPortal.indikatorValue
+        ? String(formPortal.indikatorText || "").trim()
+        : "";
+    const indJk = !logJk || liburJk ? "" : String(logJk.indikatorTeks || "").trim();
 
     const qOsdmRaw =
       formPortal && formPortal.kuantitas !== undefined && formPortal.kuantitas !== null && String(formPortal.kuantitas).trim() !== ""
@@ -657,7 +706,7 @@
         ? false
         : liburJk
           ? !formPortal.indikatorValue && !formPortal.rhkId
-          : Boolean(rhkOsdmObj && rhkOsdmObj.id === logJk.rhkId);
+          : Boolean(logJk.rhkId && rhkOsdmObj && rhkOsdmObj.id === logJk.rhkId);
 
     const qOsdmNum = qOsdmRaw !== "" && !Number.isNaN(Number(qOsdmRaw)) ? Number(qOsdmRaw) : null;
     const qJkNum = qJkRaw !== "" && !Number.isNaN(Number(qJkRaw)) ? Number(qJkRaw) : null;
@@ -677,6 +726,7 @@
       buat("namaAktivitas", "Nama Aktivitas", aktOsdm, aktJk, normal(aktOsdm) === normal(aktJk)),
       buat("deskripsi", "Deskripsi", deskOsdm, deskJk, normal(deskOsdm) === normal(deskJk)),
       buat("rhkId", "SKP / RHK", labelRhkOsdm, labelRhkJk, rhkSama),
+      buat("indikatorTeks", "Output / Indikator SKP", indOsdm, indJk, normal(indOsdm) === normal(indJk)),
       buat("kuantitas", "Kuantitas Output", qOsdmRaw, qJkRaw, qOsdmNum === qJkNum),
       buat("satuan", "Satuan", satOsdm, satJk, normal(satOsdm) === normal(satJk)),
       buat("linkBukti", "Link / Tautan", linkOsdm, linkJk, linkOsdm === linkJk),
@@ -760,6 +810,43 @@
     };
   }
 
+  /** Ringkas RHK & Output dari dropdown portal OSDM yang belum ada di DB Jejak Kinerja. */
+  function ringkasSinkronDropdownRhk(dropdownRhk, daftarRhk) {
+    const sumber = Array.isArray(dropdownRhk) ? dropdownRhk : [];
+    const daftar = Array.isArray(daftarRhk) ? daftarRhk : [];
+    const kandidatGabung = [];
+    let rhkBaru = 0;
+    let rhkKurangOutput = 0;
+    let totalOutputBaru = 0;
+
+    for (const p of sumber) {
+      if (!p || !p.title) continue;
+      const indPortal = Array.isArray(p.indikator) ? p.indikator.map((x) => String(x || "").trim()).filter(Boolean) : [];
+      const cocok = cocokkanRhkRealisasi(p.title, daftar);
+      if (!cocok) {
+        rhkBaru++;
+        totalOutputBaru += indPortal.length;
+        kandidatGabung.push({ ...p, indikator: indPortal, alasan: "baru" });
+        continue;
+      }
+      const setAda = new Set((cocok.indikator || []).map((x) => normal(x)).filter(Boolean));
+      const hilang = indPortal.filter((x) => !setAda.has(normal(x)));
+      if (hilang.length) {
+        rhkKurangOutput++;
+        totalOutputBaru += hilang.length;
+        kandidatGabung.push({ ...p, indikator: hilang, alasan: "output" });
+      }
+    }
+
+    return {
+      totalDropdown: sumber.length,
+      rhkBaru,
+      rhkKurangOutput,
+      totalOutputBaru,
+      kandidatGabung,
+    };
+  }
+
   globalThis.JKLib = {
     normal,
     mirip,
@@ -786,5 +873,6 @@
     ekstrakRhkDanRealisasiDariBaris,
     statusSinkronLog,
     statusSinkronRealisasi,
+    ringkasSinkronDropdownRhk,
   };
 })();

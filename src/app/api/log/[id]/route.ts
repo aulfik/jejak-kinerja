@@ -8,6 +8,7 @@ const MasukanEdit = z
   .object({
     tanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     rhkId: z.string().uuid().nullable().optional(),
+    indikatorTeks: z.string().trim().max(500).nullable().optional(),
     namaAktivitas: z.string().trim().min(1).max(300),
     deskripsi: z.string().trim().min(10).max(4000),
     kuantitas: z.number().nullable().optional(),
@@ -48,6 +49,9 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     .update(
       {
         rhk_id: rhk.rhkId,
+        ...(m.indikatorTeks !== undefined || m.isHoliday
+          ? { indikator_teks: m.isHoliday ? null : m.indikatorTeks || null }
+          : {}),
         menunggu_rhk: rhk.menunggu,
         tanggal: m.tanggal,
         nama_aktivitas: m.namaAktivitas,

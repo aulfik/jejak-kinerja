@@ -43,7 +43,7 @@ export async function GET(request: Request) {
   const [{ data: logs }, { data: ringkasTahun }, { data: realisasi }] = await Promise.all([
     supabase
       .from("logs")
-      .select("id, tanggal, rhk_id, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung, link_bukti, is_holiday, diinput_portal_at")
+      .select("id, tanggal, rhk_id, indikator_teks, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung, link_bukti, is_holiday, diinput_portal_at")
       .gte("tanggal", mulai)
       .lte("tanggal", batas)
       .order("tanggal")
@@ -78,6 +78,7 @@ export async function GET(request: Request) {
         tanggal: l.tanggal,
         rhkId: l.rhk_id,
         rhkCode: r?.code ?? null,
+        indikatorTeks: l.indikator_teks ?? null,
         namaAktivitas: l.nama_aktivitas,
         deskripsi: l.deskripsi,
         kuantitas: l.kuantitas,

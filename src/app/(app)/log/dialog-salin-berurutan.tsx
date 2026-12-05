@@ -112,6 +112,9 @@ export function DialogSalinBerurutan({
           label: "Rencana Hasil Kerja (RHK)",
           value: rhk ? `${rhk.code} — ${rhk.short_title || rhk.title}` : "RHK Umum",
         },
+        ...(activeLog.indikator_teks
+          ? [{ key: "indikator", label: "Output / Indikator SKP", value: activeLog.indikator_teks }]
+          : []),
         { key: "aktivitas", label: "Nama Aktivitas", value: activeLog.nama_aktivitas },
         { key: "deskripsi", label: "Deskripsi Rincian", value: activeLog.deskripsi },
         {
