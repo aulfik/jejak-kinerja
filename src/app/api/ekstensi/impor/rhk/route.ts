@@ -24,6 +24,7 @@ const Masukan = z.object({
       jabatan: z.string().trim().max(150).nullable().optional().default(null),
       unitKerja: z.string().trim().max(200).nullable().optional().default(null),
     })
+    .nullable()
     .optional(),
   rhk: z.array(RhkPortal).min(1).max(100),
 });

@@ -208,7 +208,8 @@ const aksi = {
   },
 
   async imporRhk({ tahun, pegawai, rhk, mode }) {
-    const payload = { tahun, pegawai, rhk };
+    const payload = { tahun, rhk };
+    if (pegawai) payload.pegawai = pegawai;
     if (mode) payload.mode = mode;
     const r = await api("/api/ekstensi/impor/rhk", {
       method: "POST",

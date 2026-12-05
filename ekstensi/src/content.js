@@ -301,7 +301,6 @@
     deteksiBerjalan = true;
     try {
       const formSebelumnya = Boolean(keadaan.portal.form);
-      const dropdownSebelumnya = keadaan.portal.dropdownRhk || [];
       const modal = modalTerbuka("#modalUbah") || modalTerbuka("#modalTambah");
       const deskripsiSelector = modal ? `#${modal.id === "modalUbah" ? "update" : "create"}_deskripsi` : null;
       const bridge = await bacaBridge({ deskripsiSelector });
@@ -310,7 +309,7 @@
       const activeEvents = Array.isArray(bridge.activeEvents) ? bridge.activeEvents : [];
       const allEvents = Array.isArray(bridge.calendarEvents) ? bridge.calendarEvents : [];
       const { tabelRhk, pegawai, tahunPortal } = bacaTabelPortal();
-      const dropdownRhk = form?.dropdownRhk?.length ? form.dropdownRhk : dropdownSebelumnya;
+      const dropdownRhk = form?.dropdownRhk?.length ? form.dropdownRhk : keadaan.portal.dropdownRhk || [];
 
       keadaan.portal = {
         modalMode: form ? form.mode : null,
@@ -1754,7 +1753,7 @@
           aksi: "imporRhk",
           mode: "gabung",
           tahun,
-          pegawai,
+          ...(pegawai ? { pegawai } : {}),
           rhk: sumber.map((x) => ({
             code: x.code,
             jenis: x.jenis,
@@ -1765,6 +1764,7 @@
           })),
         });
         if (!r.ok) return info(r.data?.galat || "Gagal menambahkan RHK & Output baru dari OSDM.");
+        keadaan.modalRhkPilihan = null;
         await muat(true);
         const tambahRhk = r.data?.ditambahkan ?? 0;
         const tambahInd = r.data?.indikatorDitambahkan ?? 0;
@@ -1800,7 +1800,7 @@
           aksi: "imporRhk",
           mode: "ganti",
           tahun,
-          pegawai,
+          ...(pegawai ? { pegawai } : {}),
           rhk: tabelRhk.map((x) => ({
             code: x.code,
             jenis: x.jenis,
