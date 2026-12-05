@@ -91,21 +91,21 @@ export function TautanSosial({
   }
 
   return (
-    <div className={`flex flex-wrap items-center gap-2 ${className}`} role="list" aria-label="Tautan media sosial">
+    <ul className={`flex flex-wrap items-center gap-2 ${className}`} aria-label="Tautan media sosial">
       {items.map((item) => (
-        <a
-          key={item.id}
-          role="listitem"
-          href={item.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={`${item.nama} Jejak Kinerja (buka di tab baru)`}
-          title={`${item.nama} — ${item.keterangan}`}
-          className="inline-flex size-8 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900"
-        >
-          <IkonSosial id={item.id} className="size-4" />
-        </a>
+        <li key={item.id}>
+          <a
+            href={item.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`${item.nama} Jejak Kinerja (buka di tab baru)`}
+            title={`${item.nama} — ${item.keterangan}`}
+            className="inline-flex size-8 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900"
+          >
+            <IkonSosial id={item.id} className="size-4" />
+          </a>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }
