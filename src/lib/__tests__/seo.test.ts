@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
@@ -28,6 +28,15 @@ import {
 } from "@/lib/seo";
 
 describe("helper SEO & metadata terstruktur", () => {
+  const envSosialAsli = {
+    ig: process.env.NEXT_PUBLIC_URL_INSTAGRAM,
+  };
+
+  afterEach(() => {
+    if (envSosialAsli.ig === undefined) delete process.env.NEXT_PUBLIC_URL_INSTAGRAM;
+    else process.env.NEXT_PUBLIC_URL_INSTAGRAM = envSosialAsli.ig;
+  });
+
   it("membentuk urlPublik tanpa trailing slash kecuali root", () => {
     expect(urlPublik("/")).toBe(`${BASE_URL_SEO}/`);
     expect(urlPublik("")).toBe(`${BASE_URL_SEO}/`);
@@ -52,11 +61,20 @@ describe("helper SEO & metadata terstruktur", () => {
       siteName: "Jejak Kinerja",
       locale: "id_ID",
       type: "article",
+      images: [
+        {
+          url: "/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: "Judul Uji",
+        },
+      ],
     });
     expect(meta.twitter).toMatchObject({
       card: "summary_large_image",
       title: "Judul Uji",
       description: "Deskripsi uji",
+      images: ["/opengraph-image"],
     });
   });
 
@@ -77,9 +95,15 @@ describe("helper SEO & metadata terstruktur", () => {
   });
 
   it("menghasilkan skema JSON-LD WebSite, SoftwareApplication, Breadcrumb, Artikel, Glosarium, dan HowTo yang sah", () => {
+    process.env.NEXT_PUBLIC_URL_INSTAGRAM = "https://instagram.com/jejakkinerja";
+
     const web = jsonLdWebSite();
     expect(web["@type"]).toBe("WebSite");
     expect(web.inLanguage).toBe("id-ID");
+    expect(web.publisher).toMatchObject({
+      "@type": "Organization",
+      sameAs: expect.arrayContaining(["https://instagram.com/jejakkinerja"]),
+    });
 
     const app = jsonLdSoftwareApplication();
     expect(app["@type"]).toBe("SoftwareApplication");
@@ -118,6 +142,7 @@ describe("helper SEO & metadata terstruktur", () => {
     expect(kontak["@type"]).toBe("ContactPage");
     expect(kontak.mainEntity).toMatchObject({
       "@type": "Organization",
+      sameAs: expect.arrayContaining(["https://instagram.com/jejakkinerja"]),
       contactPoint: {
         "@type": "ContactPoint",
         email: "halo@jejakkinerja.id",

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { KREDIT_AWAL, PAKET_KREDIT } from "@/lib/kredit";
+import { bacaTautanSosial } from "@/lib/sosial";
 
 const FALLBACK_BASE_URL = "https://jejakkinerja.id";
 
@@ -22,6 +23,10 @@ export function urlPublik(jalur: string): string {
   }
   const denganSlash = bersih.startsWith("/") ? bersih : `/${bersih}`;
   return `${BASE_URL_SEO}${denganSlash.replace(/\/+$/, "")}`;
+}
+
+function daftarSameAs(): string[] {
+  return bacaTautanSosial().map((s) => s.url);
 }
 
 export function buatMetadataPublik({
@@ -47,11 +52,20 @@ export function buatMetadataPublik({
       siteName: "Jejak Kinerja",
       locale: "id_ID",
       type: tipe,
+      images: [
+        {
+          url: "/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: judul,
+        },
+      ],
     },
     twitter: {
       card: "summary_large_image",
       title: judul,
       description: deskripsi,
+      images: ["/opengraph-image"],
     },
   };
 }
@@ -64,6 +78,7 @@ export function serialisasiJsonLd(data: Record<string, unknown> | Record<string,
 }
 
 export function jsonLdWebSite(): Record<string, unknown> {
+  const sameAs = daftarSameAs();
   return {
     "@context": "https://schema.org",
     "@type": "WebSite",
@@ -72,6 +87,12 @@ export function jsonLdWebSite(): Record<string, unknown> {
     inLanguage: "id-ID",
     description:
       "Asisten AI untuk ASN dan dosen: ceritakan kegiatan harian, dapatkan draf log harian SKP dan narasi realisasi per RHK siap salin ke e-Kinerja.",
+    publisher: {
+      "@type": "Organization",
+      name: "Jejak Kinerja",
+      url: urlPublik("/"),
+      ...(sameAs.length > 0 ? { sameAs } : {}),
+    },
   };
 }
 
@@ -137,6 +158,7 @@ export function jsonLdBreadcrumb(items: readonly { nama: string; jalur: string }
 }
 
 export function jsonLdContactPage(email?: string | null): Record<string, unknown> {
+  const sameAs = daftarSameAs();
   const contactPoint = email
     ? {
         contactPoint: {
@@ -158,6 +180,7 @@ export function jsonLdContactPage(email?: string | null): Record<string, unknown
       "@type": "Organization",
       name: "Jejak Kinerja",
       url: urlPublik("/"),
+      ...(sameAs.length > 0 ? { sameAs } : {}),
       ...contactPoint,
     },
   };
@@ -173,6 +196,7 @@ export function jsonLdArtikel({
   jalur: string;
 }): Record<string, unknown> {
   const url = urlPublik(jalur);
+  const sameAs = daftarSameAs();
   return {
     "@context": "https://schema.org",
     "@type": "Article",
@@ -190,6 +214,7 @@ export function jsonLdArtikel({
       "@type": "Organization",
       name: "Jejak Kinerja",
       url: urlPublik("/"),
+      ...(sameAs.length > 0 ? { sameAs } : {}),
     },
   };
 }

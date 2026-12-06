@@ -6,9 +6,9 @@ import { FITUR } from "@/lib/fitur";
 import { buatMetadataPublik, jsonLdBreadcrumb } from "@/lib/seo";
 
 export const metadata = buatMetadataPublik({
-  judul: "Fitur Jejak Kinerja · Catat AI, Realisasi, Telegram, Ekstensi & MCP",
+  judul: "Fitur Jejak Kinerja · AI SKP, Telegram, Ekstensi & MCP",
   deskripsi:
-    "Ringkasan fitur Jejak Kinerja untuk ASN dan dosen: mencatat kegiatan lewat web, Bot Telegram, dan Server MCP, menyusun narasi realisasi per RHK, serta mengisi portal e-Kinerja dengan Ekstensi Chrome.",
+    "Catat kegiatan harian lewat web, Bot Telegram, dan Server MCP, susun realisasi SKP per RHK, lalu isi portal e-Kinerja dengan Ekstensi Chrome.",
   jalur: "/fitur",
 });
 

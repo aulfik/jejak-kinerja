@@ -8,8 +8,9 @@ import { buatMetadataPublik, jsonLdBreadcrumb } from "@/lib/seo";
 import { CariBantuan } from "./cari-bantuan";
 
 export const metadata = buatMetadataPublik({
-  judul: "Pusat Bantuan · Jejak Kinerja",
-  deskripsi: "Panduan memakai Jejak Kinerja: impor Rencana SKP, mencatat kegiatan, realisasi, kredit, dan ekstensi portal.",
+  judul: "Pusat Bantuan SKP & e-Kinerja · Jejak Kinerja",
+  deskripsi:
+    "Panduan lengkap memakai Jejak Kinerja: impor Rencana SKP, catat log harian, realisasi triwulan, Bot Telegram, Server MCP, dan ekstensi portal.",
   jalur: "/bantuan",
 });
 

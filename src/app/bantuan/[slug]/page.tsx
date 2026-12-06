@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const a = ambilArtikel((await params).slug);
   return a
     ? buatMetadataPublik({
-        judul: `${a.judul} · Bantuan Jejak Kinerja`,
+        judul: `${a.judul} · Jejak Kinerja`,
         deskripsi: a.ringkasan,
         jalur: `/bantuan/${a.slug}`,
         tipe: "article",

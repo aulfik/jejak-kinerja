@@ -129,12 +129,20 @@ export function generateStaticParams() {
   return FITUR.map((f) => ({ slug: f.slug }));
 }
 
+const JUDUL_SEO_FITUR: Record<string, string> = {
+  catat: "Catat Log Harian SKP dengan AI · Jejak Kinerja",
+  realisasi: "Susun Narasi Realisasi SKP Per RHK · Jejak Kinerja",
+  telegram: "Bot Telegram Pencatat Log SKP · Jejak Kinerja",
+  ekstensi: "Ekstensi Chrome Pengisi Portal e-Kinerja · Jejak Kinerja",
+  mcp: "Server MCP SKP untuk Claude & ChatGPT · Jejak Kinerja",
+};
+
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const f = FITUR.find((x) => x.slug === slug);
   return f
     ? buatMetadataPublik({
-        judul: `${f.nama} · Jejak Kinerja`,
+        judul: JUDUL_SEO_FITUR[f.slug] ?? `${f.nama} · Jejak Kinerja`,
         deskripsi: f.ringkasan,
         jalur: `/fitur/${f.slug}`,
       })

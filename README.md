@@ -96,6 +96,7 @@ Untuk transkripsi audio server fallback (`POST /api/catat/transkrip` & *voice no
 - **Panduan Uji Manual Inti (Dari Nol):** [docs/UJI-MANUAL.md](docs/UJI-MANUAL.md)
 - **Panduan Operasional Admin & SQL:** [docs/ADMIN.md](docs/ADMIN.md)
 - **Panduan Deploy Produksi (Supabase Cloud, VPS, Vercel):** [docs/DEPLOY.md](docs/DEPLOY.md)
+- **Rencana Media Sosial, Materi Kampanye 2026–2027 & Audit SEO:** [docs/MARKETING-2026-2027.md](docs/MARKETING-2026-2027.md)
 - **Dokumentasi Ekstensi Chrome:** [ekstensi/README.md](ekstensi/README.md)
 
 ---
