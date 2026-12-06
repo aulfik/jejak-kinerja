@@ -1,12 +1,14 @@
 import { asalPublik } from "@/lib/asal";
 import { daftarArtikel } from "@/lib/bantuan";
 import { FITUR } from "@/lib/fitur";
+import { bacaEmailKontak } from "@/lib/kontak";
 import { KREDIT_AWAL, PAKET_KREDIT, rupiah } from "@/lib/kredit";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const origin = asalPublik(request);
+  const emailKontak = bacaEmailKontak();
   const daftarPaket = PAKET_KREDIT.map(
     (p) => `${p.nama}: ${rupiah(p.harga)} untuk ${p.kredit.toLocaleString("id-ID")} kredit`,
   ).join("; ");
@@ -35,7 +37,7 @@ ${daftarHalamanFitur}
 - [Pusat Bantuan](${origin}/bantuan): Panduan langkah demi langkah dan pencarian artikel.
 - [Daftar Istilah Kinerja](${origin}/bantuan/istilah): Glosarium istilah RHK, IKI, Triwulan, Satuan, Bukti Dukung, dan Bahasa Hasil.
 - [Tentang](${origin}/tentang): Prinsip produk, lisensi AGPL-3.0, dan batasan layanan.
-- [Kontak](${origin}/kontak): Kanal CS Telegram, WhatsApp Bisnis, GitHub, dan formulir laporan masalah.
+- [Kontak](${origin}/kontak): Kanal CS Telegram, WhatsApp Bisnis${emailKontak ? `, Email resmi (${emailKontak})` : ""}, GitHub, dan formulir laporan masalah.
 - [Kebijakan Privasi](${origin}/privasi): Isolasi basis data RLS, redaksi NIP 18 digit otomatis, dan kebijakan Google Drive (drive.file).
 - [Syarat Layanan](${origin}/syarat): Ketentuan layanan cloud, paket kredit, dan tanggung jawab verifikasi pengguna.
 - [Peta Situs XML](${origin}/sitemap.xml): Daftar kanonis seluruh halaman publik yang dapat diindeks.

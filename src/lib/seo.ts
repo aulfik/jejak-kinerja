@@ -136,6 +136,33 @@ export function jsonLdBreadcrumb(items: readonly { nama: string; jalur: string }
   };
 }
 
+export function jsonLdContactPage(email?: string | null): Record<string, unknown> {
+  const contactPoint = email
+    ? {
+        contactPoint: {
+          "@type": "ContactPoint",
+          contactType: "customer support",
+          email,
+          availableLanguage: "Indonesian",
+        },
+      }
+    : {};
+
+  return {
+    "@context": "https://schema.org",
+    "@type": "ContactPage",
+    name: "Kontak Jejak Kinerja",
+    url: urlPublik("/kontak"),
+    inLanguage: "id-ID",
+    mainEntity: {
+      "@type": "Organization",
+      name: "Jejak Kinerja",
+      url: urlPublik("/"),
+      ...contactPoint,
+    },
+  };
+}
+
 export function jsonLdArtikel({
   judul,
   deskripsi,

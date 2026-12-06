@@ -6,6 +6,7 @@ import { LogoJejakKinerja } from "@/components/logo";
 import { SidebarPublik } from "@/components/sidebar-publik";
 import { TautanSosial } from "@/components/tautan-sosial";
 import { daftarArtikel } from "@/lib/bantuan";
+import { bacaEmailKontak, tautanEmail } from "@/lib/kontak";
 import { bacaTautanSosial } from "@/lib/sosial";
 
 const MENU = [
@@ -55,6 +56,8 @@ export function HalamanPublik({ children, lebar = "max-w-3xl" }: { children: Rea
 
 export function KakiPublik({ lebar = "max-w-5xl" }: { lebar?: string } = {}) {
   const sosial = bacaTautanSosial();
+  const emailKontak = bacaEmailKontak();
+  const linkEmail = tautanEmail(emailKontak);
   return (
     <footer className="border-t border-slate-200 bg-slate-50 px-5 py-9 text-[12px] text-slate-600">
       <div className={`jk-wadah-publik mx-auto space-y-5 ${lebar}`}>
@@ -64,6 +67,16 @@ export function KakiPublik({ lebar = "max-w-5xl" }: { lebar?: string } = {}) {
               <LogoJejakKinerja ukuran="sm" />
             </Link>
             <p className="text-[12px] text-slate-500">Asisten log harian SKP &amp; realisasi untuk ASN dan dosen.</p>
+            {emailKontak && linkEmail && (
+              <p className="text-[12px]">
+                <a
+                  href={linkEmail}
+                  className="font-medium text-slate-700 underline-offset-2 hover:text-slate-900 hover:underline"
+                >
+                  {emailKontak}
+                </a>
+              </p>
+            )}
           </div>
           <TautanSosial items={sosial} varian="ringkas" />
         </div>

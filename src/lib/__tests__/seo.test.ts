@@ -17,6 +17,7 @@ import {
   ekstrakFaqDariMarkdown,
   jsonLdArtikel,
   jsonLdBreadcrumb,
+  jsonLdContactPage,
   jsonLdFaqPage,
   jsonLdGlosarium,
   jsonLdHowTo,
@@ -112,6 +113,16 @@ describe("helper SEO & metadata terstruktur", () => {
     });
     expect(howTo["@type"]).toBe("HowTo");
     expect((howTo.step as Array<{ position: number }>)[1].position).toBe(2);
+
+    const kontak = jsonLdContactPage("halo@jejakkinerja.id");
+    expect(kontak["@type"]).toBe("ContactPage");
+    expect(kontak.mainEntity).toMatchObject({
+      "@type": "Organization",
+      contactPoint: {
+        "@type": "ContactPoint",
+        email: "halo@jejakkinerja.id",
+      },
+    });
   });
 
   it("mengekstrak pasangan tanya-jawab dari konten/bantuan/10-faq.md", () => {
@@ -207,6 +218,7 @@ describe("helper SEO & metadata terstruktur", () => {
     expect(teks).toContain("/fitur/telegram");
     expect(teks).toContain("/fitur/mcp");
     expect(teks).toContain("/bantuan/istilah");
+    expect(teks).toContain("halo@jejakkinerja.id");
     expect(teks).toContain("11-contoh-log-harian-skp");
     expect(teks).toContain("12-panduan-narasi-realisasi-triwulan");
     expect(teks).toContain("13-bukti-dukung-skp-google-drive");

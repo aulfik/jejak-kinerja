@@ -32,6 +32,31 @@ export function tautanTelegram(handle?: string | null, pesan?: string): string |
   return `https://t.me/${bersih}${q}`;
 }
 
+export const EMAIL_KONTAK_BAWAAN = "halo@jejakkinerja.id";
+
+export function bersihkanEmailKontak(email?: string | null): string | null {
+  const bersih = email?.trim() ?? "";
+  if (!bersih || bersih === "-" || bersih.toLowerCase() === "off") return null;
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(bersih) ? bersih : null;
+}
+
+export function bacaEmailKontak(): string | null {
+  const mentah = process.env.NEXT_PUBLIC_EMAIL_KONTAK;
+  if (mentah === undefined || mentah.trim() === "") {
+    return EMAIL_KONTAK_BAWAAN;
+  }
+  return bersihkanEmailKontak(mentah);
+}
+
+export function tautanEmail(email?: string | null, subjek?: string, isi?: string): string | null {
+  const bersih = bersihkanEmailKontak(email);
+  if (!bersih) return null;
+  const params: string[] = [];
+  if (subjek?.trim()) params.push(`subject=${encodeURIComponent(subjek.trim())}`);
+  if (isi?.trim()) params.push(`body=${encodeURIComponent(isi.trim())}`);
+  return params.length > 0 ? `mailto:${bersih}?${params.join("&")}` : `mailto:${bersih}`;
+}
+
 export function bacaKontakAdmin(): { telegram: string | null; wa: string | null } {
   return {
     telegram: bersihkanHandleTelegram(process.env.NEXT_PUBLIC_TELEGRAM_ADMIN ?? null),

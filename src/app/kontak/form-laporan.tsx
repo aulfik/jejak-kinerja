@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { tautanTelegram, tautanWa } from "@/lib/kontak";
+import { tautanEmail, tautanTelegram, tautanWa } from "@/lib/kontak";
 
 const JENIS = ["Ada yang tidak berfungsi", "Hasil AI keliru", "Kredit atau pembayaran", "Usulan fitur", "Lainnya"];
 
@@ -9,10 +9,12 @@ const JENIS = ["Ada yang tidak berfungsi", "Hasil AI keliru", "Kredit atau pemba
 export function FormLaporan({
   telegram,
   wa,
+  email,
   githubIsu,
 }: {
   telegram?: string | null;
   wa: string | null;
+  email?: string | null;
   githubIsu?: string | null;
 }) {
   const [jenis, setJenis] = useState(JENIS[0]);
@@ -22,6 +24,11 @@ export function FormLaporan({
   const siap = isi.trim().length >= 10;
   const linkTelegram = tautanTelegram(telegram, teks);
   const linkWa = tautanWa(wa, teks);
+  const linkEmail = tautanEmail(
+    email,
+    `[${jenis}] ${halaman.trim() || "Laporan Jejak Kinerja"}`,
+    teks,
+  );
   const linkGithub =
     githubIsu && siap
       ? `${githubIsu}/new?title=${encodeURIComponent(`[${jenis}] ${halaman.trim() || "Laporan pengguna"}`)}&body=${encodeURIComponent(isi.trim())}`
@@ -82,7 +89,17 @@ export function FormLaporan({
         >
           Kirim lewat WhatsApp
         </button>
-        {!linkTelegram && !linkWa && linkGithub && (
+        <button
+          type="button"
+          disabled={!linkEmail || !siap}
+          onClick={() => {
+            if (linkEmail && siap) window.location.href = linkEmail;
+          }}
+          className="rounded-md border border-slate-200 bg-white px-4 py-2 text-[14px] font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          Kirim lewat Email
+        </button>
+        {!linkTelegram && !linkWa && !linkEmail && linkGithub && (
           <a
             href={linkGithub}
             target="_blank"
@@ -98,9 +115,9 @@ export function FormLaporan({
           </a>
         )}
       </div>
-      {!linkTelegram && !linkWa && (
+      {!linkTelegram && !linkWa && !linkEmail && (
         <p className="text-[12px] text-slate-600">
-          CS Telegram dan WhatsApp Bisnis belum diaktifkan; gunakan tombol GitHub Issues atau kanal komunitas di atas.
+          CS Telegram, WhatsApp Bisnis, dan email kontak belum diaktifkan; gunakan tombol GitHub Issues atau kanal komunitas di atas.
         </p>
       )}
     </form>

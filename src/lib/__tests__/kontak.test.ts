@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  bacaEmailKontak,
   bacaKontakAdmin,
+  bersihkanEmailKontak,
   bersihkanHandleTelegram,
   bersihkanNomorWa,
+  EMAIL_KONTAK_BAWAAN,
+  tautanEmail,
   tautanTelegram,
   tautanWa,
 } from "@/lib/kontak";
@@ -11,6 +15,7 @@ describe("kontak admin", () => {
   const envAsli = {
     tg: process.env.NEXT_PUBLIC_TELEGRAM_ADMIN,
     wa: process.env.NEXT_PUBLIC_WA_ADMIN,
+    email: process.env.NEXT_PUBLIC_EMAIL_KONTAK,
   };
 
   afterEach(() => {
@@ -18,6 +23,8 @@ describe("kontak admin", () => {
     else process.env.NEXT_PUBLIC_TELEGRAM_ADMIN = envAsli.tg;
     if (envAsli.wa === undefined) delete process.env.NEXT_PUBLIC_WA_ADMIN;
     else process.env.NEXT_PUBLIC_WA_ADMIN = envAsli.wa;
+    if (envAsli.email === undefined) delete process.env.NEXT_PUBLIC_EMAIL_KONTAK;
+    else process.env.NEXT_PUBLIC_EMAIL_KONTAK = envAsli.email;
   });
 
   it("menormalkan nomor WhatsApp Bisnis dan menyusun tautan", () => {
@@ -44,5 +51,26 @@ describe("kontak admin", () => {
       telegram: "admin_jk",
       wa: "628111222333",
     });
+  });
+
+  it("menormalkan email kontak, membaca env, dan menyusun tautan mailto", () => {
+    expect(bersihkanEmailKontak(" halo@jejakkinerja.id ")).toBe("halo@jejakkinerja.id");
+    expect(bersihkanEmailKontak("off")).toBeNull();
+    expect(bersihkanEmailKontak("-")).toBeNull();
+    expect(bersihkanEmailKontak("bukan-email")).toBeNull();
+
+    delete process.env.NEXT_PUBLIC_EMAIL_KONTAK;
+    expect(bacaEmailKontak()).toBe(EMAIL_KONTAK_BAWAAN);
+
+    process.env.NEXT_PUBLIC_EMAIL_KONTAK = "cs@contoh.go.id";
+    expect(bacaEmailKontak()).toBe("cs@contoh.go.id");
+
+    process.env.NEXT_PUBLIC_EMAIL_KONTAK = "off";
+    expect(bacaEmailKontak()).toBeNull();
+
+    expect(tautanEmail("halo@jejakkinerja.id")).toBe("mailto:halo@jejakkinerja.id");
+    expect(tautanEmail("halo@jejakkinerja.id", "Tanya", "Isi pesan")).toBe(
+      "mailto:halo@jejakkinerja.id?subject=Tanya&body=Isi%20pesan",
+    );
   });
 });

@@ -3,15 +3,15 @@ import { ArrowUpRight } from "lucide-react";
 import { HalamanPublik } from "@/components/halaman-publik";
 import { JsonLd } from "@/components/json-ld";
 import { TautanSosial } from "@/components/tautan-sosial";
-import { tautanTelegram, tautanWa } from "@/lib/kontak";
+import { bacaEmailKontak, tautanEmail, tautanTelegram, tautanWa } from "@/lib/kontak";
 import { ambilKontakAdmin } from "@/lib/kontak-server";
-import { buatMetadataPublik, jsonLdBreadcrumb } from "@/lib/seo";
+import { buatMetadataPublik, jsonLdBreadcrumb, jsonLdContactPage } from "@/lib/seo";
 import { bacaTautanSosial, tautanGithubIsu } from "@/lib/sosial";
 import { FormLaporan } from "./form-laporan";
 
 export const metadata = buatMetadataPublik({
   judul: "Kontak · Jejak Kinerja",
-  deskripsi: "Hubungi CS Telegram, WhatsApp Bisnis, GitHub, atau media sosial Jejak Kinerja untuk pertanyaan, masukan, atau laporan masalah.",
+  deskripsi: "Hubungi CS Telegram, WhatsApp Bisnis, Email resmi (halo@jejakkinerja.id), GitHub, atau media sosial Jejak Kinerja untuk pertanyaan, masukan, atau laporan masalah.",
   jalur: "/kontak",
 });
 
@@ -19,19 +19,24 @@ export const revalidate = 60;
 
 export default async function HalamanKontak() {
   const { telegram, wa } = await ambilKontakAdmin();
+  const emailKontak = bacaEmailKontak();
   const sosial = bacaTautanSosial();
   const githubIsu = tautanGithubIsu(sosial);
   const sapaan = "Halo CS Jejak Kinerja, saya ingin bertanya:";
   const linkTelegram = tautanTelegram(telegram, sapaan);
   const linkWa = tautanWa(wa, sapaan);
+  const linkEmail = tautanEmail(emailKontak, "Pertanyaan tentang Jejak Kinerja");
 
   return (
     <HalamanPublik>
       <JsonLd
-        data={jsonLdBreadcrumb([
-          { nama: "Beranda", jalur: "/" },
-          { nama: "Kontak", jalur: "/kontak" },
-        ])}
+        data={[
+          jsonLdBreadcrumb([
+            { nama: "Beranda", jalur: "/" },
+            { nama: "Kontak", jalur: "/kontak" },
+          ]),
+          jsonLdContactPage(emailKontak),
+        ]}
       />
       <h1 className="text-3xl font-bold tracking-tight text-slate-900">Kontak &amp; Komunitas</h1>
       <p className="mt-2 text-[14px] text-slate-600">
@@ -39,7 +44,7 @@ export default async function HalamanKontak() {
         atau <Link href="/bantuan/istilah" className="font-medium text-blue-700 hover:underline">Daftar Istilah Kinerja</Link>.
       </p>
 
-      <div className="mt-8 grid gap-4 sm:grid-cols-2">
+      <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <section aria-labelledby="judul-telegram" className="rounded-lg border border-slate-200 p-5">
           <h2 id="judul-telegram" className="text-[16px] font-semibold text-slate-900">CS Telegram</h2>
           <p className="mt-1 text-[13px] text-slate-600">Untuk bantuan cepat, kendala penggunaan, atau konfirmasi pembelian kredit.</p>
@@ -85,6 +90,25 @@ export default async function HalamanKontak() {
             </p>
           )}
         </section>
+
+        <section aria-labelledby="judul-email" className="rounded-lg border border-slate-200 p-5">
+          <h2 id="judul-email" className="text-[16px] font-semibold text-slate-900">Email Resmi</h2>
+          <p className="mt-1 text-[13px] text-slate-600">
+            Untuk pertanyaan umum, masukan, kerja sama kampus atau instansi, dan korespondensi tertulis.
+          </p>
+          {emailKontak && linkEmail ? (
+            <a
+              href={linkEmail}
+              className="mt-3 inline-block rounded-md border border-blue-200 bg-blue-50 px-4 py-2 text-[14px] font-medium text-blue-800 hover:bg-blue-100"
+            >
+              {emailKontak}
+            </a>
+          ) : (
+            <p className="mt-3 text-[13px] text-slate-600">
+              Alamat email kontak tidak ditampilkan pada instansi ini.
+            </p>
+          )}
+        </section>
       </div>
 
       {sosial.length > 0 && (
@@ -117,9 +141,9 @@ export default async function HalamanKontak() {
       <section aria-labelledby="judul-lapor" className="mt-8 rounded-lg border border-slate-200 p-5">
         <h2 id="judul-lapor" className="text-[16px] font-semibold text-slate-900">Laporkan masalah</h2>
         <p className="mt-1 text-[13px] text-slate-600">
-          Tulis apa yang terjadi lalu kirim lewat CS Telegram atau WhatsApp Bisnis; jangan sertakan NIP, kata sandi, atau kode masuk.
+          Tulis apa yang terjadi lalu kirim lewat CS Telegram, WhatsApp Bisnis, atau email resmi; jangan sertakan NIP, kata sandi, atau kode masuk.
         </p>
-        <FormLaporan telegram={telegram} wa={wa} githubIsu={githubIsu} />
+        <FormLaporan telegram={telegram} wa={wa} email={emailKontak} githubIsu={githubIsu} />
       </section>
     </HalamanPublik>
   );
