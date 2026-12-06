@@ -188,11 +188,16 @@ function AdeganCatat({ progres }: { progres: number }) {
 
   return (
     <div className="flex h-full flex-col justify-between gap-3">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-[13px] font-semibold text-slate-900">Catat Kegiatan</p>
-        <span className="rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-800">
-          Asisten AI
-        </span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+            Juga di Telegram &amp; MCP
+          </span>
+          <span className="rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-800">
+            Asisten AI
+          </span>
+        </div>
       </div>
 
       <div className="flex-1 space-y-3 overflow-hidden">

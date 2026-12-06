@@ -159,6 +159,11 @@ describe("helper SEO & metadata terstruktur", () => {
     for (const f of FITUR) {
       expect(urls).toContain(urlPublik(`/fitur/${f.slug}`));
     }
+    expect(FITUR.map((f) => f.slug)).toEqual(
+      expect.arrayContaining(["telegram", "mcp"]),
+    );
+    expect(urls).toContain(urlPublik("/fitur/telegram"));
+    expect(urls).toContain(urlPublik("/fitur/mcp"));
     for (const a of daftarArtikel()) {
       expect(urls).toContain(urlPublik(`/bantuan/${a.slug}`));
     }
@@ -199,6 +204,8 @@ describe("helper SEO & metadata terstruktur", () => {
     expect(teks).toContain("/demo");
     expect(teks).toContain("ekstensi Chrome pengisi portal e-Kinerja");
     expect(teks).toContain("/fitur/catat");
+    expect(teks).toContain("/fitur/telegram");
+    expect(teks).toContain("/fitur/mcp");
     expect(teks).toContain("/bantuan/istilah");
     expect(teks).toContain("11-contoh-log-harian-skp");
     expect(teks).toContain("12-panduan-narasi-realisasi-triwulan");

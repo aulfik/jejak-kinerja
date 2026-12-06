@@ -56,6 +56,30 @@ export const FITUR: Fitur[] = [
     bantuan: "05-realisasi",
   },
   {
+    slug: "telegram",
+    nama: "Bot Telegram",
+    judul: "Catat kegiatan harian langsung dari Telegram",
+    ringkasan: "Kirim pesan teks, foto, atau pesan suara dari ponsel ke bot Telegram resmi. AI menyusun draf log per RHK dan menyimpannya ke akun Jejak Kinerja Anda.",
+    langkah: [
+      "Buka halaman Integrasi di Jejak Kinerja dan buat kode tautan satu kali.",
+      "Kirim perintah /start diikuti kode tautan ke bot Telegram resmi dalam 15 menit.",
+      "Kirim cerita kegiatan lewat teks, foto, atau pesan suara, lalu periksa dan setujui draf lognya.",
+    ],
+    sebelum: {
+      label: "Pesan suara / teks di Telegram",
+      isi: "Pesan suara (0:14): Baru selesai rapat koordinasi revisi SOP layanan bersama bidang teknis, notula sudah difoto.",
+    },
+    sesudah: {
+      label: "Draf log di akun Anda",
+      isi: "U-3 · Rapat koordinasi pemutakhiran SOP bersama bidang teknis · 1 Kegiatan · Bukti: Daftar Hadir, Notula Rapat",
+    },
+    catatan: [
+      "Bot Telegram memakai aturan anti-fabrikasi dan ingatan kerja yang sama dengan halaman Catat.",
+      "Anda dapat memutus tautan bot kapan saja dari menu Integrasi.",
+    ],
+    bantuan: "16-integrasi-telegram-drive-mcp",
+  },
+  {
     slug: "ekstensi",
     nama: "Ekstensi portal",
     judul: "Isi formulir e-Kinerja tanpa menyalin manual",
@@ -69,5 +93,29 @@ export const FITUR: Fitur[] = [
     sesudah: { label: "Dengan ekstensi", isi: "Kolom terisi sekali klik; log yang sudah diisi ditandai sudah di portal." },
     catatan: ["Untuk akun yang sudah membeli paket kredit.", "Tanpa ekstensi, Salin Berurutan di halaman Log tetap bisa dipakai gratis."],
     bantuan: "07-ekstensi-portal",
+  },
+  {
+    slug: "mcp",
+    nama: "Server MCP",
+    judul: "Hubungkan Jejak Kinerja ke Claude, ChatGPT, dan Cursor",
+    ringkasan: "Akses RHK, cari log harian, cek hari kerja kosong, dan susun draf log langsung dari asisten AI Anda melalui protokol MCP (OAuth 2.1 atau Bearer Token).",
+    langkah: [
+      "Tambahkan URL Remote MCP https://jejakkinerja.id/api/mcp di klien AI Anda, atau buat token jk_mcp_ di halaman Integrasi.",
+      "Masuk lewat OAuth 2.1 dan pilih cakupan izin baca saja atau tulis sesuai kebutuhan.",
+      "Minta asisten AI membaca log, mengecek hari kerja kosong, atau menyusun draf sebelum Anda menyetujui penyimpanannya.",
+    ],
+    sebelum: {
+      label: "Perintah di Claude / ChatGPT",
+      isi: "Cek hari kerja Oktober 2026 yang belum ada log, lalu buatkan draf rapat revisi SOP pagi tadi tanpa langsung menyimpan.",
+    },
+    sesudah: {
+      label: "Tindakan Server MCP",
+      isi: "Memanggil cek_hari_kosong dan susun_draf_log, menemukan 2 tanggal kosong, dan menampilkan draf U-3 untuk konfirmasi Anda.",
+    },
+    catatan: [
+      "Tersedia 14 tools: membaca data dan ekspor CSV tidak memotong kredit, sementara simpan dan ubah log wajib konfirmasiPengguna: true.",
+      "Data terisolasi per akun dengan Row Level Security (RLS), dan spesifikasi teknis tersedia di /llms.txt.",
+    ],
+    bantuan: "16-integrasi-telegram-drive-mcp",
   },
 ];

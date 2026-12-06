@@ -6,9 +6,9 @@ import { FITUR } from "@/lib/fitur";
 import { buatMetadataPublik, jsonLdBreadcrumb } from "@/lib/seo";
 
 export const metadata = buatMetadataPublik({
-  judul: "Fitur Jejak Kinerja · Catat Log, Realisasi SKP & Ekstensi Portal",
+  judul: "Fitur Jejak Kinerja · Catat AI, Realisasi, Telegram, Ekstensi & MCP",
   deskripsi:
-    "Ringkasan fitur Jejak Kinerja untuk ASN dan dosen: mencatat kegiatan harian dari cerita, menyusun narasi realisasi per RHK, dan mengisi formulir e-Kinerja.",
+    "Ringkasan fitur Jejak Kinerja untuk ASN dan dosen: mencatat kegiatan lewat web, Bot Telegram, dan Server MCP, menyusun narasi realisasi per RHK, serta mengisi portal e-Kinerja dengan Ekstensi Chrome.",
   jalur: "/fitur",
 });
 
@@ -24,11 +24,11 @@ export default function HalamanRingkasanFitur() {
       <header className="space-y-3">
         <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">Fitur Jejak Kinerja</h1>
         <p className="max-w-2xl text-[15px] leading-relaxed text-slate-600">
-          Alur lengkap dokumentasi SKP dari catatan harian hingga narasi realisasi triwulan dan pengisian portal e-Kinerja, tanpa mengarang angka atau bukti.
+          Alur lengkap dokumentasi SKP dari catatan harian lewat AI, Bot Telegram, dan Server MCP hingga narasi realisasi triwulan serta pengisian portal e-Kinerja dengan Ekstensi Chrome.
         </p>
       </header>
 
-      <div className="mt-8 grid gap-5 sm:grid-cols-3">
+      <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {FITUR.map((f) => (
           <Link
             key={f.slug}

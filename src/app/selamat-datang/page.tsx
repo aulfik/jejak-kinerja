@@ -15,6 +15,7 @@ import {
 } from "@/lib/seo";
 import { ContohPeranPublik } from "./contoh-peran";
 import { DemoOtomatisBeranda } from "./demo-otomatis";
+import { EkosistemFiturBeranda } from "./ekosistem-fitur";
 
 const FAQ_BERANDA = [
   {
@@ -31,6 +32,11 @@ const FAQ_BERANDA = [
     tanya: "Apakah AI bisa salah dalam menyusun narasi?",
     jawab:
       "Bisa. Sistem kami dirancang dengan aturan ketat untuk tidak pernah mengarang fakta atau angka di luar catatan log Anda. Namun, sebagai pegawai pemilik kinerja, Anda tetap memiliki kewajiban memeriksa kembali draf narasi sebelum menyalinnya ke portal e-Kinerja resmi.",
+  },
+  {
+    tanya: "Bagaimana keamanan saat memakai Bot Telegram atau Server MCP?",
+    jawab:
+      "Koneksi Bot Telegram memakai kode tautan satu kali, sedangkan Server MCP memakai OAuth 2.1 + PKCE atau token yang dapat dicabut kapan saja dari menu Integrasi. Seluruh permintaan tetap tunduk pada isolasi Row Level Security (RLS) per akun, dan penyimpanan log lewat MCP wajib persetujuan langsung Anda.",
   },
 ] as const;
 
@@ -153,6 +159,36 @@ export default async function HalamanSelamatDatang() {
           <p className="text-[12px] text-slate-600">
             {KREDIT_AWAL} kredit gratis untuk akun baru · Tanpa kartu kredit · Kredit tidak hangus
           </p>
+
+          <nav
+            aria-label="Kanal utama Jejak Kinerja"
+            className="flex flex-wrap items-center justify-center gap-2 pt-1 text-[12px]"
+          >
+            <a
+              href="#ekosistem-ai"
+              className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 font-medium text-slate-700 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-800 transition-colors"
+            >
+              AI Tanpa Karangan
+            </a>
+            <a
+              href="#ekosistem-telegram"
+              className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 font-medium text-slate-700 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-800 transition-colors"
+            >
+              Bot Telegram
+            </a>
+            <a
+              href="#ekosistem-ekstensi"
+              className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 font-medium text-slate-700 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-800 transition-colors"
+            >
+              Ekstensi Chrome
+            </a>
+            <a
+              href="#ekosistem-mcp"
+              className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 font-medium text-slate-700 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-800 transition-colors"
+            >
+              Server MCP
+            </a>
+          </nav>
         </div>
       </section>
 
@@ -182,8 +218,30 @@ export default async function HalamanSelamatDatang() {
         </div>
       </section>
 
+      {/* Ekosistem 4 Kanal (AI, Telegram, Ekstensi & MCP) */}
+      <section
+        aria-labelledby="judul-ekosistem"
+        className="overflow-x-clip border-t border-slate-100 bg-white px-5 py-14 sm:py-20"
+      >
+        <div className="mx-auto max-w-4xl space-y-8">
+          <div className="text-center space-y-2">
+            <h2
+              id="judul-ekosistem"
+              className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl"
+            >
+              Satu akun, empat cara mencatat kinerja
+            </h2>
+            <p className="mx-auto max-w-2xl text-[14px] text-slate-600">
+              Catat dari web, kirim pesan suara lewat Telegram, hubungkan ke Claude atau ChatGPT via MCP, lalu pindahkan ke portal e-Kinerja dengan Ekstensi Chrome.
+            </p>
+          </div>
+
+          <EkosistemFiturBeranda />
+        </div>
+      </section>
+
       {/* Alur 4 Langkah Sederhana */}
-      <section className="px-5 py-14 sm:py-20">
+      <section className="border-t border-slate-100 px-5 py-14 sm:py-20">
         <div className="mx-auto max-w-4xl space-y-10">
           <div className="text-center space-y-2">
             <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
@@ -348,7 +406,7 @@ export default async function HalamanSelamatDatang() {
             {FAQ_BERANDA.map((item, idx) => (
               <div key={item.tanya} className="rounded-lg border border-slate-200 bg-white p-5 space-y-1.5">
                 <h3 className="flex items-center gap-2 font-semibold text-slate-900 text-[15px]">
-                  {idx === 0 ? (
+                  {idx === 0 || idx === 3 ? (
                     <ShieldCheck className="size-4 text-blue-600 shrink-0" />
                   ) : (
                     <HelpCircle className="size-4 text-blue-600 shrink-0" />

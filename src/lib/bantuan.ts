@@ -81,14 +81,14 @@ const PETA_TERKAIT: Record<string, readonly string[]> = {
   "13-bukti-dukung-skp-google-drive": ["16-integrasi-telegram-drive-mcp", "09-privasi-data", "/bantuan/istilah"],
   "14-pohon-kinerja-dan-arsip": ["02-impor-rencana-skp", "05-realisasi", "08-pergantian-tahun"],
   "15-impor-log-dan-petakan-rhk": ["04-log-dan-salin-berurutan", "02-impor-rencana-skp", "08-pergantian-tahun"],
-  "16-integrasi-telegram-drive-mcp": ["13-bukti-dukung-skp-google-drive", "07-ekstensi-portal", "03-mencatat-kegiatan"],
+  "16-integrasi-telegram-drive-mcp": ["/fitur/telegram", "/fitur/mcp", "07-ekstensi-portal"],
   "17-pengaturan-asisten-dan-byok": ["03-mencatat-kegiatan", "06-kredit-dan-paket", "09-privasi-data"],
 };
 
 const TAUTAN_STATIS: Record<string, TautanTerkait> = {
   "/fitur": {
     judul: "Ringkasan Fitur Jejak Kinerja",
-    ringkasan: "Alur catat harian, realisasi per RHK, dan ekstensi portal e-Kinerja.",
+    ringkasan: "Alur catat harian, realisasi per RHK, Bot Telegram, ekstensi portal, dan Server MCP.",
     href: "/fitur",
   },
   "/bantuan/istilah": {

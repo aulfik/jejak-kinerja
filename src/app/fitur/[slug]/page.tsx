@@ -55,6 +55,57 @@ function PratinjauFitur({ slug }: { slug: string }) {
       </section>
     );
   }
+  if (slug === "telegram") {
+    return (
+      <section aria-label="Pratinjau antarmuka" className="mt-8 rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+        <p className="text-[12px] font-semibold uppercase tracking-wide text-slate-600">Pratinjau pesan suara dan balasan bot Telegram</p>
+        <div className="space-y-2.5 rounded-lg border border-slate-200 bg-white p-4 shadow-2xs">
+          <div className="ml-auto max-w-[90%] rounded-xl rounded-br-sm bg-blue-600 px-3.5 py-2.5 text-[12px] text-white space-y-1">
+            <div className="font-semibold">Pesan suara · 0:14</div>
+            <p className="text-white/95">
+              &ldquo;Baru selesai rapat koordinasi revisi SOP layanan bersama bidang teknis.&rdquo;
+            </p>
+          </div>
+          <div className="max-w-[92%] rounded-xl rounded-bl-sm border border-slate-200 bg-slate-50 p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Tag color="blue">U-3</Tag>
+                <span className="text-[13px] font-semibold text-slate-900">Rapat koordinasi pemutakhiran SOP</span>
+              </div>
+              <Tag color="green">Siap disetujui</Tag>
+            </div>
+            <p className="text-[12px] text-slate-600">1 Kegiatan · Bukti: Daftar Hadir, Notula Rapat</p>
+          </div>
+        </div>
+      </section>
+    );
+  }
+  if (slug === "mcp") {
+    return (
+      <section aria-label="Pratinjau antarmuka" className="mt-8 rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+        <p className="text-[12px] font-semibold uppercase tracking-wide text-slate-600">Pratinjau koneksi Server MCP</p>
+        <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-3 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <code className="text-[12px] font-mono font-semibold text-slate-900">
+              Endpoint: https://jejakkinerja.id/api/mcp
+            </code>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Tag color="purple">OAuth 2.1 + PKCE</Tag>
+              <Tag color="green">14 tools</Tag>
+            </div>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2 text-[12px]">
+            <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-slate-700">
+              <code className="font-mono font-semibold text-slate-900">cek_hari_kosong</code> · Menemukan 2 hari kerja belum terisi
+            </div>
+            <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-slate-700">
+              <code className="font-mono font-semibold text-slate-900">susun_draf_log</code> · Menunggu <code className="font-mono">konfirmasiPengguna: true</code>
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
   return (
     <section aria-label="Pratinjau antarmuka" className="mt-8 rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
       <p className="text-[12px] font-semibold uppercase tracking-wide text-slate-600">Pratinjau salin berurutan ke portal</p>
@@ -156,6 +207,11 @@ export default async function HalamanFitur({ params }: { params: Promise<{ slug:
         <Link href={`/bantuan/${f.bantuan}`} className="rounded-md border border-slate-200 px-4 py-2 font-medium text-slate-700 hover:bg-slate-50">
           Panduan lengkap
         </Link>
+        {f.slug === "mcp" && (
+          <Link href="/llms.txt" className="rounded-md border border-slate-200 px-4 py-2 font-medium text-slate-700 hover:bg-slate-50">
+            Spesifikasi /llms.txt
+          </Link>
+        )}
       </div>
     </HalamanPublik>
   );
