@@ -14,6 +14,7 @@ import {
   jsonLdWebSite,
 } from "@/lib/seo";
 import { ContohPeranPublik } from "./contoh-peran";
+import { DemoOtomatisBeranda } from "./demo-otomatis";
 
 const FAQ_BERANDA = [
   {
@@ -94,7 +95,7 @@ export default async function HalamanSelamatDatang() {
       <main>
       <JsonLd data={[jsonLdWebSite(), jsonLdSoftwareApplication(), jsonLdFaqPage(FAQ_BERANDA)]} />
       {/* Hero Section */}
-      <section className="px-5 pt-12 pb-16 sm:pt-20 sm:pb-24 text-center">
+      <section className="px-5 pt-12 pb-10 sm:pt-16 sm:pb-12 text-center">
         <div className="mx-auto max-w-3xl space-y-6">
           <div className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3.5 py-1 text-[12px] font-medium text-blue-800">
             <Sparkles className="size-3.5 text-blue-600" />
@@ -152,6 +153,16 @@ export default async function HalamanSelamatDatang() {
           <p className="text-[12px] text-slate-600">
             {KREDIT_AWAL} kredit gratis untuk akun baru · Tanpa kartu kredit · Kredit tidak hangus
           </p>
+        </div>
+      </section>
+
+      {/* Demo otomatis antarmuka */}
+      <section
+        aria-label="Demo otomatis Jejak Kinerja"
+        className="jk-latar-titik overflow-x-clip border-t border-slate-200/80 bg-slate-50/50 px-4 py-8 sm:px-6 sm:py-12"
+      >
+        <div className="mx-auto max-w-4xl">
+          <DemoOtomatisBeranda />
         </div>
       </section>
 

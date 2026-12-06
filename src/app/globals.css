@@ -1155,6 +1155,26 @@ html[data-tema="gelap"] ::-webkit-scrollbar-thumb:hover {
   visibility: visible;
 }
 
+.jk-latar-titik {
+  background-image: radial-gradient(var(--border-cell) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+@keyframes jk-kursor-kedip {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.jk-kursor-kedip {
+  animation: jk-kursor-kedip 0.9s steps(1, end) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .jk-fade-in,
   .jk-fade-up,
@@ -1164,7 +1184,8 @@ html[data-tema="gelap"] ::-webkit-scrollbar-thumb:hover {
   .jk-toast-in,
   .jk-shimmer,
   .jk-dot,
-  .jk-progres-kilau {
+  .jk-progres-kilau,
+  .jk-kursor-kedip {
     animation: none !important;
   }
   .jk-collapse {
