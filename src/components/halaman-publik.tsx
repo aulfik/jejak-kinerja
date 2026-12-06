@@ -3,7 +3,9 @@ import type { ReactNode } from "react";
 import { TombolTema } from "@/components/pilih-tema";
 import { TombolLebar } from "@/components/pilih-lebar";
 import { LogoJejakKinerja } from "@/components/logo";
+import { SidebarPublik } from "@/components/sidebar-publik";
 import { TautanSosial } from "@/components/tautan-sosial";
+import { daftarArtikel } from "@/lib/bantuan";
 import { bacaTautanSosial } from "@/lib/sosial";
 
 const MENU = [
@@ -15,10 +17,16 @@ const MENU = [
 
 /** Kerangka halaman publik (tanpa login): Fitur, Bantuan, Tentang, Kontak, Privasi, Syarat. */
 export function HalamanPublik({ children, lebar = "max-w-3xl" }: { children: ReactNode; lebar?: string }) {
+  const artikelBantuan = daftarArtikel().map(({ slug, judul, kategori }) => ({
+    slug,
+    judul,
+    kategori,
+  }));
+
   return (
     <div className="flex min-h-screen flex-col bg-white text-slate-800 antialiased">
       <header className="sticky top-0 z-30 border-b border-slate-100 bg-white/90 backdrop-blur-md">
-        <div className="jk-wadah-publik mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-5 py-3">
+        <div className="jk-wadah-publik mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-5 py-3">
           <Link href="/" className="rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40">
             <LogoJejakKinerja ukuran="md" />
           </Link>
@@ -36,17 +44,20 @@ export function HalamanPublik({ children, lebar = "max-w-3xl" }: { children: Rea
           </nav>
         </div>
       </header>
-      <main className={`jk-wadah-publik mx-auto w-full flex-1 px-5 py-10 ${lebar}`}>{children}</main>
-      <KakiPublik />
+      <div className="jk-wadah-publik mx-auto flex w-full max-w-6xl flex-1 flex-col px-5 py-8 lg:flex-row lg:gap-8 lg:py-10">
+        <SidebarPublik artikel={artikelBantuan} />
+        <main className={`min-w-0 flex-1 ${lebar}`}>{children}</main>
+      </div>
+      <KakiPublik lebar="max-w-6xl" />
     </div>
   );
 }
 
-export function KakiPublik() {
+export function KakiPublik({ lebar = "max-w-5xl" }: { lebar?: string } = {}) {
   const sosial = bacaTautanSosial();
   return (
     <footer className="border-t border-slate-200 bg-slate-50 px-5 py-9 text-[12px] text-slate-600">
-      <div className="jk-wadah-publik mx-auto max-w-5xl space-y-5">
+      <div className={`jk-wadah-publik mx-auto space-y-5 ${lebar}`}>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1.5">
             <Link href="/" className="inline-flex items-center">

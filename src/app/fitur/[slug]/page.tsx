@@ -162,7 +162,7 @@ export default async function HalamanFitur({ params }: { params: Promise<{ slug:
           }),
         ]}
       />
-      <nav aria-label="Fitur" className="mb-6 flex flex-wrap gap-2">
+      <nav aria-label="Fitur" className="mb-6 flex flex-wrap gap-2 lg:hidden">
         {FITUR.map((x) => (
           <Link
             key={x.slug}
