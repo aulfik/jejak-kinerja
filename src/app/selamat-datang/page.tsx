@@ -160,7 +160,7 @@ export default async function HalamanSelamatDatang() {
           </div>
 
           <p className="text-[12px] text-slate-600">
-            {KREDIT_AWAL} kredit gratis untuk akun baru · Tanpa kartu kredit · Kredit tidak hangus
+            {KREDIT_AWAL} kredit gratis untuk akun baru · Tanpa kartu kredit · Tanpa langganan
           </p>
 
           <nav
@@ -305,7 +305,7 @@ export default async function HalamanSelamatDatang() {
           <div className="text-center space-y-2">
             <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Bayar sesuai pemakaian</h2>
             <p className="text-[14px] text-slate-600">
-              Fitur AI memakai kredit sesuai pemakaiannya tanpa langganan bulanan atau tahunan. Melihat, mengubah, dan mengekspor data selalu gratis.
+              Fitur AI memakai kredit sesuai pemakaian, tanpa langganan dan tidak hangus. Melihat, mengubah, dan mengekspor data selalu gratis.
             </p>
           </div>
 
@@ -358,7 +358,7 @@ export default async function HalamanSelamatDatang() {
                 <div className="space-y-4 pt-1">
                   <div>
                     <h3 className="text-lg font-bold text-slate-900">{p.nama}</h3>
-                    <p className="text-[13px] text-slate-600 mt-0.5">{p.kredit.toLocaleString("id-ID")} kredit, tidak hangus</p>
+                    <p className="text-[13px] text-slate-600 mt-0.5">{p.kredit.toLocaleString("id-ID")} kredit, sekali beli</p>
                   </div>
                   <div className="text-3xl font-extrabold text-slate-900">{rupiah(p.harga)}</div>
                   <ul className="space-y-2.5 text-[13px] text-slate-700">
