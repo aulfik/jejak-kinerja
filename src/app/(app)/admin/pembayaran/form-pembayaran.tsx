@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, inputClass, selectClass } from "@/components/notion/ui";
 import { LABEL_METODE_BAYAR, METODE_BAYAR, type MetodeBayar } from "@/lib/admin";
-import { PAKET_KREDIT } from "@/lib/kredit";
+import { PAKET_KREDIT, rupiah } from "@/lib/kredit";
 
 export function FormPembayaranAdmin() {
   const router = useRouter();
@@ -89,7 +89,7 @@ export function FormPembayaranAdmin() {
           >
             {PAKET_KREDIT.map((p) => (
               <option key={p.nama} value={p.nama}>
-                {p.nama} ({p.kredit.toLocaleString("id-ID")} kredit · Rp {p.harga.toLocaleString("id-ID")})
+                {p.nama} ({p.kredit.toLocaleString("id-ID")} kredit · {rupiah(p.harga)})
               </option>
             ))}
             <option value="kustom">Paket Kustom…</option>

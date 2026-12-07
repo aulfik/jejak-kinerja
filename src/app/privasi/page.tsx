@@ -19,16 +19,17 @@ export default function HalamanPrivasi() {
         ])}
       />
       <h1 className="text-3xl font-bold tracking-tight text-slate-900 mb-2">Kebijakan Privasi</h1>
-      <p className="text-sm text-slate-600 mb-8">Terakhir diperbarui: 30 November 2026</p>
+      <p className="text-sm text-slate-600 mb-8">Terakhir diperbarui: 7 Desember 2026</p>
 
       <div className="space-y-6 text-[14px] leading-relaxed text-slate-700">
         <section className="space-y-2">
           <h2 className="text-lg font-semibold text-slate-900">1. Tentang Proyek &amp; Pengelola</h2>
           <p>
             <strong>Jejak Kinerja</strong> adalah proyek perangkat lunak sumber terbuka (<em>open-source</em>, lisensi{" "}
-            <strong>AGPL-3.0</strong>) yang dikelola secara independen tanpa badan usaha untuk membantu ASN (pelaksana,
-            pejabat fungsional, maupun dosen) menyusun log harian dan draf narasi realisasi SKP. Jejak Kinerja tidak
-            berafiliasi dengan BKN, KemenPANRB, Kemdiktisaintek, atau instansi mana pun.
+            <strong>AGPL-3.0</strong>) yang dikelola secara perorangan (independen, non-PKP / tanpa badan usaha) untuk
+            membantu ASN (pelaksana, pejabat fungsional, tenaga kependidikan, maupun dosen) menyusun log harian dan draf
+            narasi realisasi SKP. Jejak Kinerja tidak berafiliasi dengan BKN, KemenPANRB, Kemdiktisaintek, atau instansi
+            mana pun.
           </p>
           <p>
             Jejak Kinerja dapat dijalankan dengan dua cara: (1){" "}
@@ -87,12 +88,19 @@ export default function HalamanPrivasi() {
 
         <section className="space-y-2">
           <h2 className="text-lg font-semibold text-slate-900">
-            4. Pemrosesan Data oleh Pihak Ketiga (AI) &amp; Redaksi NIP
+            4. Pemrosesan Data oleh Pihak Ketiga (AI), Subprosesor, &amp; Redaksi NIP
           </h2>
           <p>
-            Untuk menyusun draf log, mengekstrak RHK dari Rencana SKP, dan merangkai narasi realisasi, teks yang relevan
-            dikirimkan ke penyedia model AI yang dikonfigurasi pada peladen (<strong>River AI</strong> atau{" "}
-            <strong>Anthropic</strong>, atau penyedia yang Anda pasang sendiri pada mode <em>self-hosted</em>).
+            Untuk menyusun draf log, mengekstrak RHK dari Rencana SKP, dan merangkai narasi realisasi pada layanan cloud
+            terkelola, teks yang relevan diproses melalui penyedia model AI peladen (<strong>River AI</strong> atau{" "}
+            <strong>Anthropic</strong>). Pada mode kunci API pribadi (BYOK) atau <em>self-hosted</em>, Anda dapat
+            menggunakan <strong>Anthropic</strong>, <strong>OpenAI</strong>, atau{" "}
+            <strong>endpoint kompatibel OpenAI (termasuk River AI)</strong>.
+          </p>
+          <p>
+            <strong>Tidak dipakai untuk melatih model AI:</strong> Pengelola Jejak Kinerja tidak menggunakan catatan
+            kegiatan, dokumen SKP, maupun narasi realisasi Anda untuk melatih model AI apa pun. Pemrosesan melalui API
+            komersial tunduk pada kebijakan non-training penyedia API terkait.
           </p>
           <p>
             Sebagai langkah minimisasi data pribadi, sistem secara otomatis <strong>meredaksi pola angka NIP 18 digit</strong>{" "}
@@ -100,6 +108,26 @@ export default function HalamanPrivasi() {
             dikirimkan ke penyedia AI. Apabila diperlukan untuk profil atau kuitansi, Anda dapat mengisi NIP secara
             manual di menu <em>Pengaturan → Profil</em>. Kami tidak menjual data Anda kepada pihak mana pun.
           </p>
+          <div className="rounded-md border border-slate-200 bg-slate-50 p-3 text-[13px]">
+            <p className="font-semibold text-slate-900 mb-1">Daftar Subprosesor Layanan Cloud:</p>
+            <ul className="list-disc pl-5 space-y-1 text-slate-700">
+              <li>
+                <strong>Supabase (Singapura, ap-southeast-1):</strong> Penyimpanan basis data PostgreSQL dan autentikasi.
+              </li>
+              <li>
+                <strong>River AI &amp; Anthropic:</strong> Pemrosesan inferensi AI untuk menyusun draf log, impor SKP, dan
+                realisasi.
+              </li>
+              <li>
+                <strong>Cloudflare &amp; Brevo:</strong> Perutean DNS/email serta pengiriman email autentikasi OTP dan
+                korespondensi <code>halo@jejakkinerja.id</code>.
+              </li>
+              <li>
+                <strong>Google APIs &amp; Telegram API (opsional):</strong> Aktif hanya bila Anda menautkan Google Drive (
+                <code>drive.file</code>) atau Bot Telegram secara eksplisit.
+              </li>
+            </ul>
+          </div>
         </section>
 
         <section className="space-y-2">
@@ -124,9 +152,14 @@ export default function HalamanPrivasi() {
         <section className="space-y-2">
           <h2 className="text-lg font-semibold text-slate-900">6. Masa Retensi Data</h2>
           <p>
-            Riwayat percakapan Catat (<code>chat_messages</code>), draf log, Rencana SKP, dan narasi realisasi disimpan{" "}
-            <strong>selama akun aktif</strong> agar konteks pencatatan harian dan arsip kinerja lintas tahun tetap
-            terjaga. Anda dapat menghapus entri log atau membersihkan ingatan asisten kapan saja.
+            Riwayat percakapan Catat (<code>chat_messages</code>), draf log, Rencana SKP, narasi realisasi, serta catatan
+            mutasi kredit disimpan <strong>selama akun aktif</strong> agar konteks pencatatan harian dan arsip kinerja
+            lintas tahun tetap terjaga. Anda dapat menghapus entri log atau membersihkan ingatan asisten kapan saja.
+          </p>
+          <p>
+            Jika Anda menghapus akun melalui <em>Pengaturan → Akun</em>, seluruh data utama dihapus segera dari basis
+            data aktif (<em>cascade delete</em>). Salinan cadangan (<em>backup</em>) otomatis pada infrastruktur basis
+            data akan terhapus permanen mengikuti siklus retensi penyedia infrastruktur (maksimal 7 hingga 30 hari).
           </p>
         </section>
 

@@ -3,6 +3,7 @@ import { PageHeader } from "@/components/notion/ui";
 import { ambilKredit } from "@/lib/kredit-server";
 import { rupiah, uraiHargaLayanan } from "@/lib/kredit";
 import { DaftarPaket } from "@/components/kredit-habis";
+import { bacaEmailKontak } from "@/lib/kontak";
 import { ambilKontakAdmin } from "@/lib/kontak-server";
 import { FileDown } from "lucide-react";
 import { NavPengaturan } from "../pengaturan/nav-pengaturan";
@@ -128,9 +129,9 @@ export default async function HalamanLangganan() {
           Perkiraan pemakaian: satu catatan 1–3 kredit, realisasi satu RHK ±8 kredit, impor Rencana SKP ±18 kredit. Melihat,
           mengubah, mengekspor, dan menghapus data tidak memakai kredit.
         </p>
-        <DaftarPaket waAdmin={kontakAdmin.wa} telegramAdmin={kontakAdmin.telegram} />
+        <DaftarPaket waAdmin={kontakAdmin.wa} telegramAdmin={kontakAdmin.telegram} emailAdmin={bacaEmailKontak()} />
         <p className="text-[12px] text-slate-600">
-          Setelah pembayaran diterima, admin menambahkan kredit ke akun Anda dan kuitansinya muncul di bawah.
+          Setelah pembayaran diterima, pengelola menambahkan kredit ke akun Anda dan kuitansi elektronik PDF (penerbit perorangan non-PKP) muncul di bawah. Pengembalian dana penuh berlaku 7 hari kalender bila saldo paket belum dipakai.
         </p>
       </section>
 

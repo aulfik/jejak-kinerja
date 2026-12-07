@@ -204,7 +204,7 @@ function SidebarDemo() {
               className="inline-flex w-full items-center gap-1.5 whitespace-nowrap rounded px-1.5 py-1 text-left text-[11.5px] text-slate-600 transition-colors hover:bg-default/5 hover:text-slate-900"
             >
               <Compass className="size-3 shrink-0" aria-hidden="true" />
-              <span>Tur lengkap</span>
+              <span>Tur interaktif 10 langkah</span>
             </button>
           </div>
 
@@ -323,7 +323,7 @@ function BilahModeDemo() {
             className="inline-flex h-7 items-center gap-1 rounded-md border border-amber-300 bg-white px-2.5 text-[11.5px] font-medium text-slate-800 hover:bg-amber-100"
           >
             <Compass className="size-3.5 text-blue-600" />
-            <span>Tur lengkap</span>
+            <span>Tur interaktif 10 langkah</span>
           </button>
           <button
             type="button"

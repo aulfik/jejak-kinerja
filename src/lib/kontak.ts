@@ -57,6 +57,29 @@ export function tautanEmail(email?: string | null, subjek?: string, isi?: string
   return params.length > 0 ? `mailto:${bersih}?${params.join("&")}` : `mailto:${bersih}`;
 }
 
+/** Tautan email resmi untuk pemesanan atau konfirmasi paket kredit. */
+export function tautanBeliEmail(email?: string | null, paket?: string): string | null {
+  const subjek = "Pembelian Paket Kredit Jejak Kinerja";
+  const isi = paket
+    ? `Halo Pengelola Jejak Kinerja, saya ingin membeli ${paket}.`
+    : "Halo Pengelola Jejak Kinerja, saya ingin membeli paket kredit.";
+  return tautanEmail(email, subjek, isi);
+}
+
+/** Susun daftar label kanal dukungan yang benar-benar aktif untuk tampilan halaman publik. */
+export function daftarLabelKanalAktif(kanal: {
+  telegram?: string | null;
+  wa?: string | null;
+  email?: string | null;
+}): string[] {
+  const daftar: string[] = [];
+  if (bersihkanHandleTelegram(kanal.telegram)) daftar.push("CS Telegram");
+  if (bersihkanNomorWa(kanal.wa)) daftar.push("WhatsApp Bisnis");
+  const emailSah = bersihkanEmailKontak(kanal.email);
+  if (emailSah) daftar.push(`email resmi (${emailSah})`);
+  return daftar;
+}
+
 export function bacaKontakAdmin(): { telegram: string | null; wa: string | null } {
   return {
     telegram: bersihkanHandleTelegram(process.env.NEXT_PUBLIC_TELEGRAM_ADMIN ?? null),

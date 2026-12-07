@@ -58,11 +58,11 @@ export function RiwayatKredit({
         <div className="space-y-2.5 rounded-md border border-slate-200 bg-slate-50 p-3 text-[12px] text-slate-700">
           {hargaLayanan.mode === "tarif_plus_layanan" ? (
             <p>
-              <strong>Rumus aktif:</strong> Biaya token dasar sesuai tarif resmi penyedia (kurs Rp{" "}
+              <strong>Rumus aktif:</strong> Biaya token dasar sesuai tarif resmi penyedia (kurs Rp
               {hargaLayanan.kursIdr.toLocaleString("id-ID")}/USD) +{" "}
               <strong>biaya layanan {hargaLayanan.markupPersen}%</strong>
-              {hargaLayanan.biayaTetapIdr > 0 ? ` + Rp ${hargaLayanan.biayaTetapIdr.toLocaleString("id-ID")}/panggilan` : ""}
-              , lalu dikonversi pada acuan <strong>Rp {hargaLayanan.nilaiPerKreditIdr.toLocaleString("id-ID")}/kredit</strong>{" "}
+              {hargaLayanan.biayaTetapIdr > 0 ? ` + Rp${hargaLayanan.biayaTetapIdr.toLocaleString("id-ID")}/panggilan` : ""}
+              , lalu dikonversi pada acuan <strong>Rp{hargaLayanan.nilaiPerKreditIdr.toLocaleString("id-ID")}/kredit</strong>{" "}
               (minimal {hargaLayanan.minimalKredit} kredit per panggilan berhasil). Percobaan yang gagal tidak memotong kredit.
             </p>
           ) : (
@@ -124,7 +124,7 @@ export function RiwayatKredit({
                     {m.token.biayaDasarIdr != null && m.token.biayaLayananIdr != null && (
                       <>
                         {" "}
-                        · dasar Rp {m.token.biayaDasarIdr.toFixed(1)} + layanan Rp {m.token.biayaLayananIdr.toFixed(1)}
+                        · dasar Rp{m.token.biayaDasarIdr.toFixed(1)} + layanan Rp{m.token.biayaLayananIdr.toFixed(1)}
                       </>
                     )}
                   </p>

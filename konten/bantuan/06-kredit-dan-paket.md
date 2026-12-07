@@ -18,9 +18,10 @@ Saldo aktif tampil di bagian bawah sidebar kiri, sedangkan rincian mutasi kredit
 
 1. Buka [Kredit & Paket](/langganan) (melalui tautan saldo di sidebar atau tab **Pengaturan → Kredit & Paket**).
 2. Pilih paket kredit yang sesuai kebutuhan. Pembelian **Paket Dasar** maupun **Paket Hemat** sama-sama langsung mengaktifkan akses ekstensi Chrome pengisi portal e-Kinerja.
-3. Tekan **Beli lewat Telegram** atau **Beli lewat WhatsApp** untuk terhubung dengan admin CS dan menyelesaikan pembayaran.
-4. Setelah pembayaran dikonfirmasi, saldo kredit bertambah otomatis dan tautan **Kuitansi PDF** tersedia di riwayat pembayaran halaman yang sama.
+3. Tekan tombol kanal pembelian aktif yang tersedia di kartu paket (**Beli lewat Email** ke `halo@jejakkinerja.id`, atau CS Telegram/WhatsApp bila diaktifkan pada halaman [Kontak](/kontak)) untuk menyelesaikan pembayaran.
+4. Setelah pembayaran dikonfirmasi, saldo kredit bertambah otomatis dan tautan **Kuitansi PDF** tersedia di riwayat pembayaran halaman yang sama. Layanan ini dikelola oleh perorangan independen (non-PKP), sehingga kuitansi elektronik PDF merupakan bukti pembayaran perorangan (non-faktur pajak).
 
-## Bila kredit habis atau memakai kunci API sendiri
+## Pengembalian dana dan pemakaian kunci API sendiri
 
-Jika saldo tidak mencukupi saat memanggil fitur AI, langkah berhenti dengan pesan *Kredit tidak cukup* tanpa menghapus teks cerita atau catatan yang sudah Anda tulis. Seluruh data SKP, log, dan ekspor tetap bisa diakses dan disunting kapan saja. Anda juga dapat memasang API key Anthropic, OpenAI, maupun endpoint kompatibel OpenAI milik sendiri lewat fitur BYOK di [Pengaturan Asisten](/bantuan/17-pengaturan-asisten-dan-byok).
+- **Pengembalian dana (refund):** Pengembalian dana penuh dapat diajukan dalam **7 hari kalender** sejak pembayaran bila saldo kredit paket belum digunakan sama sekali, atau kapan saja jika terjadi pembayaran ganda/kesalahan sistem, ke `halo@jejakkinerja.id`.
+- **Saldo habis atau BYOK:** Jika saldo tidak mencukupi saat memanggil fitur AI, langkah berhenti dengan pesan *Kredit tidak cukup* tanpa menghapus teks cerita atau catatan yang sudah Anda tulis. Seluruh data SKP, log, dan ekspor tetap bisa diakses dan disunting kapan saja. Anda juga dapat memasang API key **Anthropic**, **OpenAI**, atau **endpoint kompatibel OpenAI (termasuk River AI)** milik sendiri lewat fitur BYOK di [Pengaturan Asisten](/bantuan/17-pengaturan-asisten-dan-byok).

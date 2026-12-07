@@ -1,11 +1,11 @@
 import { Coins } from "lucide-react";
 import { PAKET_KREDIT, rupiah } from "@/lib/kredit";
-import { tautanTelegram, tautanWa } from "@/lib/kontak";
+import { bacaEmailKontak, tautanBeliEmail, tautanTelegram, tautanWa } from "@/lib/kontak";
 
 function pesanBeliPaket(paket?: string): string {
   return paket
-    ? `Halo CS Jejak Kinerja, saya ingin membeli ${paket}.`
-    : "Halo CS Jejak Kinerja, saya ingin menambah kredit.";
+    ? `Halo Pengelola Jejak Kinerja, saya ingin membeli ${paket}.`
+    : "Halo Pengelola Jejak Kinerja, saya ingin menambah kredit.";
 }
 
 /** Tautan WhatsApp Bisnis CS untuk membeli paket kredit. */
@@ -18,26 +18,30 @@ export function tautanBeliTelegram(telegramAdmin: string | null, paket?: string)
   return tautanTelegram(telegramAdmin, pesanBeliPaket(paket));
 }
 
-/** Daftar paket kredit dengan tombol beli lewat CS Telegram dan WhatsApp Bisnis. */
+/** Daftar paket kredit dengan tombol beli lewat kanal yang aktif (Email, CS Telegram, WhatsApp Bisnis). */
 export function DaftarPaket({
   waAdmin,
   telegramAdmin = null,
+  emailAdmin,
 }: {
   waAdmin: string | null;
   telegramAdmin?: string | null;
+  emailAdmin?: string | null;
 }) {
+  const emailAktif = emailAdmin === undefined ? bacaEmailKontak() : emailAdmin;
   return (
     <ul className="grid gap-2 sm:grid-cols-2">
       {PAKET_KREDIT.map((p) => {
         const keterangan = `${p.nama} (${p.kredit.toLocaleString("id-ID")} kredit, ${rupiah(p.harga)})`;
         const linkTg = tautanBeliTelegram(telegramAdmin, keterangan);
         const linkWa = tautanBeliKredit(waAdmin, keterangan);
+        const linkEmail = tautanBeliEmail(emailAktif, keterangan);
         return (
           <li key={p.nama} className="rounded-md border border-slate-200 bg-white p-3">
             <p className="text-[13px] font-semibold text-slate-800">{p.nama}</p>
             <p className="text-[18px] font-bold text-slate-900 tabular-nums">{p.kredit.toLocaleString("id-ID")} kredit</p>
             <p className="text-[12px] text-slate-600">{rupiah(p.harga)} · tidak hangus</p>
-            {(linkTg || linkWa) && (
+            {(linkTg || linkWa || linkEmail) && (
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {linkTg && (
                   <a
@@ -59,6 +63,18 @@ export function DaftarPaket({
                     Beli lewat WhatsApp
                   </a>
                 )}
+                {linkEmail && (
+                  <a
+                    href={linkEmail}
+                    className={`inline-block rounded-md px-3 py-1.5 text-[12px] font-medium ${
+                      !linkTg && !linkWa
+                        ? "bg-blue-600 text-white hover:bg-blue-700"
+                        : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    Beli lewat Email
+                  </a>
+                )}
               </div>
             )}
           </li>
@@ -73,10 +89,12 @@ export function KreditHabis({
   pesan,
   waAdmin,
   telegramAdmin = null,
+  emailAdmin,
 }: {
   pesan: string;
   waAdmin: string | null;
   telegramAdmin?: string | null;
+  emailAdmin?: string | null;
 }) {
   return (
     <div role="alert" className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-4">
@@ -90,7 +108,7 @@ export function KreditHabis({
           </p>
         </div>
       </div>
-      <DaftarPaket waAdmin={waAdmin} telegramAdmin={telegramAdmin} />
+      <DaftarPaket waAdmin={waAdmin} telegramAdmin={telegramAdmin} emailAdmin={emailAdmin} />
       <a href="/langganan" data-tanpa-penjaga className="inline-block text-[12px] font-medium text-blue-700 hover:underline">
         Lihat saldo, pembayaran, dan riwayat kredit →
       </a>

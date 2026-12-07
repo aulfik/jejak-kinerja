@@ -600,9 +600,9 @@ export function DemoOtomatisBeranda() {
   return (
     <div ref={rootRef} className="w-full min-w-0">
       <p className="sr-only">
-        Demo otomatis Jejak Kinerja dalam lima tahap: mengimpor file PDF Rencana SKP untuk mengekstrak RHK,
+        Video demo otomatis Jejak Kinerja dalam lima tahap: mengimpor file PDF Rencana SKP untuk mengekstrak RHK,
         menceritakan kegiatan harian lewat chat, menyetujui draf log harian, menyusun narasi realisasi triwulan,
-        dan menyalin entri ke portal e-SKP secara berurutan.
+        dan menyalin entri ke portal e-Kinerja secara berurutan.
       </p>
 
       {/* Bingkai jendela desktop dekoratif */}
@@ -719,7 +719,7 @@ export function DemoOtomatisBeranda() {
       </div>
 
       <p className="mx-auto mt-3 max-w-2xl text-center text-[12px] leading-relaxed text-slate-600">
-        Simulasi dipercepat dari alur kerja Jejak Kinerja. Ingin mencoba klik sendiri?{" "}
+        Video demo 5 tahap alur kerja Jejak Kinerja (dipercepat). Ingin mencoba klik sendiri lewat tur interaktif 10 langkah?{" "}
         <Link
           href="/demo"
           className="font-medium text-blue-700 underline decoration-blue-300 underline-offset-4 hover:text-blue-800"

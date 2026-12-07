@@ -96,7 +96,7 @@ export function kreditDariToken(model: string, input: number, output: number, ca
 export type RingkasKredit = { saldo: number; ditahan: number; pernahBeli: boolean };
 
 export function rupiah(n: number): string {
-  return `Rp ${n.toLocaleString("id-ID")}`;
+  return `Rp${n.toLocaleString("id-ID")}`;
 }
 
 export function pesanKreditKurang(tersedia: number, perkiraan: number): string {

@@ -36,6 +36,6 @@ describe("teks", () => {
     expect(pesanKreditKurang(5, 25)).toContain("tersisa 5");
   });
   it("rupiah", () => {
-    expect(rupiah(49000)).toBe("Rp 49.000");
+    expect(rupiah(49000)).toBe("Rp49.000");
   });
 });

@@ -39,7 +39,10 @@ export function FormLaporan({
       className="mt-4 space-y-3"
       onSubmit={(e) => {
         e.preventDefault();
-        if (linkWa && siap) window.open(linkWa, "_blank", "noopener,noreferrer");
+        if (!siap) return;
+        if (linkWa) window.open(linkWa, "_blank", "noopener,noreferrer");
+        else if (linkTelegram) window.open(linkTelegram, "_blank", "noopener,noreferrer");
+        else if (linkEmail) window.location.href = linkEmail;
       }}
     >
       <label className="block text-[13px] font-medium text-slate-700">
@@ -72,34 +75,44 @@ export function FormLaporan({
         />
       </label>
       <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          disabled={!linkTelegram || !siap}
-          onClick={() => {
-            if (linkTelegram && siap) window.open(linkTelegram, "_blank", "noopener,noreferrer");
-          }}
-          className="rounded-md bg-sky-700 px-4 py-2 text-[14px] font-medium text-white hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          Kirim lewat Telegram
-        </button>
-        <button
-          type="submit"
-          disabled={!linkWa || !siap}
-          className="rounded-md bg-blue-600 px-4 py-2 text-[14px] font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          Kirim lewat WhatsApp
-        </button>
-        <button
-          type="button"
-          disabled={!linkEmail || !siap}
-          onClick={() => {
-            if (linkEmail && siap) window.location.href = linkEmail;
-          }}
-          className="rounded-md border border-slate-200 bg-white px-4 py-2 text-[14px] font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          Kirim lewat Email
-        </button>
-        {!linkTelegram && !linkWa && !linkEmail && linkGithub && (
+        {linkEmail && (
+          <button
+            type="button"
+            disabled={!siap}
+            onClick={() => {
+              if (siap) window.location.href = linkEmail;
+            }}
+            className={
+              !linkTelegram && !linkWa
+                ? "rounded-md bg-blue-600 px-4 py-2 text-[14px] font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                : "rounded-md border border-slate-200 bg-white px-4 py-2 text-[14px] font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+            }
+          >
+            Kirim lewat Email
+          </button>
+        )}
+        {linkTelegram && (
+          <button
+            type="button"
+            disabled={!siap}
+            onClick={() => {
+              if (siap) window.open(linkTelegram, "_blank", "noopener,noreferrer");
+            }}
+            className="rounded-md bg-sky-700 px-4 py-2 text-[14px] font-medium text-white hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Kirim lewat Telegram
+          </button>
+        )}
+        {linkWa && (
+          <button
+            type="submit"
+            disabled={!siap}
+            className="rounded-md bg-blue-600 px-4 py-2 text-[14px] font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Kirim lewat WhatsApp
+          </button>
+        )}
+        {linkGithub && (
           <a
             href={linkGithub}
             target="_blank"
@@ -115,11 +128,6 @@ export function FormLaporan({
           </a>
         )}
       </div>
-      {!linkTelegram && !linkWa && !linkEmail && (
-        <p className="text-[12px] text-slate-600">
-          CS Telegram, WhatsApp Bisnis, dan email kontak belum diaktifkan; gunakan tombol GitHub Issues atau kanal komunitas di atas.
-        </p>
-      )}
     </form>
   );
 }

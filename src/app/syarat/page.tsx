@@ -19,21 +19,21 @@ export default function HalamanSyarat() {
         ])}
       />
       <h1 className="text-3xl font-bold tracking-tight text-slate-900 mb-2">Syarat dan Ketentuan Layanan</h1>
-      <p className="text-sm text-slate-600 mb-8">Terakhir diperbarui: 27 November 2026</p>
+      <p className="text-sm text-slate-600 mb-8">Terakhir diperbarui: 7 Desember 2026</p>
 
       <div className="space-y-6 text-[14px] leading-relaxed text-slate-700">
         <section className="space-y-2">
           <h2 className="text-lg font-semibold text-slate-900">1. Ketentuan Umum &amp; Batasan Produk</h2>
           <p>
-            <strong>Jejak Kinerja</strong> adalah perangkat lunak sumber terbuka (<em>open-source</em>) independen
-            untuk membantu ASN (PNS, PPPK, pelaksana, pejabat fungsional, dan dosen) dalam mencatat kegiatan harian serta
-            menyusun draf narasi capaian kinerja SKP.
+            <strong>Jejak Kinerja</strong> adalah perangkat lunak sumber terbuka (<em>open-source</em>) independen yang
+            dikelola secara perorangan untuk membantu ASN (PNS, PPPK, pelaksana, pejabat fungsional, tenaga kependidikan,
+            dan dosen) dalam mencatat kegiatan harian serta menyusun draf narasi capaian kinerja SKP.
           </p>
           <div className="rounded-md border border-slate-200 bg-slate-50 p-3 text-[13px] text-slate-700">
             <strong>Pemberitahuan Penting:</strong> Jejak Kinerja <strong>bukan aplikasi resmi pemerintah</strong> dan
-            tidak berafiliasi secara kelembagaan dengan Badan Kepegawaian Negara (BKN), Kementerian PANRB, Kementerian
-            Pendidikan Tinggi, Sains, dan Teknologi, maupun perguruan tinggi mana pun. Pelaporan resmi kinerja ASN
-            tetap dilakukan melalui portal e-Kinerja BKN / aplikasi instansi masing-masing.
+            tidak berafiliasi secara kelembagaan dengan BKN, KemenPANRB, Kemdiktisaintek, maupun perguruan tinggi mana
+            pun. Pelaporan resmi kinerja ASN tetap dilakukan melalui portal e-Kinerja BKN (formulir e-SKP) atau aplikasi
+            instansi masing-masing.
           </div>
         </section>
 
@@ -41,9 +41,10 @@ export default function HalamanSyarat() {
           <h2 className="text-lg font-semibold text-slate-900">2. Kode Terbuka (AGPL-3.0) &amp; Pemasangan Mandiri</h2>
           <p>
             Kode sumber Jejak Kinerja dirilis di bawah lisensi <strong>AGPL-3.0</strong>. Anda bebas mengunduh,
-            menjalankan secara mandiri (<em>self-hosted</em>), dan menggunakan kunci API AI pribadi (BYOK: River AI,
-            Anthropic, OpenAI, atau endpoint kompatibel OpenAI) baik secara mandiri maupun di layanan cloud tanpa perlu
-            membeli paket kredit apa pun, sepanjang mematuhi ketentuan lisensi AGPL-3.0.
+            menjalankan secara mandiri (<em>self-hosted</em>), dan menggunakan kunci API AI pribadi (BYOK:{" "}
+            <strong>Anthropic</strong>, <strong>OpenAI</strong>, atau <strong>endpoint kompatibel OpenAI termasuk River AI</strong>)
+            baik secara mandiri maupun di layanan cloud tanpa perlu membeli paket kredit apa pun, sepanjang mematuhi
+            ketentuan lisensi AGPL-3.0.
           </p>
         </section>
 
@@ -67,6 +68,23 @@ export default function HalamanSyarat() {
             <li>
               <strong>Pemotongan sesuai pemakaian:</strong> Kredit dipotong sesuai token AI yang terpakai pada setiap
               langkah dan tidak memiliki masa kedaluwarsa (tanpa langganan bulanan atau tahunan).
+            </li>
+            <li>
+              <strong>Kanal pembelian &amp; identitas penerbit:</strong> Pembelian paket diproses melalui email resmi{" "}
+              <code>halo@jejakkinerja.id</code> atau kanal dukungan resmi aktif di{" "}
+              <Link href="/kontak" className="font-medium text-blue-700 underline hover:text-blue-900">
+                halaman Kontak
+              </Link>
+              . Layanan ini dikelola oleh perorangan independen (non-PKP / tanpa badan usaha), sehingga{" "}
+              <strong>kuitansi elektronik PDF</strong> yang diterbitkan merupakan bukti pembayaran perorangan (non-faktur
+              pajak).
+            </li>
+            <li>
+              <strong>Kebijakan pengembalian dana (refund):</strong> Pengembalian dana penuh dapat diajukan dalam{" "}
+              <strong>7 hari kalender</strong> sejak pembayaran apabila saldo kredit dari paket tersebut belum digunakan
+              sama sekali, atau kapan saja bila terjadi pembayaran ganda maupun kesalahan pencatatan sistem. Ajukan
+              dengan menyertakan nomor kuitansi ke <code>halo@jejakkinerja.id</code> (diproses maksimal 3 hari kerja).
+              Kredit yang sudah dipakai untuk pemanggilan AI tidak dapat dikembalikan.
             </li>
             <li>
               <strong>Data tetap milik Anda:</strong> Melihat, mengubah, mengekspor CSV, dan menghapus data tidak

@@ -5,7 +5,9 @@ import {
   bersihkanEmailKontak,
   bersihkanHandleTelegram,
   bersihkanNomorWa,
+  daftarLabelKanalAktif,
   EMAIL_KONTAK_BAWAAN,
+  tautanBeliEmail,
   tautanEmail,
   tautanTelegram,
   tautanWa,
@@ -72,5 +74,16 @@ describe("kontak admin", () => {
     expect(tautanEmail("halo@jejakkinerja.id", "Tanya", "Isi pesan")).toBe(
       "mailto:halo@jejakkinerja.id?subject=Tanya&body=Isi%20pesan",
     );
+    expect(tautanBeliEmail("halo@jejakkinerja.id", "Paket Dasar")).toContain(
+      "mailto:halo@jejakkinerja.id?subject=Pembelian%20Paket%20Kredit%20Jejak%20Kinerja",
+    );
+    expect(daftarLabelKanalAktif({ telegram: null, wa: null, email: "halo@jejakkinerja.id" })).toEqual([
+      "email resmi (halo@jejakkinerja.id)",
+    ]);
+    expect(daftarLabelKanalAktif({ telegram: "@cs_jk", wa: "628111222333", email: "halo@jejakkinerja.id" })).toEqual([
+      "CS Telegram",
+      "WhatsApp Bisnis",
+      "email resmi (halo@jejakkinerja.id)",
+    ]);
   });
 });

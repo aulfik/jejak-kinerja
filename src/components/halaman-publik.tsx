@@ -98,7 +98,7 @@ export function KakiPublik({ lebar = "max-w-5xl" }: { lebar?: string } = {}) {
         </div>
 
         <p className="leading-relaxed text-slate-600">
-          Jejak Kinerja adalah perangkat lunak independen dan tidak berafiliasi dengan BKN, Kementerian PANRB,
+          Jejak Kinerja adalah perangkat lunak independen dan tidak berafiliasi dengan BKN, KemenPANRB,
           Kemdiktisaintek, atau instansi pemerintah lainnya. Seluruh hasil wajib diperiksa pengguna.
         </p>
       </div>

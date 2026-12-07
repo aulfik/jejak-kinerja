@@ -1,6 +1,7 @@
 import "server-only";
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
 import { rupiah } from "@/lib/kredit";
+import { EMAIL_KONTAK_BAWAAN, bacaEmailKontak } from "@/lib/kontak";
 import { terbilangRupiah } from "@/lib/terbilang";
 
 export type DataKuitansi = {
@@ -63,11 +64,13 @@ export async function buatKuitansiPdf(d: DataKuitansi): Promise<Uint8Array> {
   hal.drawText("Jejak Kinerja - asisten log SKP dan realisasi ASN", { x: kiri, y, size: 9, font: biasa, color: abu });
   y -= 14;
   hal.drawLine({ start: { x: kiri, y }, end: { x: 555, y }, thickness: 0.8, color: rgb(0.85, 0.85, 0.83) });
-  y -= 26;
+  y -= 20;
 
+  const emailPenerbit = bacaEmailKontak() ?? EMAIL_KONTAK_BAWAAN;
   const tanggal = new Date(d.tanggal).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Jakarta" });
   const baris: [string, string][] = [
     ["Tanggal", tanggal],
+    ["Diterbitkan oleh", `Pengelola Perorangan Jejak Kinerja (Independen, Non-PKP), ${emailPenerbit}`],
     ["Telah terima dari", d.namaPembayar],
     ["Email", d.email],
     ...(d.nip ? ([["NIP", d.nip]] as [string, string][]) : []),
@@ -78,17 +81,17 @@ export async function buatKuitansiPdf(d: DataKuitansi): Promise<Uint8Array> {
   for (const [label, nilai] of baris) {
     hal.drawText(aman(label), { x: kiri, y, size: 10, font: biasa, color: abu });
     const isi = bungkus(nilai, biasa, 10.5, 360);
-    isi.forEach((b, i) => hal.drawText(b, { x: kiri + 125, y: y - i * 14, size: 10.5, font: biasa, color: hitam }));
-    y -= 14 * isi.length + 8;
+    isi.forEach((b, i) => hal.drawText(b, { x: kiri + 125, y: y - i * 13.5, size: 10.5, font: biasa, color: hitam }));
+    y -= 13.5 * isi.length + 6;
   }
 
-  y -= 6;
+  y -= 4;
   hal.drawRectangle({ x: kiri, y: y - 10, width: 220, height: 34, color: rgb(0.95, 0.95, 0.94) });
   hal.drawText(aman(rupiah(d.nominal)), { x: kiri + 12, y, size: 16, font: tebal, color: hitam });
 
-  hal.drawText("Kuitansi elektronik ini sah tanpa tanda tangan.", { x: kiri, y: 48, size: 8.5, font: biasa, color: abu });
+  hal.drawText("Bukti pembayaran perorangan (non-faktur pajak). Kuitansi elektronik ini sah tanpa tanda tangan.", { x: kiri, y: 48, size: 8.5, font: biasa, color: abu });
   hal.drawText(
-    aman("Jejak Kinerja adalah perangkat lunak independen, tidak berafiliasi dengan BKN atau instansi pemerintah."),
+    aman("Jejak Kinerja adalah perangkat lunak independen, tidak berafiliasi dengan BKN, KemenPANRB, atau Kemdiktisaintek."),
     { x: kiri, y: 36, size: 8.5, font: biasa, color: abu },
   );
   return pdf.save();

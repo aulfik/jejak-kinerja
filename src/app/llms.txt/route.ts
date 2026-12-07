@@ -1,7 +1,8 @@
 import { asalPublik } from "@/lib/asal";
 import { daftarArtikel } from "@/lib/bantuan";
 import { FITUR } from "@/lib/fitur";
-import { bacaEmailKontak } from "@/lib/kontak";
+import { bacaEmailKontak, daftarLabelKanalAktif } from "@/lib/kontak";
+import { ambilKontakAdmin } from "@/lib/kontak-server";
 import { KREDIT_AWAL, PAKET_KREDIT, rupiah } from "@/lib/kredit";
 
 export const dynamic = "force-dynamic";
@@ -9,6 +10,9 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const origin = asalPublik(request);
   const emailKontak = bacaEmailKontak();
+  const { telegram, wa } = await ambilKontakAdmin();
+  const kanalKontak = daftarLabelKanalAktif({ telegram, wa, email: emailKontak });
+  const teksKontak = kanalKontak.length > 0 ? `${kanalKontak.join(", ")}, ` : "";
   const daftarPaket = PAKET_KREDIT.map(
     (p) => `${p.nama}: ${rupiah(p.harga)} untuk ${p.kredit.toLocaleString("id-ID")} kredit`,
   ).join("; ");
@@ -27,17 +31,17 @@ Jejak Kinerja adalah asisten dokumentasi kinerja harian dan realisasi SKP (Perme
 - Akun baru mendapat ${KREDIT_AWAL} kredit gratis sekali pakai tanpa kartu kredit.
 - Paket kredit layanan cloud terkelola (kredit tidak hangus, tanpa langganan berulang): ${daftarPaket}. Pembelian paket kredit (Paket Dasar maupun Paket Hemat) otomatis mengaktifkan akses ekstensi Chrome pengisi portal e-Kinerja.
 - Melihat, mengubah, dan mengekspor log ke CSV selalu gratis tanpa kredit.
-- Mendukung pemasangan mandiri (self-hosted) dan kunci API pribadi (BYOK: Anthropic, OpenAI, atau endpoint kompatibel OpenAI).
+- Mendukung pemasangan mandiri (self-hosted) dan kunci API pribadi (BYOK: Anthropic, OpenAI, atau endpoint kompatibel OpenAI termasuk River AI).
 
 ## Halaman Publik
-- [Beranda](${origin}/): Ringkasan produk, contoh ASN Fungsional/Pelaksana dan Dosen ASN, harga kredit, dan FAQ.
-- [Demo Interaktif](${origin}/demo): Jelajahi isi aplikasi dengan data fiktif ASN dan Dosen serta tur 10 langkah tanpa login.
+- [Beranda](${origin}/): Ringkasan produk, video demo 5 tahap, contoh ASN Pejabat Fungsional/Pelaksana dan Dosen ASN, harga kredit, dan FAQ.
+- [Demo Interaktif](${origin}/demo): Jelajahi isi aplikasi dengan data fiktif ASN dan Dosen serta tur interaktif 10 langkah tanpa login.
 - [Ringkasan Fitur](${origin}/fitur): Alur lengkap catat kegiatan, susun realisasi, dan pengisian portal.
 ${daftarHalamanFitur}
 - [Pusat Bantuan](${origin}/bantuan): Panduan langkah demi langkah dan pencarian artikel.
 - [Daftar Istilah Kinerja](${origin}/bantuan/istilah): Glosarium istilah RHK, IKI, Triwulan, Satuan, Bukti Dukung, dan Bahasa Hasil.
-- [Tentang](${origin}/tentang): Prinsip produk, lisensi AGPL-3.0, dan batasan layanan.
-- [Kontak](${origin}/kontak): Kanal CS Telegram, WhatsApp Bisnis${emailKontak ? `, Email resmi (${emailKontak})` : ""}, GitHub, dan formulir laporan masalah.
+- [Tentang](${origin}/tentang): Prinsip produk, lisensi AGPL-3.0, pengelola perorangan, dan tautan repositori GitHub.
+- [Kontak](${origin}/kontak): Kanal dukungan (${teksKontak}GitHub Issues, dan formulir laporan masalah).
 - [Kebijakan Privasi](${origin}/privasi): Isolasi basis data RLS, redaksi NIP 18 digit otomatis, dan kebijakan Google Drive (drive.file).
 - [Syarat Layanan](${origin}/syarat): Ketentuan layanan cloud, paket kredit, dan tanggung jawab verifikasi pengguna.
 - [Peta Situs XML](${origin}/sitemap.xml): Daftar kanonis seluruh halaman publik yang dapat diindeks.

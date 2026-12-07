@@ -12,7 +12,7 @@ Bisa. AI diarahkan untuk tidak mengarang angka, surat keputusan, atau bukti di l
 
 ## Apakah kredit bisa hangus atau ada biaya bulanan?
 
-Tidak. Saldo kredit tidak pernah kedaluwarsa dan tidak ada sistem langganan bulanan berulang. Membuka data, mengedit log, memakai Salin Berurutan, maupun menyinkronkan log lewat ekstensi browser juga tidak memakai kredit.
+Tidak. Saldo kredit tidak pernah kedaluwarsa dan tidak ada sistem langganan bulanan berulang. Membuka data, mengedit log, memakai Salin Berurutan, maupun menyinkronkan log lewat ekstensi browser juga tidak memakai kredit. Pembelian paket juga memiliki kebijakan pengembalian dana 7 hari kalender bila saldo paket belum terpakai sama sekali (lihat [Syarat Layanan](/syarat)).
 
 ## Apakah ekstensi browser aman untuk akun portal OSDM?
 
@@ -24,4 +24,4 @@ Status Menunggu RHK muncul ketika log dicatat sebelum Rencana SKP tahun tersebut
 
 ## Bagaimana menghubungi admin jika menemukan kendala?
 
-Hubungi admin CS langsung melalui halaman [Kontak](/kontak), Telegram, atau WhatsApp Bisnis yang tercantum di bagian bawah halaman tersebut.
+Hubungi pengelola langsung melalui email resmi `halo@jejakkinerja.id` atau kanal dukungan aktif dan GitHub Issues yang tercantum di halaman [Kontak](/kontak).

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, Sparkles, CheckCircle2, ShieldCheck, HelpCircle, MessageSquare, Compass } from "lucide-react";
-import { tautanTelegram, tautanWa } from "@/lib/kontak";
+import { bacaEmailKontak, daftarLabelKanalAktif, tautanTelegram, tautanWa } from "@/lib/kontak";
 import { ambilKontakAdmin } from "@/lib/kontak-server";
 import { KREDIT_AWAL, PAKET_KREDIT, rupiah } from "@/lib/kredit";
 import { TombolTema } from "@/components/pilih-tema";
@@ -26,7 +26,7 @@ const FAQ_BERANDA = [
   {
     tanya: "Apakah Jejak Kinerja ini aplikasi resmi pemerintah?",
     jawab:
-      "Bukan. Jejak Kinerja adalah alat bantu produktivitas independen untuk mempermudah ASN (pelaksana, fungsional, tenaga kependidikan, maupun dosen). Aplikasi ini tidak berafiliasi resmi dengan BKN, KemenPANRB, Kemdiktisaintek, maupun instansi/kampus mana pun. Pelaporan resmi tetap Anda salin dan kirimkan ke portal e-Kinerja BKN atau sistem internal instansi Anda.",
+      "Bukan. Jejak Kinerja adalah alat bantu produktivitas independen untuk mempermudah ASN (pelaksana, pejabat fungsional, tenaga kependidikan, maupun dosen). Aplikasi ini tidak berafiliasi resmi dengan BKN, KemenPANRB, Kemdiktisaintek, maupun instansi/kampus mana pun. Pelaporan resmi tetap Anda salin dan kirimkan ke portal e-Kinerja BKN (formulir e-SKP) atau sistem internal instansi Anda.",
   },
   {
     tanya: "Apakah AI bisa salah dalam menyusun narasi?",
@@ -51,7 +51,10 @@ export const revalidate = 60;
 
 export default async function HalamanSelamatDatang() {
   const { telegram: telegramAdmin, wa: waAdmin } = await ambilKontakAdmin();
-  const pesanTanya = "Halo CS Jejak Kinerja, saya ingin bertanya tentang aplikasi ini:";
+  const emailKontak = bacaEmailKontak();
+  const kanalAktif = daftarLabelKanalAktif({ telegram: telegramAdmin, wa: waAdmin, email: emailKontak });
+  const teksKanalBeli = kanalAktif.length > 0 ? kanalAktif.join(" atau ") : "halaman Kontak";
+  const pesanTanya = "Halo Pengelola Jejak Kinerja, saya ingin bertanya tentang aplikasi ini:";
   const linkTelegram = tautanTelegram(telegramAdmin, pesanTanya);
   const linkWa = tautanWa(waAdmin, pesanTanya);
 
@@ -105,7 +108,7 @@ export default async function HalamanSelamatDatang() {
         <div className="mx-auto max-w-3xl space-y-6">
           <div className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3.5 py-1 text-[12px] font-medium text-blue-800">
             <Sparkles className="size-3.5 text-blue-600" />
-            <span>Asisten ASN (PNS, PPPK, Fungsional &amp; Dosen)</span>
+            <span>Asisten ASN (PNS, PPPK, Pejabat Fungsional &amp; Dosen)</span>
           </div>
 
           <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl sm:leading-[1.15]">
@@ -192,9 +195,9 @@ export default async function HalamanSelamatDatang() {
         </div>
       </section>
 
-      {/* Demo otomatis antarmuka */}
+      {/* Video demo 5 tahap */}
       <section
-        aria-label="Demo otomatis Jejak Kinerja"
+        aria-label="Video demo 5 tahap Jejak Kinerja"
         className="jk-latar-titik overflow-x-clip border-t border-slate-200/80 bg-slate-50/50 px-4 py-8 sm:px-6 sm:py-12"
       >
         <div className="mx-auto max-w-4xl">
@@ -210,7 +213,7 @@ export default async function HalamanSelamatDatang() {
               Dari cerita singkat menjadi draf e-SKP rapi
             </h2>
             <p className="text-[14px] text-slate-600 max-w-xl mx-auto">
-              Contoh bagaimana cerita santai Anda diubah menjadi entri log harian baku sesuai format PermenPANRB No. 6/2022.
+              Contoh bagaimana cerita santai Anda diubah menjadi entri log harian baku sesuai format PermenPANRB No. 6/2022 untuk disalin ke portal e-Kinerja BKN (formulir e-SKP).
             </p>
           </div>
 
@@ -287,9 +290,9 @@ export default async function HalamanSelamatDatang() {
               <div className="flex size-9 items-center justify-center rounded-lg bg-blue-100 text-sm font-bold text-blue-800">
                 4
               </div>
-              <h3 className="font-semibold text-slate-900 text-[15px]">Salin atau isi ke e-SKP</h3>
+              <h3 className="font-semibold text-slate-900 text-[15px]">Salin atau isi ke portal e-Kinerja</h3>
               <p className="text-[13px] text-slate-600 leading-relaxed">
-                Gunakan Salin Berurutan gratis atau ekstensi Chrome untuk memindahkan entri log dan narasi realisasi ke portal e-SKP.
+                Gunakan Salin Berurutan gratis atau ekstensi Chrome untuk memindahkan entri log dan narasi realisasi ke portal e-Kinerja.
               </p>
             </div>
           </div>
@@ -302,8 +305,7 @@ export default async function HalamanSelamatDatang() {
           <div className="text-center space-y-2">
             <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Bayar sesuai pemakaian</h2>
             <p className="text-[14px] text-slate-600">
-              Fitur AI memakai kredit sesuai pemakaiannya. Tidak ada langganan bulanan atau tahunan, dan kredit tidak
-              hangus. Melihat, mengubah, dan mengekspor data selalu gratis.
+              Fitur AI memakai kredit sesuai pemakaiannya tanpa langganan bulanan atau tahunan. Melihat, mengubah, dan mengekspor data selalu gratis.
             </p>
           </div>
 
@@ -315,17 +317,21 @@ export default async function HalamanSelamatDatang() {
                   <p className="text-[13px] text-slate-600 mt-0.5">Untuk mencoba seluruh alur</p>
                 </div>
                 <div>
-                  <div className="text-2xl font-extrabold text-slate-900">Rp 0</div>
+                  <div className="text-2xl font-extrabold text-slate-900">Rp0</div>
                   <div className="text-[13px] text-slate-600">{KREDIT_AWAL} kredit, sekali per akun</div>
                 </div>
                 <ul className="space-y-2.5 text-[13px] text-slate-700">
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
-                    <span>Cukup untuk 1 impor Rencana SKP, ±20 catatan, dan beberapa RHK realisasi</span>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 size-4 text-emerald-600 shrink-0" />
+                    <span>Perkiraan cukup untuk 1 impor Rencana SKP, ±15 catatan, dan 1–2 RHK realisasi</span>
                   </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 size-4 text-emerald-600 shrink-0" />
                     <span>Ekspor CSV dan Salin Berurutan tanpa kredit</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 size-4 text-emerald-600 shrink-0" />
+                    <span>Ekstensi portal: butuh paket berbayar; Salin Berurutan tetap gratis</span>
                   </li>
                 </ul>
               </div>
@@ -366,7 +372,7 @@ export default async function HalamanSelamatDatang() {
                     </li>
                     <li className="flex items-center gap-2">
                       <CheckCircle2 className="size-4 text-blue-600 shrink-0" />
-                      <span>Kuitansi pembayaran PDF</span>
+                      <span>Kuitansi pembayaran PDF (penerbit perorangan)</span>
                     </li>
                   </ul>
                 </div>
@@ -382,10 +388,18 @@ export default async function HalamanSelamatDatang() {
             ))}
           </div>
           <p className="text-center text-[12px] text-slate-600">
-            Perkiraan pemakaian pada model standar: satu catatan 1–3 kredit, realisasi satu RHK ±8 kredit, impor Rencana SKP ±18 kredit. Pembelian paket saat ini diproses melalui CS Telegram atau WhatsApp.
+            Perkiraan pemakaian pada model standar: satu catatan 1–3 kredit, realisasi satu RHK ±8 kredit, impor Rencana SKP ±18 kredit. Pembelian paket saat ini diproses melalui {teksKanalBeli} (lihat{" "}
+            <Link href="/kontak" className="font-medium text-blue-700 underline underline-offset-2 hover:text-blue-800">
+              halaman Kontak
+            </Link>
+            ). Kredit yang belum dipakai dapat diajukan pengembalian dana dalam 7 hari (lihat{" "}
+            <Link href="/syarat" className="font-medium text-blue-700 underline underline-offset-2 hover:text-blue-800">
+              Syarat Layanan
+            </Link>
+            ).
           </p>
           <p className="text-center text-[12px] text-slate-600">
-            Jejak Kinerja bersifat open-source (AGPL-3.0). Anda dapat memasangnya sendiri atau memakai kunci API AI pribadi (BYOK) di layanan cloud tanpa memotong kredit; paket kredit ditujukan bagi pengguna layanan AI terkelola dan akses ekstensi portal.
+            Jejak Kinerja bersifat open-source (AGPL-3.0). Anda dapat memasangnya sendiri atau memakai kunci API AI pribadi (Anthropic, OpenAI, atau endpoint kompatibel OpenAI termasuk River AI) di layanan cloud tanpa memotong kredit; paket kredit ditujukan bagi pengguna layanan AI terkelola dan akses ekstensi portal.
           </p>
         </div>
       </section>

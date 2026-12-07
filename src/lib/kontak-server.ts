@@ -44,5 +44,10 @@ const ambilKontakAdminCached = unstable_cache(bacaKontakDariDb, ["kontak-cs"], {
 
 /** Mengambil kontak CS dari tabel kontak_dukungan dengan fallback ke env dan cache 60 detik. */
 export async function ambilKontakAdmin(): Promise<{ telegram: string | null; wa: string | null }> {
-  return ambilKontakAdminCached();
+  try {
+    return await ambilKontakAdminCached();
+  } catch {
+    // Di lingkungan uji unit (Vitest), incrementalCache Next.js tidak aktif.
+    return bacaKontakDariDb();
+  }
 }

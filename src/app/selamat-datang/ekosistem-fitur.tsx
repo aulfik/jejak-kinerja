@@ -74,13 +74,13 @@ export function EkosistemFiturBeranda() {
 
             <div className="flex flex-wrap gap-2 text-[12px]">
               <span className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 font-medium text-slate-700">
-                Anti-fabrikasi SOUL.md
+                Tidak mengarang angka
               </span>
               <span className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 font-medium text-slate-700">
-                Ingatan kerja gratis
+                Ingatan aktivitas Anda
               </span>
               <span className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 font-medium text-slate-700">
-                Dukung kunci pribadi BYOK
+                Pakai kunci AI sendiri
               </span>
             </div>
 

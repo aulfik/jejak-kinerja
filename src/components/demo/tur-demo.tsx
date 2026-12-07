@@ -73,7 +73,7 @@ export const LANGKAH_TUR_DEMO: LangkahTurDemo[] = [
     rute: "/demo/integrasi",
     target: "ekstensi-integrasi",
     judul: "Ekstensi Portal, Integrasi, & Kredit",
-    isi: "Pembeli paket kredit (mulai Rp 49.000, tidak hangus) mendapat akses ekstensi Chrome pengisi portal e-Kinerja serta integrasi Drive, Telegram, dan BYOK.",
+    isi: "Pembeli paket kredit (mulai Rp49.000, tidak hangus) mendapat akses ekstensi Chrome pengisi portal e-Kinerja serta integrasi Drive, Telegram, dan BYOK.",
   },
 ];
 
