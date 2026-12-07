@@ -1,6 +1,49 @@
-// Popup ekstensi: login Google/OTP, ringkasan saldo dan sinkronisasi, Catat Cepat, dan keluar.
+// Popup ekstensi: login Google/OTP, pilihan tema, ringkasan saldo dan sinkronisasi, Catat cepat, dan keluar.
 const $ = (id) => document.getElementById(id);
 const kirim = (pesan) => chrome.runtime.sendMessage(pesan);
+
+const PILIHAN_TEMA = ["sistem", "terang", "gelap"];
+const LABEL_TEMA = {
+  sistem: "Ikuti sistem",
+  terang: "Terang",
+  gelap: "Gelap",
+};
+let temaAktif = "sistem";
+
+function rapikanTema(nilai) {
+  return PILIHAN_TEMA.includes(nilai) ? nilai : "sistem";
+}
+
+function temaBerikutnya(tema) {
+  const idx = PILIHAN_TEMA.indexOf(rapikanTema(tema));
+  return PILIHAN_TEMA[(idx + 1) % PILIHAN_TEMA.length];
+}
+
+function terapkanTema(tema) {
+  temaAktif = rapikanTema(tema);
+  document.documentElement.dataset.tema = temaAktif;
+  const berikut = temaBerikutnya(temaAktif);
+  const tombol = $("tombol-tema");
+  if (tombol) {
+    tombol.setAttribute("aria-label", `Tema: ${LABEL_TEMA[temaAktif]}. Klik untuk ganti ke ${LABEL_TEMA[berikut]}`);
+    tombol.title = `Tema ${LABEL_TEMA[temaAktif]} — ganti ke ${LABEL_TEMA[berikut]}`;
+  }
+  const ikonTerang = $("ikon-tema-terang");
+  const ikonGelap = $("ikon-tema-gelap");
+  const ikonSistem = $("ikon-tema-sistem");
+  if (ikonTerang) ikonTerang.hidden = temaAktif !== "terang";
+  if (ikonGelap) ikonGelap.hidden = temaAktif !== "gelap";
+  if (ikonSistem) ikonSistem.hidden = temaAktif !== "sistem";
+}
+
+async function muatTema() {
+  try {
+    const tersimpan = await chrome.storage.local.get("tema");
+    terapkanTema(tersimpan?.tema);
+  } catch {
+    terapkanTema("sistem");
+  }
+}
 
 function pesan(teks) {
   $("pesan").textContent = teks || "";
@@ -18,6 +61,14 @@ function buatEl(tag, kelas, teks) {
   return el;
 }
 
+function inisialDariEmail(email) {
+  const nama = String(email || "").split("@")[0].replace(/[^a-zA-Z0-9]+/g, " ").trim();
+  if (!nama) return "JK";
+  const bagian = nama.split(/\s+/);
+  if (bagian.length === 1) return bagian[0].slice(0, 2).toUpperCase();
+  return (bagian[0][0] + bagian[bagian.length - 1][0]).toUpperCase();
+}
+
 function aturMuatTombolSinkron(sedang) {
   const tombol = $("tombol-sinkron");
   const label = $("label-tombol-sinkron");
@@ -26,61 +77,78 @@ function aturMuatTombolSinkron(sedang) {
   label.textContent = sedang ? "Memuat…" : "Sinkronkan";
 }
 
+function renderSkeletonRingkasan(kotak) {
+  kotak.textContent = "";
+  kotak.setAttribute("aria-busy", "true");
+  const skel = buatEl("div", "ringkasan-skeleton");
+  const b1 = buatEl("div", "jk-shimmer");
+  b1.style.height = "34px";
+  const b2 = buatEl("div", "jk-shimmer");
+  b2.style.height = "12px";
+  b2.style.width = "70%";
+  skel.appendChild(b1);
+  skel.appendChild(b2);
+  kotak.appendChild(skel);
+}
+
 function renderRingkasanSiap(kotak, d) {
   kotak.textContent = "";
+  kotak.removeAttribute("aria-busy");
   const saldoAngka = Number(d.pengguna?.saldo ?? 0);
   const saldoTeks = saldoAngka.toLocaleString("id-ID");
   const totalLog = Array.isArray(d.logs) ? d.logs.length : 0;
   const sudahPortal = Array.isArray(d.logs) ? d.logs.filter((l) => l.diinputPortalAt).length : 0;
   const totalRealisasi = Array.isArray(d.realisasi) ? d.realisasi.length : 0;
 
-  const grid = buatEl("div", "ringkasan-grid");
-  const mSaldo = buatEl("div", "metrik");
-  mSaldo.appendChild(buatEl("span", "metrik-label", "Saldo"));
-  mSaldo.appendChild(buatEl("span", "metrik-nilai aksen", `${saldoTeks} kredit`));
+  const strip = buatEl("div", "ringkasan-strip");
+  const grid = buatEl("div", "strip-grid");
 
-  const mLog = buatEl("div", "metrik");
-  mLog.appendChild(buatEl("span", "metrik-label", `Log ${d.tw} ${d.tahun}`));
-  mLog.appendChild(buatEl("span", "metrik-nilai", `${sudahPortal}/${totalLog}`));
+  const mSaldo = buatEl("div", "strip-sel");
+  mSaldo.appendChild(buatEl("span", "strip-label", "Saldo "));
+  mSaldo.appendChild(buatEl("span", "strip-nilai aksen", `${saldoTeks} kredit`));
 
-  const mReal = buatEl("div", "metrik");
-  mReal.appendChild(buatEl("span", "metrik-label", "Realisasi"));
-  mReal.appendChild(buatEl("span", "metrik-nilai", `${totalRealisasi} RHK`));
+  const mLog = buatEl("div", "strip-sel");
+  mLog.appendChild(buatEl("span", "strip-label", `Log ${d.tw} ${d.tahun}`));
+  mLog.appendChild(buatEl("span", "strip-nilai", `${sudahPortal}/${totalLog}`));
+
+  const mReal = buatEl("div", "strip-sel");
+  mReal.appendChild(buatEl("span", "strip-label", "Realisasi"));
+  mReal.appendChild(buatEl("span", "strip-nilai", `${totalRealisasi} RHK`));
 
   grid.appendChild(mSaldo);
   grid.appendChild(mLog);
   grid.appendChild(mReal);
-  kotak.appendChild(grid);
+  strip.appendChild(grid);
 
-  const ringkas = buatEl(
-    "p",
-    "ringkasan-teks-status",
-    `Saldo ${saldoTeks} kredit. ${d.tw} ${d.tahun}: ${totalLog} log (${sudahPortal} sudah di portal), ${totalRealisasi} realisasi tersimpan.`,
-  );
-  kotak.appendChild(ringkas);
-
-  const progresBungkus = buatEl("div", "progres-bungkus");
+  const progresKotak = buatEl("div", "strip-progres");
+  const progresBungkus = buatEl("div", "jk-progress");
   const persen = totalLog > 0 ? Math.min(100, Math.round((sudahPortal / totalLog) * 100)) : 0;
-  const progresIsi = buatEl("div", totalLog > 0 && sudahPortal >= totalLog ? "progres-isi penuh-hijau" : "progres-isi");
+  const progresIsi = buatEl(
+    "div",
+    totalLog > 0 && sudahPortal >= totalLog ? "jk-progress-fill selesai" : "jk-progress-fill",
+  );
   progresIsi.style.width = `${persen}%`;
   progresBungkus.appendChild(progresIsi);
-  kotak.appendChild(progresBungkus);
+  progresKotak.appendChild(progresBungkus);
 
   const jam = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
-  kotak.appendChild(buatEl("p", "ringkasan-waktu", `Data Jejak Kinerja terakhir dimuat pukul ${jam}`));
+  const ket = buatEl("p", "strip-keterangan");
+  ket.appendChild(buatEl("span", "", `${totalLog} log (${sudahPortal} sudah di portal)`));
+  ket.appendChild(buatEl("span", "strip-waktu", jam));
+  progresKotak.appendChild(ket);
+
+  strip.appendChild(progresKotak);
+  kotak.appendChild(strip);
 }
 
 function aturModeTerkunci(terkunci) {
   const form = $("form-catat-cepat");
-  const petunjuk = $("petunjuk-sinkron");
   if (form) form.hidden = terkunci;
-  if (petunjuk) petunjuk.hidden = terkunci;
 }
 
 async function muatRingkasan(paksa) {
   const kotak = $("ringkasan");
-  kotak.textContent = "";
-  kotak.appendChild(buatEl("p", "ringkasan-muat", "Memuat data terbaru dari Jejak Kinerja…"));
+  renderSkeletonRingkasan(kotak);
   aturMuatTombolSinkron(true);
   try {
     const r = await kirim({ aksi: "data", paksa });
@@ -91,26 +159,33 @@ async function muatRingkasan(paksa) {
     }
     if (r.status === 401) return mulai();
     kotak.textContent = "";
+    kotak.removeAttribute("aria-busy");
     if (r.status === 402) {
       aturModeTerkunci(true);
-      const kartu = buatEl("div", "ringkasan-peringatan");
-      kartu.appendChild(buatEl("p", "peringatan-judul", "Aktifkan ekstensi dengan paket kredit"));
-      kartu.appendChild(
+      const kartu = buatEl("div", "jk-callout jk-callout-yellow");
+      const isi = buatEl("div", "jk-callout-isi peringatan-konten");
+      isi.appendChild(buatEl("p", "peringatan-judul", "Aktifkan ekstensi dengan paket kredit"));
+      isi.appendChild(
         buatEl(
           "p",
-          "",
+          "peringatan-teks",
           "Ekstensi untuk akun yang sudah membeli paket kredit (Paket Dasar atau Paket Hemat). Anda tetap bisa memakai Salin Berurutan di halaman Log Jejak Kinerja.",
         ),
       );
-      const tombolBeli = buatEl("button", "primer penuh peringatan-aksi", "Beli paket kredit");
+      const tombolBeli = buatEl("button", "jk-btn jk-btn-blue jk-btn-sm jk-btn-full", "Beli paket kredit");
       tombolBeli.type = "button";
       tombolBeli.addEventListener("click", () => kirim({ aksi: "bukaApp", jalur: "/langganan" }));
-      kartu.appendChild(tombolBeli);
+      isi.appendChild(tombolBeli);
+      kartu.appendChild(isi);
       kotak.appendChild(kartu);
       return;
     }
     aturModeTerkunci(false);
-    kotak.appendChild(buatEl("p", "ringkasan-muat", r.data?.galat || "Gagal memuat data. Coba tekan Sinkronkan lagi."));
+    const infoGalat = buatEl("div", "jk-callout");
+    infoGalat.appendChild(
+      buatEl("p", "ringkasan-galat", r.data?.galat || "Data belum bisa dimuat. Periksa koneksi lalu tekan Sinkronkan."),
+    );
+    kotak.appendChild(infoGalat);
   } finally {
     aturMuatTombolSinkron(false);
   }
@@ -128,8 +203,16 @@ async function mulai() {
   }
   tampil("utama");
   $("email-aktif").textContent = s.email || "-";
+  const avatar = $("avatar-inisial");
+  if (avatar) avatar.textContent = inisialDariEmail(s.email);
   await muatRingkasan(false);
 }
+
+$("tombol-tema").addEventListener("click", async () => {
+  const berikut = temaBerikutnya(temaAktif);
+  terapkanTema(berikut);
+  await chrome.storage.local.set({ tema: berikut }).catch(() => null);
+});
 
 $("form-email").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -139,10 +222,10 @@ $("form-email").addEventListener("submit", async (e) => {
   const r = await kirim({ aksi: "kirimKode", email: $("email").value });
   $("tombol-kirim").disabled = false;
   $("tombol-kirim").textContent = "Kirim kode";
-  if (!r.ok) return pesan(r.galat);
+  if (!r.ok) return pesan(r.galat || "Kode gagal dikirim. Periksa alamat email lalu coba lagi.");
   $("form-email").hidden = true;
   $("form-kode").hidden = false;
-  $("info-kode").textContent = `Kode dikirim ke ${$("email").value}. Periksa kotak masuk email Anda.`;
+  $("info-kode").textContent = `Kode dikirim ke ${$("email").value}. Periksa kotak masuk atau folder spam email Anda.`;
   $("kode").focus();
 });
 
@@ -154,12 +237,13 @@ $("form-kode").addEventListener("submit", async (e) => {
   const r = await kirim({ aksi: "verifikasi", email: $("email").value, kode: $("kode").value });
   $("tombol-masuk").disabled = false;
   $("tombol-masuk").textContent = "Masuk";
-  if (!r.ok) return pesan(r.galat);
+  if (!r.ok) return pesan(r.galat || "Kode tidak cocok atau sudah kedaluwarsa. Minta kode baru jika perlu.");
   $("kode").value = "";
   await mulai();
 });
 
 $("tombol-ganti-email").addEventListener("click", () => {
+  pesan("");
   $("form-email").hidden = false;
   $("form-kode").hidden = true;
 });
@@ -169,7 +253,7 @@ $("tombol-google").addEventListener("click", async () => {
   $("tombol-google").disabled = true;
   const r = await kirim({ aksi: "masukGoogle" });
   $("tombol-google").disabled = false;
-  if (!r.ok) return pesan(r.galat);
+  if (!r.ok) return pesan(r.galat || "Masuk dengan Google dibatalkan. Coba lagi atau pakai kode email.");
   await mulai();
 });
 
@@ -177,6 +261,7 @@ $("tombol-sinkron").addEventListener("click", () => muatRingkasan(true));
 $("tombol-app").addEventListener("click", () => kirim({ aksi: "bukaApp", jalur: "/log" }));
 $("tombol-keluar").addEventListener("click", async () => {
   await kirim({ aksi: "keluar" });
+  await muatTema();
   await mulai();
 });
 
@@ -185,25 +270,33 @@ function tampilHasilCatat(pesanId, draf) {
   wadah.textContent = "";
   wadah.hidden = false;
 
-  const balasan = buatEl("p", "kecil", draf?.balasan || "Draf siap diperiksa.");
+  const balasan = buatEl("p", "teks-balasan", draf?.balasan || "Draf siap diperiksa.");
   wadah.appendChild(balasan);
 
   const entri = Array.isArray(draf?.entri) ? draf.entri : [];
   entri.forEach((e, indeks) => {
     const kartu = buatEl("div", "draf-kartu");
 
-    const judul = buatEl("p", "draf-judul", e.namaAktivitas || "Kegiatan");
+    const atas = buatEl("div", "draf-atas");
+    const tgl = buatEl(
+      "span",
+      "draf-tanggal",
+      `${e.tanggal || "-"}${!e.isHoliday && e.kuantitas ? ` · ${e.kuantitas} ${e.satuan || "Kegiatan"}` : ""}`,
+    );
     const kode = e.isHoliday ? "Libur/Cuti" : e.rhkCode || "Menunggu RHK";
-    const metaTeks = `${e.tanggal || "-"} · ${kode}${!e.isHoliday && e.kuantitas ? ` · ${e.kuantitas} ${e.satuan || "Kegiatan"}` : ""}`;
-    const meta = buatEl("p", "draf-meta", metaTeks);
-    const desk = buatEl("p", "kecil", e.deskripsi || "");
+    const tag = buatEl("span", e.isHoliday ? "jk-tag jk-tag-gray" : "jk-tag jk-tag-blue", kode);
+    atas.appendChild(tgl);
+    atas.appendChild(tag);
 
+    const judul = buatEl("p", "draf-judul", e.namaAktivitas || "Kegiatan");
+    const desk = buatEl("p", "draf-desk", e.deskripsi || "");
+
+    kartu.appendChild(atas);
     kartu.appendChild(judul);
-    kartu.appendChild(meta);
     kartu.appendChild(desk);
 
     if (pesanId) {
-      const tombol = buatEl("button", "", "Setujui & Simpan");
+      const tombol = buatEl("button", "jk-btn jk-btn-blue jk-btn-sm", "Setujui & Simpan");
       tombol.type = "button";
       tombol.addEventListener("click", async () => {
         tombol.disabled = true;
@@ -212,7 +305,7 @@ function tampilHasilCatat(pesanId, draf) {
         if (!res.ok) {
           tombol.disabled = false;
           tombol.textContent = "Setujui & Simpan";
-          pesan(res.data?.galat || "Gagal menyimpan log.");
+          pesan(res.data?.galat || "Draf belum tersimpan. Periksa koneksi lalu coba lagi.");
           return;
         }
         tombol.remove();
@@ -231,7 +324,9 @@ function tampilHasilCatat(pesanId, draf) {
 $("form-catat-cepat").addEventListener("submit", async (e) => {
   e.preventDefault();
   const teks = $("input-catat-cepat").value.trim();
-  if (teks.length < 2) return pesan("Tulis ringkasan kegiatan minimal 2 karakter sebelum menyusun draf.");
+  if (teks.length < 2) {
+    return pesan("Tulis ringkasan kegiatan minimal 2 karakter sebelum menyusun draf.");
+  }
 
   pesan("");
   const tombol = $("tombol-catat-cepat");
@@ -242,11 +337,11 @@ $("form-catat-cepat").addEventListener("submit", async (e) => {
   tombol.textContent = "Susun draf";
 
   if (!r.ok) {
-    pesan(r.data?.galat || "Gagal menyusun draf. Coba periksa koneksi lalu kirim ulang.");
+    pesan(r.data?.galat || "Draf gagal disusun. Periksa koneksi lalu kirim ulang.");
     return;
   }
   $("input-catat-cepat").value = "";
   tampilHasilCatat(r.data?.pesanId, r.data?.draf);
 });
 
-mulai();
+muatTema().then(() => mulai());

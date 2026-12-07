@@ -48,6 +48,17 @@ const keluar = path.resolve(akar, arg("--keluar") || path.join("ekstensi", "dist
 fs.rmSync(keluar, { recursive: true, force: true });
 fs.cpSync(sumber, keluar, { recursive: true });
 
+// Gabungkan ui.css + panel.css lalu suntikkan ke content.js agar Shadow DOM terisolasi tanpa web_accessible_resources.
+const uiCss = fs.readFileSync(path.join(sumber, "ui.css"), "utf-8");
+const panelCss = fs.readFileSync(path.join(sumber, "panel.css"), "utf-8");
+const contentPath = path.join(keluar, "content.js");
+const contentSrc = fs.readFileSync(contentPath, "utf-8");
+if (contentSrc.includes('"__JK_PANEL_CSS__"')) {
+  const gabungCss = `${uiCss}\n${panelCss}`;
+  fs.writeFileSync(contentPath, contentSrc.replace('"__JK_PANEL_CSS__"', () => JSON.stringify(gabungCss)));
+}
+fs.rmSync(path.join(keluar, "panel.css"), { force: true });
+
 const PORTAL = "https://osdm.kemdiktisaintek.go.id/skp/*";
 const manifest = JSON.parse(fs.readFileSync(path.join(sumber, "manifest.json"), "utf-8"));
 const ganti = (s) => s.replace("__PORTAL__", PORTAL).replace("__APP__", `${appUrl}/*`).replace("__SUPABASE__", `${supabaseUrl}/*`);

@@ -1,0 +1,635 @@
+/*
+ * Token warna, tipografi, dan komponen primitif bergaya Notion (terang & gelap),
+ * disamakan dengan src/app/globals.css dan src/components/notion/ui.tsx.
+ * Dipakai bersama oleh popup ekstensi dan panel Shadow DOM portal.
+ */
+
+:root,
+:host {
+  color-scheme: light;
+  --jk-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", "Inter", Helvetica, "Apple Color Emoji", Arial, sans-serif;
+  --jk-font-mono: "SFMono-Regular", Menlo, Consolas, "PT Mono", "Liberation Mono", Courier, monospace;
+
+  --jk-bg: #ffffff;
+  --jk-bg-subtle: #f9f8f7;
+  --jk-bg-surface: #ffffff;
+  --jk-bg-hover: #f1f1ef;
+  --jk-bg-input: #f9f9f8;
+  --jk-bg-modal: #ffffff;
+  --jk-bg-translucent: rgba(255, 255, 255, 0.94);
+  --jk-bg-overlay: rgba(15, 15, 15, 0.45);
+
+  --jk-text: #37352f;
+  --jk-text-strong: #2c2c2b;
+  --jk-text-secondary: #5f5e5b;
+  --jk-text-muted: #73716c;
+  --jk-text-subtle: #a5a29c;
+
+  --jk-border: rgba(50, 48, 44, 0.1);
+  --jk-border-strong: rgba(50, 48, 44, 0.16);
+  --jk-border-cell: #e9e9e7;
+  --jk-ring: rgba(35, 131, 226, 0.45);
+
+  --jk-shadow-xs: 0 1px 2px rgba(15, 15, 15, 0.04);
+  --jk-shadow-sm: 0 1px 2px rgba(15, 15, 15, 0.05), 0 0 0 1px rgba(15, 15, 15, 0.02);
+  --jk-shadow-md: 0 2px 6px rgba(15, 15, 15, 0.06), 0 0 0 1px rgba(15, 15, 15, 0.03);
+  --jk-shadow-lg: rgba(15, 15, 15, 0.05) 0 0 0 1px, rgba(15, 15, 15, 0.1) 0 3px 6px, rgba(15, 15, 15, 0.2) 0 9px 24px;
+  --jk-shadow-2xl: rgba(15, 15, 15, 0.05) 0 0 0 1px, rgba(15, 15, 15, 0.1) 0 5px 10px, rgba(15, 15, 15, 0.2) 0 15px 40px;
+
+  --jk-blue: #1f74c9;
+  --jk-blue-solid: #1f74c9;
+  --jk-blue-solid-hover: #1a65b0;
+  --jk-blue-hover: #1a65b0;
+  --jk-blue-bg: #e7f3f8;
+  --jk-blue-tag-bg: #d3e5ef;
+  --jk-blue-border: #bcd7e9;
+  --jk-blue-text: #183347;
+
+  --jk-green: #448361;
+  --jk-green-bg: #edf3ec;
+  --jk-green-tag-bg: #dbeddb;
+  --jk-green-border: #c5e0c8;
+  --jk-green-text: #1c3829;
+
+  --jk-yellow: #b47c22;
+  --jk-yellow-bg: #fbf3db;
+  --jk-yellow-diff: rgba(251, 243, 219, 0.6);
+  --jk-yellow-tag-bg: #fdecc8;
+  --jk-yellow-border: #f0c97a;
+  --jk-yellow-text: #402c1b;
+
+  --jk-red: #c4352f;
+  --jk-red-bg: #fdebec;
+  --jk-red-tag-bg: #ffe2dd;
+  --jk-red-border: #fbcbc6;
+  --jk-red-text: #5d1715;
+
+  --jk-gray-tag-bg: #e9e9e7;
+  --jk-gray-tag-text: #37352f;
+
+  --jk-shimmer-a: #f1f1ef;
+  --jk-shimmer-b: #e9e9e7;
+  --jk-scroll-thumb: #d3d1cb;
+  --jk-scroll-thumb-hover: #aeaca6;
+}
+
+html[data-tema="gelap"],
+:host([data-tema="gelap"]) {
+  color-scheme: dark;
+  --jk-bg: #191919;
+  --jk-bg-subtle: #202020;
+  --jk-bg-surface: #232322;
+  --jk-bg-hover: #2a2a28;
+  --jk-bg-input: #2b2b29;
+  --jk-bg-modal: #252524;
+  --jk-bg-translucent: rgba(25, 25, 25, 0.94);
+  --jk-bg-overlay: rgba(0, 0, 0, 0.56);
+
+  --jk-text: #e8e7e4;
+  --jk-text-strong: #f5f4f1;
+  --jk-text-secondary: #bcb9b2;
+  --jk-text-muted: #a3a09a;
+  --jk-text-subtle: #87847e;
+
+  --jk-border: rgba(255, 255, 255, 0.1);
+  --jk-border-strong: rgba(255, 255, 255, 0.16);
+  --jk-border-cell: #2f2f2d;
+  --jk-ring: rgba(94, 166, 226, 0.45);
+
+  --jk-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --jk-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  --jk-shadow-md: 0 4px 10px rgba(0, 0, 0, 0.38), 0 0 0 1px rgba(255, 255, 255, 0.07);
+  --jk-shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --jk-shadow-2xl: 0 18px 44px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(255, 255, 255, 0.1);
+
+  --jk-blue: #529cca;
+  --jk-blue-solid: #1b68b8;
+  --jk-blue-solid-hover: #15569c;
+  --jk-blue-hover: #3b88ba;
+  --jk-blue-bg: #1b2b3a;
+  --jk-blue-tag-bg: #21374b;
+  --jk-blue-border: #2f5170;
+  --jk-blue-text: #d3ebfe;
+
+  --jk-green: #66b482;
+  --jk-green-bg: #1d2d23;
+  --jk-green-tag-bg: #23382b;
+  --jk-green-border: #31513d;
+  --jk-green-text: #dcf4e4;
+
+  --jk-yellow: #d6a44b;
+  --jk-yellow-bg: #2f2618;
+  --jk-yellow-diff: rgba(58, 46, 27, 0.55);
+  --jk-yellow-tag-bg: #3a2e1b;
+  --jk-yellow-border: #554325;
+  --jk-yellow-text: #fbeccc;
+
+  --jk-red: #e5736e;
+  --jk-red-bg: #341d1d;
+  --jk-red-tag-bg: #422424;
+  --jk-red-border: #633333;
+  --jk-red-text: #fde3e1;
+
+  --jk-gray-tag-bg: #2f2f2d;
+  --jk-gray-tag-text: #e8e7e4;
+
+  --jk-shimmer-a: #222220;
+  --jk-shimmer-b: #2a2a28;
+  --jk-scroll-thumb: #484845;
+  --jk-scroll-thumb-hover: #61615d;
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-tema="sistem"],
+  html:not([data-tema]),
+  :host([data-tema="sistem"]),
+  :host(:not([data-tema])) {
+    color-scheme: dark;
+    --jk-bg: #191919;
+    --jk-bg-subtle: #202020;
+    --jk-bg-surface: #232322;
+    --jk-bg-hover: #2a2a28;
+    --jk-bg-input: #2b2b29;
+    --jk-bg-modal: #252524;
+    --jk-bg-translucent: rgba(25, 25, 25, 0.94);
+    --jk-bg-overlay: rgba(0, 0, 0, 0.56);
+
+    --jk-text: #e8e7e4;
+    --jk-text-strong: #f5f4f1;
+    --jk-text-secondary: #bcb9b2;
+    --jk-text-muted: #a3a09a;
+    --jk-text-subtle: #87847e;
+
+    --jk-border: rgba(255, 255, 255, 0.1);
+    --jk-border-strong: rgba(255, 255, 255, 0.16);
+    --jk-border-cell: #2f2f2d;
+    --jk-ring: rgba(94, 166, 226, 0.45);
+
+    --jk-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.25);
+    --jk-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(255, 255, 255, 0.05);
+    --jk-shadow-md: 0 4px 10px rgba(0, 0, 0, 0.38), 0 0 0 1px rgba(255, 255, 255, 0.07);
+    --jk-shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    --jk-shadow-2xl: 0 18px 44px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(255, 255, 255, 0.1);
+
+    --jk-blue: #529cca;
+    --jk-blue-solid: #1b68b8;
+    --jk-blue-solid-hover: #15569c;
+    --jk-blue-hover: #3b88ba;
+    --jk-blue-bg: #1b2b3a;
+    --jk-blue-tag-bg: #21374b;
+    --jk-blue-border: #2f5170;
+    --jk-blue-text: #d3ebfe;
+
+    --jk-green: #66b482;
+    --jk-green-bg: #1d2d23;
+    --jk-green-tag-bg: #23382b;
+    --jk-green-border: #31513d;
+    --jk-green-text: #dcf4e4;
+
+    --jk-yellow: #d6a44b;
+    --jk-yellow-bg: #2f2618;
+    --jk-yellow-diff: rgba(58, 46, 27, 0.55);
+    --jk-yellow-tag-bg: #3a2e1b;
+    --jk-yellow-border: #554325;
+    --jk-yellow-text: #fbeccc;
+
+    --jk-red: #e5736e;
+    --jk-red-bg: #341d1d;
+    --jk-red-tag-bg: #422424;
+    --jk-red-border: #633333;
+    --jk-red-text: #fde3e1;
+
+    --jk-gray-tag-bg: #2f2f2d;
+    --jk-gray-tag-text: #e8e7e4;
+
+    --jk-shimmer-a: #222220;
+    --jk-shimmer-b: #2a2a28;
+    --jk-scroll-thumb: #484845;
+    --jk-scroll-thumb-hover: #61615d;
+  }
+}
+
+* {
+  box-sizing: border-box;
+  border-color: var(--jk-border);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Logo kotak biru resmi (meniru LogoJejakKinerja di src/components/logo.tsx) */
+.jk-logo-ikon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--jk-blue-solid);
+  color: #ffffff;
+  box-shadow: var(--jk-shadow-xs);
+}
+
+.jk-logo-ikon.sm {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+}
+
+.jk-logo-ikon svg {
+  width: 62%;
+  height: 62%;
+  display: block;
+}
+
+/* Tombol gaya Notion (meniru Button di src/components/notion/ui.tsx) */
+.jk-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--jk-text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, opacity 140ms ease;
+}
+
+.jk-btn svg {
+  flex-shrink: 0;
+  display: block;
+}
+
+.jk-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.jk-btn:focus-visible,
+.jk-input:focus-visible,
+.jk-textarea:focus-visible,
+.jk-select:focus-visible {
+  outline: none;
+  border-color: var(--jk-blue);
+  box-shadow: 0 0 0 1px var(--jk-blue), 0 0 0 3px rgba(35, 131, 226, 0.15);
+}
+
+.jk-btn-blue {
+  background: var(--jk-blue-solid);
+  border-color: rgba(0, 0, 0, 0.06);
+  color: #ffffff;
+  box-shadow: var(--jk-shadow-xs);
+}
+
+.jk-btn-blue:hover:not(:disabled) {
+  background: var(--jk-blue-solid-hover);
+}
+
+.jk-btn-primary {
+  border-color: var(--jk-border-strong);
+  color: var(--jk-text-strong);
+}
+
+.jk-btn-primary:hover:not(:disabled) {
+  background: var(--jk-bg-hover);
+}
+
+.jk-btn-white {
+  background: var(--jk-bg-surface);
+  border-color: var(--jk-border-cell);
+  color: var(--jk-text);
+  box-shadow: var(--jk-shadow-xs);
+}
+
+.jk-btn-white:hover:not(:disabled) {
+  background: var(--jk-bg-hover);
+}
+
+.jk-btn-hint {
+  color: var(--jk-text-muted);
+}
+
+.jk-btn-hint:hover:not(:disabled) {
+  background: var(--jk-bg-hover);
+  color: var(--jk-text-strong);
+}
+
+.jk-btn-red {
+  border-color: var(--jk-red-border);
+  color: var(--jk-red);
+}
+
+.jk-btn-red:hover:not(:disabled) {
+  background: var(--jk-red-bg);
+}
+
+.jk-btn-sm {
+  height: 28px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
+.jk-btn-xs {
+  height: 24px;
+  padding: 0 7px;
+  font-size: 11.5px;
+}
+
+.jk-btn-icon {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+
+.jk-btn-icon.xs {
+  width: 26px;
+  height: 26px;
+}
+
+.jk-btn-full {
+  width: 100%;
+}
+
+/* Tag Notion (sudut 4px, tinggi 20px, bukan pill 999px) */
+.jk-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  max-width: 100%;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.jk-tag-gray {
+  background: var(--jk-gray-tag-bg);
+  color: var(--jk-gray-tag-text);
+}
+
+.jk-tag-blue {
+  background: var(--jk-blue-tag-bg);
+  color: var(--jk-blue-text);
+}
+
+.jk-tag-green {
+  background: var(--jk-green-tag-bg);
+  color: var(--jk-green-text);
+}
+
+.jk-tag-yellow {
+  background: var(--jk-yellow-tag-bg);
+  color: var(--jk-yellow-text);
+}
+
+.jk-tag-red {
+  background: var(--jk-red-tag-bg);
+  color: var(--jk-red-text);
+}
+
+/* Callout blok lembut (tanpa border tebal mencolok) */
+.jk-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--jk-text);
+  background: var(--jk-bg-subtle);
+}
+
+.jk-callout-blue {
+  background: var(--jk-blue-bg);
+  color: var(--jk-blue-text);
+}
+
+.jk-callout-yellow {
+  background: var(--jk-yellow-bg);
+  color: var(--jk-yellow-text);
+}
+
+.jk-callout-red {
+  background: var(--jk-red-bg);
+  color: var(--jk-red-text);
+}
+
+.jk-callout-green {
+  background: var(--jk-green-bg);
+  color: var(--jk-green-text);
+}
+
+.jk-callout-ikon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: currentColor;
+  opacity: 0.85;
+}
+
+.jk-callout-isi {
+  min-width: 0;
+  flex: 1;
+}
+
+/* ViewTabs gaya Notion (garis bawah 2px) */
+.jk-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.jk-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px 5px 0 0;
+  background: transparent;
+  color: var(--jk-text-muted);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.jk-tab:hover {
+  background: var(--jk-bg-hover);
+  color: var(--jk-text);
+}
+
+.jk-tab[aria-selected="true"] {
+  color: var(--jk-text-strong);
+  font-weight: 500;
+  box-shadow: inset 0 -2px 0 var(--jk-text-strong);
+}
+
+/* Quiet inputs & selects */
+.jk-input,
+.jk-textarea,
+.jk-select {
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--jk-text-strong);
+  background: var(--jk-bg-input);
+  border: 1px solid var(--jk-border-cell);
+  border-radius: 6px;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+
+.jk-input,
+.jk-textarea {
+  width: 100%;
+  padding: 7px 10px;
+}
+
+.jk-input {
+  height: 34px;
+}
+
+.jk-textarea {
+  min-height: 62px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.jk-select {
+  height: 28px;
+  max-width: 100%;
+  padding: 0 8px;
+  background: var(--jk-bg-surface);
+  cursor: pointer;
+}
+
+.jk-select:hover {
+  background: var(--jk-bg-hover);
+}
+
+/* Progress bar tipis 4px */
+.jk-progress {
+  height: 4px;
+  width: 100%;
+  border-radius: 999px;
+  background: var(--jk-border-cell);
+  overflow: hidden;
+}
+
+.jk-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--jk-blue-solid);
+  transition: width 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.jk-progress-fill.selesai {
+  background: var(--jk-green);
+}
+
+/* Animasi & shimmer */
+@keyframes jk-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes jk-modal-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -48%) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+@keyframes jk-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes jk-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.jk-shimmer {
+  border-radius: 4px;
+  background-image: linear-gradient(
+    90deg,
+    var(--jk-shimmer-a) 0%,
+    var(--jk-shimmer-b) 50%,
+    var(--jk-shimmer-a) 100%
+  );
+  background-size: 200% 100%;
+  animation: jk-shimmer 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jk-shimmer {
+    animation: none !important;
+  }
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* Scrollbar tipis gaya Notion */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--jk-scroll-thumb);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--jk-scroll-thumb-hover);
+  background-clip: padding-box;
+}
