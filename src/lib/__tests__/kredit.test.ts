@@ -1,5 +1,15 @@
-import { describe, expect, it } from "vitest";
-import { HARGA_LAYANAN_BAWAAN, hitungKreditDariBiaya, kreditDariToken, pesanKreditKurang, rupiah } from "../kredit";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  adaTautanBayarLangsung,
+  bersihkanUrlBayar,
+  HARGA_LAYANAN_BAWAAN,
+  hitungKreditDariBiaya,
+  kreditDariToken,
+  pesanKreditKurang,
+  rupiah,
+  tautanBayarPaket,
+  TAUTAN_BAYAR_BAWAAN,
+} from "../kredit";
 
 describe("kreditDariToken (cermin SQL kredit_dari_token)", () => {
   it("rata-rata pemakaian DeepSeek di lokal", () => {
@@ -37,5 +47,48 @@ describe("teks", () => {
   });
   it("rupiah", () => {
     expect(rupiah(49000)).toBe("Rp49.000");
+  });
+});
+
+describe("tautan pembayaran paket", () => {
+  const envAsli = {
+    dasar: process.env.NEXT_PUBLIC_URL_BAYAR_DASAR,
+    hemat: process.env.NEXT_PUBLIC_URL_BAYAR_HEMAT,
+  };
+
+  afterEach(() => {
+    if (envAsli.dasar === undefined) delete process.env.NEXT_PUBLIC_URL_BAYAR_DASAR;
+    else process.env.NEXT_PUBLIC_URL_BAYAR_DASAR = envAsli.dasar;
+    if (envAsli.hemat === undefined) delete process.env.NEXT_PUBLIC_URL_BAYAR_HEMAT;
+    else process.env.NEXT_PUBLIC_URL_BAYAR_HEMAT = envAsli.hemat;
+  });
+
+  it("mengembalikan URL Mayar bawaan untuk Paket Dasar dan Paket Hemat", () => {
+    delete process.env.NEXT_PUBLIC_URL_BAYAR_DASAR;
+    delete process.env.NEXT_PUBLIC_URL_BAYAR_HEMAT;
+
+    expect(tautanBayarPaket("Paket Dasar")).toBe(TAUTAN_BAYAR_BAWAAN["Paket Dasar"]);
+    expect(tautanBayarPaket("Paket Hemat")).toBe(TAUTAN_BAYAR_BAWAAN["Paket Hemat"]);
+    expect(tautanBayarPaket("Paket Lain")).toBeNull();
+    expect(adaTautanBayarLangsung()).toBe(true);
+  });
+
+  it("mendukung penimpaan env, menghapus trailing slash, serta menonaktifkan lewat off atau tanda hubung", () => {
+    process.env.NEXT_PUBLIC_URL_BAYAR_DASAR = "https://contoh.myr.id/pl/dasar/";
+    process.env.NEXT_PUBLIC_URL_BAYAR_HEMAT = "off";
+
+    expect(tautanBayarPaket("Paket Dasar")).toBe("https://contoh.myr.id/pl/dasar");
+    expect(tautanBayarPaket("Paket Hemat")).toBeNull();
+    expect(adaTautanBayarLangsung()).toBe(true);
+
+    process.env.NEXT_PUBLIC_URL_BAYAR_DASAR = "-";
+    expect(tautanBayarPaket("Paket Dasar")).toBeNull();
+    expect(adaTautanBayarLangsung()).toBe(false);
+  });
+
+  it("menolak URL tidak valid atau skema non-http", () => {
+    expect(bersihkanUrlBayar("javascript:alert(1)")).toBeNull();
+    expect(bersihkanUrlBayar("bukan-url")).toBeNull();
+    expect(bersihkanUrlBayar("", "https://contoh.myr.id/pl/hemat/")).toBe("https://contoh.myr.id/pl/hemat");
   });
 });

@@ -18,7 +18,7 @@ Saldo aktif tampil di bagian bawah sidebar kiri, sedangkan rincian mutasi kredit
 
 1. Buka [Kredit & Paket](/langganan) (melalui tautan saldo di sidebar atau tab **Pengaturan → Kredit & Paket**).
 2. Pilih paket kredit yang sesuai kebutuhan. Pembelian **Paket Dasar** maupun **Paket Hemat** sama-sama langsung mengaktifkan akses ekstensi Chrome pengisi portal e-Kinerja.
-3. Tekan tombol kanal pembelian aktif yang tersedia di kartu paket (**Beli lewat Email** ke `halo@jejakkinerja.id`, atau CS Telegram/WhatsApp bila diaktifkan pada halaman [Kontak](/kontak)) untuk menyelesaikan pembayaran.
+3. Tekan tombol **Bayar via Mayar** (mendukung QRIS, Virtual Account, dan e-wallet) dan pastikan Anda mengisi alamat email yang sama dengan akun Jejak Kinerja. Anda juga dapat memilih kanal dukungan aktif lain pada kartu paket atau menghubungi `halo@jejakkinerja.id` untuk konfirmasi dan bantuan di halaman [Kontak](/kontak).
 4. Setelah pembayaran dikonfirmasi, saldo kredit bertambah otomatis dan tautan **Kuitansi PDF** tersedia di riwayat pembayaran halaman yang sama. Layanan ini dikelola oleh perorangan independen (non-PKP), sehingga kuitansi elektronik PDF merupakan bukti pembayaran perorangan (non-faktur pajak).
 
 ## Pengembalian dana dan pemakaian kunci API sendiri

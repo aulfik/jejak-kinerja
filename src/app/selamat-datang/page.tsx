@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { ArrowRight, Sparkles, CheckCircle2, ShieldCheck, HelpCircle, MessageSquare, Compass } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Sparkles, CheckCircle2, ShieldCheck, HelpCircle, MessageSquare, Compass } from "lucide-react";
 import { bacaEmailKontak, daftarLabelKanalAktif, tautanTelegram, tautanWa } from "@/lib/kontak";
 import { ambilKontakAdmin } from "@/lib/kontak-server";
-import { KREDIT_AWAL, PAKET_KREDIT, rupiah } from "@/lib/kredit";
+import { adaTautanBayarLangsung, KREDIT_AWAL, PAKET_KREDIT, rupiah, tautanBayarPaket } from "@/lib/kredit";
 import { TombolTema } from "@/components/pilih-tema";
 import { LogoJejakKinerja } from "@/components/logo";
 import { KakiPublik } from "@/components/halaman-publik";
@@ -54,6 +54,7 @@ export default async function HalamanSelamatDatang() {
   const emailKontak = bacaEmailKontak();
   const kanalAktif = daftarLabelKanalAktif({ telegram: telegramAdmin, wa: waAdmin, email: emailKontak });
   const teksKanalBeli = kanalAktif.length > 0 ? kanalAktif.join(" atau ") : "halaman Kontak";
+  const adaBayarLangsung = adaTautanBayarLangsung();
   const pesanTanya = "Halo Pengelola Jejak Kinerja, saya ingin bertanya tentang aplikasi ini:";
   const linkTelegram = tautanTelegram(telegramAdmin, pesanTanya);
   const linkWa = tautanWa(waAdmin, pesanTanya);
@@ -300,7 +301,7 @@ export default async function HalamanSelamatDatang() {
       </section>
 
       {/* Harga: kredit sesuai pemakaian AI (keputusan 10 November 2026) */}
-      <section className="border-t border-slate-100 bg-slate-50/70 px-5 py-14 sm:py-20">
+      <section id="harga" className="border-t border-slate-100 bg-slate-50/70 px-5 py-14 sm:py-20">
         <div className="mx-auto max-w-4xl space-y-10">
           <div className="text-center space-y-2">
             <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Bayar sesuai pemakaian</h2>
@@ -345,50 +346,72 @@ export default async function HalamanSelamatDatang() {
               </div>
             </div>
 
-            {PAKET_KREDIT.map((p, i) => (
-              <div
-                key={p.nama}
-                className={`relative flex flex-col justify-between rounded-xl bg-white p-6 ${i === PAKET_KREDIT.length - 1 ? "border-2 border-blue-600 shadow-md" : "border border-slate-200 shadow-xs"}`}
-              >
-                {i === PAKET_KREDIT.length - 1 && (
-                  <div className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-blue-600 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white">
-                    Paling hemat
+            {PAKET_KREDIT.map((p, i) => {
+              const linkBayar = tautanBayarPaket(p.nama);
+              return (
+                <div
+                  key={p.nama}
+                  className={`relative flex flex-col justify-between rounded-xl bg-white p-6 ${i === PAKET_KREDIT.length - 1 ? "border-2 border-blue-600 shadow-md" : "border border-slate-200 shadow-xs"}`}
+                >
+                  {i === PAKET_KREDIT.length - 1 && (
+                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-blue-600 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white">
+                      Paling hemat
+                    </div>
+                  )}
+                  <div className="space-y-4 pt-1">
+                    <div>
+                      <h3 className="text-lg font-bold text-slate-900">{p.nama}</h3>
+                      <p className="text-[13px] text-slate-600 mt-0.5">{p.kredit.toLocaleString("id-ID")} kredit, sekali beli</p>
+                    </div>
+                    <div className="text-3xl font-extrabold text-slate-900">{rupiah(p.harga)}</div>
+                    <ul className="space-y-2.5 text-[13px] text-slate-700">
+                      <li className="flex items-center gap-2">
+                        <CheckCircle2 className="size-4 text-blue-600 shrink-0" />
+                        <span>Untuk semua fitur AI: catat, realisasi, impor, dan revisi</span>
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <CheckCircle2 className="size-4 text-blue-600 shrink-0" />
+                        <span>Ekstensi pengisi portal e-Kinerja langsung aktif</span>
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <CheckCircle2 className="size-4 text-blue-600 shrink-0" />
+                        <span>Kuitansi pembayaran PDF (penerbit perorangan)</span>
+                      </li>
+                    </ul>
                   </div>
-                )}
-                <div className="space-y-4 pt-1">
-                  <div>
-                    <h3 className="text-lg font-bold text-slate-900">{p.nama}</h3>
-                    <p className="text-[13px] text-slate-600 mt-0.5">{p.kredit.toLocaleString("id-ID")} kredit, sekali beli</p>
+                  <div className="pt-6">
+                    {linkBayar ? (
+                      <a
+                        href={linkBayar}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`inline-flex w-full items-center justify-center gap-1.5 rounded-lg py-2.5 text-[14px] font-semibold transition-colors ${i === PAKET_KREDIT.length - 1 ? "bg-blue-600 text-white shadow-xs hover:bg-blue-700" : "border border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100"}`}
+                      >
+                        <span>Beli sekarang</span>
+                        <ArrowUpRight className="size-4" aria-hidden="true" />
+                      </a>
+                    ) : (
+                      <Link
+                        href="/masuk"
+                        className={`block w-full text-center rounded-lg py-2.5 text-[14px] font-semibold transition-colors ${i === PAKET_KREDIT.length - 1 ? "bg-blue-600 text-white shadow-xs hover:bg-blue-700" : "border border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100"}`}
+                      >
+                        Daftar lalu beli
+                      </Link>
+                    )}
                   </div>
-                  <div className="text-3xl font-extrabold text-slate-900">{rupiah(p.harga)}</div>
-                  <ul className="space-y-2.5 text-[13px] text-slate-700">
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="size-4 text-blue-600 shrink-0" />
-                      <span>Untuk semua fitur AI: catat, realisasi, impor, dan revisi</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="size-4 text-blue-600 shrink-0" />
-                      <span>Ekstensi pengisi portal e-Kinerja langsung aktif</span>
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle2 className="size-4 text-blue-600 shrink-0" />
-                      <span>Kuitansi pembayaran PDF (penerbit perorangan)</span>
-                    </li>
-                  </ul>
                 </div>
-                <div className="pt-6">
-                  <Link
-                    href="/masuk"
-                    className={`block w-full text-center rounded-lg py-2.5 text-[14px] font-semibold transition-colors ${i === PAKET_KREDIT.length - 1 ? "bg-blue-600 text-white shadow-xs hover:bg-blue-700" : "border border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100"}`}
-                  >
-                    Daftar lalu beli
-                  </Link>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
           <p className="text-center text-[12px] text-slate-600">
-            Perkiraan pemakaian pada model standar: satu catatan 1–3 kredit, realisasi satu RHK ±8 kredit, impor Rencana SKP ±18 kredit. Pembelian paket saat ini diproses melalui {teksKanalBeli} (lihat{" "}
+            Perkiraan pemakaian pada model standar: satu catatan 1–3 kredit, realisasi satu RHK ±8 kredit, impor Rencana SKP ±18 kredit.{" "}
+            {adaBayarLangsung ? (
+              <>
+                Pembelian paket diproses langsung melalui tautan pembayaran Mayar (QRIS, Virtual Account, e-wallet) menggunakan alamat email akun Jejak Kinerja Anda, atau melalui {teksKanalBeli} (lihat{" "}
+              </>
+            ) : (
+              <>Pembelian paket saat ini diproses melalui {teksKanalBeli} (lihat{" "}</>
+            )}
             <Link href="/kontak" className="font-medium text-blue-700 underline underline-offset-2 hover:text-blue-800">
               halaman Kontak
             </Link>

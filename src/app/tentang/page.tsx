@@ -60,7 +60,7 @@ export default function HalamanTentang() {
       <h2 className="mt-10 text-[20px] font-semibold text-slate-900">Open-source &amp; bisa dipasang sendiri</h2>
       <p className="mt-2 text-[14px] leading-relaxed text-slate-700">
         Jejak Kinerja adalah proyek perangkat lunak sumber terbuka berlisensi <strong>AGPL-3.0</strong> yang dikelola
-        secara perorangan (independen, non-PKP / tanpa badan usaha). Anda dapat membaca atau mengunduh kode sumbernya
+        secara perorangan oleh Aulia Fikri (independen, non-PKP / tanpa badan usaha). Anda dapat membaca atau mengunduh kode sumbernya
         di{" "}
         <a
           href={urlGithub}

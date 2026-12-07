@@ -70,14 +70,15 @@ export default function HalamanSyarat() {
               langkah dan tidak memiliki masa kedaluwarsa (tanpa langganan bulanan atau tahunan).
             </li>
             <li>
-              <strong>Kanal pembelian &amp; identitas penerbit:</strong> Pembelian paket diproses melalui email resmi{" "}
-              <code>halo@jejakkinerja.id</code> atau kanal dukungan resmi aktif di{" "}
+              <strong>Kanal pembelian &amp; identitas penerbit:</strong> Pembelian paket kredit diproses melalui tautan
+              pembayaran Mayar (QRIS, Virtual Account, e-wallet) pada halaman harga atau menu <em>Kredit &amp; Paket</em>,
+              serta konfirmasi atau dukungan melalui email resmi <code>halo@jejakkinerja.id</code> dan kanal aktif di{" "}
               <Link href="/kontak" className="font-medium text-blue-700 underline hover:text-blue-900">
                 halaman Kontak
               </Link>
-              . Layanan ini dikelola oleh perorangan independen (non-PKP / tanpa badan usaha), sehingga{" "}
-              <strong>kuitansi elektronik PDF</strong> yang diterbitkan merupakan bukti pembayaran perorangan (non-faktur
-              pajak).
+              . Layanan ini dikelola oleh perorangan independen atas nama <strong>Aulia Fikri</strong> (non-PKP / tanpa
+              badan usaha), sehingga <strong>kuitansi elektronik PDF</strong> yang diterbitkan merupakan bukti pembayaran
+              perorangan (non-faktur pajak).
             </li>
             <li>
               <strong>Kebijakan pengembalian dana (refund):</strong> Pengembalian dana penuh dapat diajukan dalam{" "}

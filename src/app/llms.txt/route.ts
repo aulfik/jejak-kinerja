@@ -3,7 +3,7 @@ import { daftarArtikel } from "@/lib/bantuan";
 import { FITUR } from "@/lib/fitur";
 import { bacaEmailKontak, daftarLabelKanalAktif } from "@/lib/kontak";
 import { ambilKontakAdmin } from "@/lib/kontak-server";
-import { KREDIT_AWAL, PAKET_KREDIT, rupiah } from "@/lib/kredit";
+import { KREDIT_AWAL, PAKET_KREDIT, rupiah, tautanBayarPaket } from "@/lib/kredit";
 
 export const dynamic = "force-dynamic";
 
@@ -13,9 +13,11 @@ export async function GET(request: Request) {
   const { telegram, wa } = await ambilKontakAdmin();
   const kanalKontak = daftarLabelKanalAktif({ telegram, wa, email: emailKontak });
   const teksKontak = kanalKontak.length > 0 ? `${kanalKontak.join(", ")}, ` : "";
-  const daftarPaket = PAKET_KREDIT.map(
-    (p) => `${p.nama}: ${rupiah(p.harga)} untuk ${p.kredit.toLocaleString("id-ID")} kredit`,
-  ).join("; ");
+  const daftarPaket = PAKET_KREDIT.map((p) => {
+    const link = tautanBayarPaket(p.nama);
+    const dasar = `${p.nama}: ${rupiah(p.harga)} untuk ${p.kredit.toLocaleString("id-ID")} kredit`;
+    return link ? `${dasar} (${link})` : dasar;
+  }).join("; ");
   const daftarHalamanFitur = FITUR.map(
     (f) => `- [${f.nama}](${origin}/fitur/${f.slug}): ${f.ringkasan}`,
   ).join("\n");

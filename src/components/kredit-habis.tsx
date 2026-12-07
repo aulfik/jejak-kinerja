@@ -1,5 +1,5 @@
 import { Coins } from "lucide-react";
-import { PAKET_KREDIT, rupiah } from "@/lib/kredit";
+import { PAKET_KREDIT, rupiah, tautanBayarPaket } from "@/lib/kredit";
 import { bacaEmailKontak, tautanBeliEmail, tautanTelegram, tautanWa } from "@/lib/kontak";
 
 function pesanBeliPaket(paket?: string): string {
@@ -33,16 +33,28 @@ export function DaftarPaket({
     <ul className="grid gap-2 sm:grid-cols-2">
       {PAKET_KREDIT.map((p) => {
         const keterangan = `${p.nama} (${p.kredit.toLocaleString("id-ID")} kredit, ${rupiah(p.harga)})`;
+        const linkBayar = tautanBayarPaket(p.nama);
         const linkTg = tautanBeliTelegram(telegramAdmin, keterangan);
         const linkWa = tautanBeliKredit(waAdmin, keterangan);
         const linkEmail = tautanBeliEmail(emailAktif, keterangan);
+        const adaKanalLain = Boolean(linkBayar || linkTg || linkWa);
         return (
           <li key={p.nama} className="rounded-md border border-slate-200 bg-white p-3">
             <p className="text-[13px] font-semibold text-slate-800">{p.nama}</p>
             <p className="text-[18px] font-bold text-slate-900 tabular-nums">{p.kredit.toLocaleString("id-ID")} kredit</p>
             <p className="text-[12px] text-slate-600">{rupiah(p.harga)} · tidak hangus</p>
-            {(linkTg || linkWa || linkEmail) && (
+            {(linkBayar || linkTg || linkWa || linkEmail) && (
               <div className="mt-2 flex flex-wrap gap-1.5">
+                {linkBayar && (
+                  <a
+                    href={linkBayar}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-block rounded-md bg-blue-600 px-3 py-1.5 text-[12px] font-medium text-white hover:bg-blue-700"
+                  >
+                    Bayar via Mayar
+                  </a>
+                )}
                 {linkTg && (
                   <a
                     href={linkTg}
@@ -67,12 +79,12 @@ export function DaftarPaket({
                   <a
                     href={linkEmail}
                     className={`inline-block rounded-md px-3 py-1.5 text-[12px] font-medium ${
-                      !linkTg && !linkWa
+                      !adaKanalLain
                         ? "bg-blue-600 text-white hover:bg-blue-700"
                         : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                     }`}
                   >
-                    Beli lewat Email
+                    {linkBayar ? "Konfirmasi lewat Email" : "Beli lewat Email"}
                   </a>
                 )}
               </div>

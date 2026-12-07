@@ -72,6 +72,42 @@ export const PAKET_KREDIT = [
   { nama: "Paket Hemat", kredit: 5000, harga: 99_000 },
 ] as const;
 
+export const TAUTAN_BAYAR_BAWAAN: Record<string, string> = {
+  "Paket Dasar": "https://jejakkinerja.myr.id/pl/jejak-kinerja-paket-dasar-2000-kredit",
+  "Paket Hemat": "https://jejakkinerja.myr.id/pl/jejak-kinerja-paket-dasar-5000-kredit",
+};
+
+/** Normalisasi URL tautan bayar http/https; kembalikan null bila dinonaktifkan ("off"/"-") atau tidak valid. */
+export function bersihkanUrlBayar(nilai?: string | null, bawaan?: string): string | null {
+  const mentah = nilai?.trim() ?? "";
+  if (mentah === "-" || mentah.toLowerCase() === "off") return null;
+  const kandidat = mentah || (bawaan?.trim() ?? "");
+  if (!kandidat) return null;
+  try {
+    const u = new URL(kandidat);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+    return u.toString().replace(/\/+$/, "");
+  } catch {
+    return null;
+  }
+}
+
+/** Baca tautan pembayaran Mayar untuk paket kredit (dapat ditimpa lewat env atau dinonaktifkan untuk self-host). */
+export function tautanBayarPaket(namaPaket: string): string | null {
+  const nilaiEnv =
+    namaPaket === "Paket Dasar"
+      ? process.env.NEXT_PUBLIC_URL_BAYAR_DASAR
+      : namaPaket === "Paket Hemat"
+        ? process.env.NEXT_PUBLIC_URL_BAYAR_HEMAT
+        : undefined;
+  return bersihkanUrlBayar(nilaiEnv, TAUTAN_BAYAR_BAWAAN[namaPaket]);
+}
+
+/** Periksa apakah setidaknya satu paket memiliki tautan pembayaran langsung yang aktif. */
+export function adaTautanBayarLangsung(): boolean {
+  return PAKET_KREDIT.some((p) => tautanBayarPaket(p.nama) !== null);
+}
+
 /** Cermin public.perkiraan_kredit: yang ditahan sebelum panggilan AI. */
 export const PERKIRAAN_KREDIT: Record<FiturKredit, number> = {
   log: 3,

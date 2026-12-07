@@ -131,7 +131,7 @@ export default async function HalamanLangganan() {
         </p>
         <DaftarPaket waAdmin={kontakAdmin.wa} telegramAdmin={kontakAdmin.telegram} emailAdmin={bacaEmailKontak()} />
         <p className="text-[12px] text-slate-600">
-          Setelah pembayaran diterima, pengelola menambahkan kredit ke akun Anda dan kuitansi elektronik PDF (penerbit perorangan non-PKP) muncul di bawah. Pengembalian dana penuh berlaku 7 hari kalender bila saldo paket belum dipakai.
+          Gunakan alamat email yang sama dengan akun Jejak Kinerja Anda saat membayar lewat Mayar. Setelah pembayaran diterima, pengelola menambahkan kredit ke akun Anda dan kuitansi elektronik PDF (penerbit perorangan non-PKP) muncul di bawah. Pengembalian dana penuh berlaku 7 hari kalender bila saldo paket belum dipakai.
         </p>
       </section>
 
