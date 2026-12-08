@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Jejak Kinerja – Pengisi Formulir (tidak resmi)",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Mengisi formulir log harian dan realisasi di portal SKP dari catatan Jejak Kinerja Anda. Tidak resmi; Anda yang menekan Simpan.",
   "icons": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
   "action": { "default_title": "Jejak Kinerja", "default_popup": "popup.html", "default_icon": { "16": "icons/icon16.png", "48": "icons/icon48.png" } },

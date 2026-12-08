@@ -248,6 +248,7 @@
     const p = String(pathname || "");
     if (/evalperiodik/i.test(p)) return "realisasi";
     if (/logharian/i.test(p)) return "log";
+    if (/\/skp\/pegawai\/skp/i.test(p)) return "rencana";
     return null;
   }
 
@@ -495,12 +496,16 @@
     return hasil;
   }
 
-  /** Bersihkan teks RHK/indikator dari tombol portal seperti "[Hapus]" dan ekstrak "(Penugasan dari ...)". */
-  function bersihkanTeksRhkPortal(teks) {
-    const bersih = String(teks || "")
-      .replace(/\[hapus\]/gi, " ")
+  function bersihkanTeksPortal(teks) {
+    return String(teks || "")
+      .replace(/\u00a0/g, " ")
       .replace(/\s+/g, " ")
       .trim();
+  }
+
+  /** Bersihkan teks RHK/indikator dari tombol portal seperti "[Hapus]" dan ekstrak "(Penugasan dari ...)". */
+  function bersihkanTeksRhkPortal(teks) {
+    const bersih = bersihkanTeksPortal(String(teks || "").replace(/\[hapus\]/gi, " "));
     const penugasanDari = [];
     const re = /\(Penugasan\s+dari\s+([^)]+)\)/gi;
     let m;
@@ -509,6 +514,17 @@
       if (p) penugasanDari.push(p);
     }
     return { title: bersih, penugasanDari };
+  }
+
+  /** Deteksi pendekatan SKP ("Kualitatif" / "Kuantitatif") dari path URL atau isi tabel HASIL KERJA. */
+  function pendekatanDariHalaman(pathname, teksTabel) {
+    const p = String(pathname || "");
+    const t = bersihkanTeksPortal(teksTabel);
+    if (/kualitatif/i.test(p)) return "Kualitatif";
+    if (/kuantitatif/i.test(p)) return "Kuantitatif";
+    if (/Ukuran\s+keberhasilan/i.test(t)) return "Kualitatif";
+    if (/\bAspek\b/i.test(t) && /\bTarget\b/i.test(t)) return "Kuantitatif";
+    return "Kualitatif";
   }
 
   /** Ekstrak daftar RHK & realisasi TW dari baris-baris terstruktur tabel "HASIL KERJA" portal OSDM. */
@@ -847,6 +863,544 @@
     };
   }
 
+  function kunciIdentitasDariLabel(labelRaw) {
+    const l = bersihkanTeksPortal(labelRaw).toLowerCase();
+    if (!l) return null;
+    if (l === "nama") return "nama";
+    if (l === "nip") return "nip";
+    if (/pangkat.*gol/.test(l)) return "pangkatGol";
+    if (l === "jabatan") return "jabatan";
+    if (/unit\s*kerja/.test(l)) return "unitKerja";
+    return null;
+  }
+
+  function kosongIdentitas() {
+    return { nama: null, nip: null, pangkatGol: null, jabatan: null, unitKerja: null };
+  }
+
+  function bersihkanIdentitas(obj) {
+    const hasVal = obj.nama || obj.pangkatGol || obj.jabatan || obj.unitKerja;
+    return hasVal ? { ...obj, nip: null } : null;
+  }
+
+  /**
+   * Ekstrak identitas Pegawai yang Dinilai dan Pejabat Penilai Kinerja dari tabel identitas OSDM.
+   * Mendukung tabel gabungan 6 kolom (`Pegawai` kiri + `Penilai` kanan) maupun tabel 3 kolom tunggal.
+   * Demi privasi, NIP tidak pernah disimpan (`nip: null`).
+   */
+  function ekstrakIdentitasDariBaris(rows) {
+    const pegawai = kosongIdentitas();
+    const pejabatPenilai = kosongIdentitas();
+    let targetTunggal = pegawai;
+
+    for (const row of rows || []) {
+      const cells = row?.cells || [];
+      if (!cells.length) continue;
+      const gabungan = bersihkanTeksPortal(cells.map((c) => c?.text || "").join(" "));
+      if (/Pejabat\s+Penilai/i.test(gabungan) && !/Pegawai\s+yang\s+Dinilai/i.test(gabungan)) {
+        targetTunggal = pejabatPenilai;
+        continue;
+      }
+      if (/Pegawai\s+yang\s+Dinilai/i.test(gabungan) && cells.length <= 4 && !/Pejabat\s+Penilai/i.test(gabungan)) {
+        targetTunggal = pegawai;
+        continue;
+      }
+
+      if (cells.length >= 6) {
+        const kKiri = kunciIdentitasDariLabel(cells[1]?.text);
+        const vKiri = bersihkanTeksPortal(cells[2]?.text);
+        if (kKiri && kKiri !== "nip" && vKiri && vKiri !== "-") pegawai[kKiri] = vKiri;
+
+        const kKanan = kunciIdentitasDariLabel(cells[4]?.text);
+        const vKanan = bersihkanTeksPortal(cells[5]?.text);
+        if (kKanan && kKanan !== "nip" && vKanan && vKanan !== "-") pejabatPenilai[kKanan] = vKanan;
+      } else if (cells.length >= 2) {
+        const labelIdx = cells.length >= 3 ? 1 : 0;
+        const valIdx = labelIdx + 1;
+        const kunci = kunciIdentitasDariLabel(cells[labelIdx]?.text);
+        const nilai = bersihkanTeksPortal(cells[valIdx]?.text);
+        if (kunci && kunci !== "nip" && nilai && nilai !== "-") {
+          targetTunggal[kunci] = nilai;
+        }
+      }
+    }
+
+    return {
+      pegawai: bersihkanIdentitas(pegawai),
+      pejabatPenilai: bersihkanIdentitas(pejabatPenilai),
+    };
+  }
+
+  function aspekDariTeks(teks) {
+    const t = bersihkanTeksPortal(teks).toLowerCase();
+    const hasil = [];
+    if (t.includes("kuantitas")) hasil.push("kuantitas");
+    if (t.includes("kualitas")) hasil.push("kualitas");
+    if (t.includes("waktu")) hasil.push("waktu");
+    if (t.includes("biaya")) hasil.push("biaya");
+    return hasil.length ? hasil : ["kuantitas"];
+  }
+
+  function pendekJudulRhk(title) {
+    return String(title || "")
+      .replace(/\s*\(Penugasan\s+dari\s+[^)]*\)\s*/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 60);
+  }
+
+  function deteksiHeaderKuantitatif(rows) {
+    for (let i = 0; i < (rows || []).length; i++) {
+      const cells = rows[i]?.cells || [];
+      if (cells.length < 5) continue;
+      const teks = cells.map((c) => bersihkanTeksPortal(c?.text).toLowerCase());
+      const aspekIdx = teks.findIndex((t) => /\baspek\b/.test(t));
+      const indikatorIdx = teks.findIndex((t) => t.includes("indikator"));
+      const targetIdx = teks.findIndex((t) => /\btarget\b/.test(t));
+      if (aspekIdx !== -1 && indikatorIdx !== -1 && targetIdx !== -1) {
+        const pimpinanIdx = teks.findIndex((t) => /pimpinan|diintervensi/.test(t));
+        const rhkIdx = teks.findIndex((t, idx) => idx !== pimpinanIdx && /(rencana\s+hasil\s+kerja|\brhk\b)/.test(t));
+        return {
+          rowIdx: i,
+          totalCols: cells.length,
+          pimpinanIdx,
+          rhkIdx: rhkIdx !== -1 ? rhkIdx : pimpinanIdx !== -1 ? 2 : 1,
+          aspekIdx,
+          indikatorIdx,
+          targetIdx,
+        };
+      }
+    }
+    return null;
+  }
+
+  function tambahIndikatorRhk(kini, indSet, teksRaw, aspek, targetTeks) {
+    const teks = bersihkanTeksRhkPortal(teksRaw).title;
+    if (!teks || /^Ukuran\s+keberhasilan/i.test(teks)) return;
+    const norm = normal(teks);
+    if (!norm || indSet.has(norm)) return;
+    indSet.add(norm);
+    kini.indikator.push(teks);
+    const targetBersih = targetTeks ? bersihkanTeksPortal(targetTeks) : "";
+    kini.indikatorTerstruktur.push({
+      teks,
+      aspek: aspek && aspek.length ? aspek : ["kuantitas"],
+      targetTeks: targetBersih || null,
+    });
+    if (targetBersih) {
+      kini.targetDeskripsi = kini.targetDeskripsi ? `${kini.targetDeskripsi}; ${targetBersih}` : targetBersih;
+    }
+  }
+
+  /**
+   * Ekstrak daftar RHK beserta indikator dan target dari tabel HASIL KERJA Rencana SKP OSDM.
+   * Mendukung layout Kualitatif 3 kolom (dengan `rowspan` + `ul.mb-0 > li`) maupun Kuantitatif multi-kolom.
+   */
+  function ekstrakRencanaDariBaris(rows) {
+    const headerKuantitatif = deteksiHeaderKuantitatif(rows);
+    const pendekatan = headerKuantitatif ? "Kuantitatif" : "Kualitatif";
+    const daftar = [];
+    const setPerRhk = new WeakMap();
+    let jenis = "Utama";
+    let noUtama = 0;
+    let noTambahan = 0;
+    let kini = null;
+    let pimpinanTerakhir = null;
+
+    for (let i = 0; i < (rows || []).length; i++) {
+      const cells = rows[i]?.cells || [];
+      if (!cells.length) continue;
+      if (headerKuantitatif && i <= headerKuantitatif.rowIdx) continue;
+
+      const gabungan = bersihkanTeksPortal(cells.map((c) => c?.text || "").join(" "));
+      if (!gabungan || /^HASIL\s+KERJA$/i.test(gabungan)) continue;
+      if (/^A\.\s*Utama\b/i.test(gabungan)) {
+        jenis = "Utama";
+        kini = null;
+        continue;
+      }
+      if (/^B\.\s*Tambahan\b/i.test(gabungan)) {
+        jenis = "Tambahan";
+        kini = null;
+        continue;
+      }
+
+      const sel0 = bersihkanTeksPortal(cells[0]?.text);
+      const barisRhkBaru = /^\d+\.?$/.test(sel0) && cells.length >= 2;
+
+      if (headerKuantitatif) {
+        if (barisRhkBaru) {
+          const geser = headerKuantitatif.pimpinanIdx !== -1 && cells.length < headerKuantitatif.totalCols ? 1 : 0;
+          const idxPimpinan = headerKuantitatif.pimpinanIdx;
+          const idxRhk = headerKuantitatif.rhkIdx - geser;
+          const idxAspek = headerKuantitatif.aspekIdx - geser;
+          const idxInd = headerKuantitatif.indikatorIdx - geser;
+          const idxTarget = headerKuantitatif.targetIdx - geser;
+
+          const { title, penugasanDari } = bersihkanTeksRhkPortal(cells[idxRhk]?.text);
+          if (!title) continue;
+
+          let rhkPimpinan = null;
+          if (idxPimpinan !== -1) {
+            rhkPimpinan = geser ? pimpinanTerakhir : bersihkanTeksPortal(cells[idxPimpinan]?.text) || null;
+            if (!geser && rhkPimpinan) pimpinanTerakhir = rhkPimpinan;
+          }
+
+          if (jenis === "Utama") noUtama++;
+          else noTambahan++;
+          const code = (jenis === "Utama" ? "U-" : "T-") + (jenis === "Utama" ? noUtama : noTambahan);
+
+          kini = {
+            code,
+            jenis,
+            title,
+            shortTitle: pendekJudulRhk(title),
+            penugasanDari,
+            rhkPimpinan,
+            indikator: [],
+            indikatorTerstruktur: [],
+            targetDeskripsi: "",
+          };
+          setPerRhk.set(kini, new Set());
+          daftar.push(kini);
+
+          const indSet = setPerRhk.get(kini);
+          const indTeks = bersihkanTeksPortal(cells[idxInd]?.text);
+          const targetTeks = idxTarget >= 0 ? bersihkanTeksPortal(cells[idxTarget]?.text) : "";
+          const aspek = aspekDariTeks(cells[idxAspek]?.text);
+          if (indTeks) tambahIndikatorRhk(kini, indSet, indTeks, aspek, targetTeks);
+          for (const li of cells[idxInd]?.liTexts || []) {
+            tambahIndikatorRhk(kini, indSet, li, aspek, targetTeks);
+          }
+        } else if (kini && cells.length >= 2) {
+          const indSet = setPerRhk.get(kini);
+          const targetTeks = bersihkanTeksPortal(cells[cells.length - 1]?.text);
+          const indCell = cells.length >= 2 ? cells[cells.length - 2] : null;
+          const aspekCell = cells.length >= 3 ? cells[cells.length - 3] : null;
+          const aspek = aspekDariTeks(aspekCell?.text);
+          if (indCell?.liTexts?.length) {
+            for (const li of indCell.liTexts) tambahIndikatorRhk(kini, indSet, li, aspek, targetTeks);
+          } else if (indCell?.text) {
+            tambahIndikatorRhk(kini, indSet, indCell.text, aspek, targetTeks);
+          }
+        }
+        continue;
+      }
+
+      if (barisRhkBaru) {
+        const { title, penugasanDari } = bersihkanTeksRhkPortal(cells[1]?.text);
+        if (!title) continue;
+        if (jenis === "Utama") noUtama++;
+        else noTambahan++;
+        const code = (jenis === "Utama" ? "U-" : "T-") + (jenis === "Utama" ? noUtama : noTambahan);
+        kini = {
+          code,
+          jenis,
+          title,
+          shortTitle: pendekJudulRhk(title),
+          penugasanDari,
+          rhkPimpinan: null,
+          indikator: [],
+          indikatorTerstruktur: [],
+          targetDeskripsi: "",
+        };
+        setPerRhk.set(kini, new Set());
+        daftar.push(kini);
+        const indSet = setPerRhk.get(kini);
+        for (const li of cells[1]?.liTexts || []) {
+          tambahIndikatorRhk(kini, indSet, li, ["kuantitas"], null);
+        }
+      } else if (kini) {
+        const indSet = setPerRhk.get(kini);
+        for (const c of cells) {
+          if (/^(?:Realisasi|Umpan\s+Balik)\s*:/i.test(bersihkanTeksPortal(c?.text))) continue;
+          for (const li of c?.liTexts || []) {
+            tambahIndikatorRhk(kini, indSet, li, ["kuantitas"], null);
+          }
+        }
+      }
+    }
+
+    return {
+      pendekatan,
+      rhk: daftar,
+    };
+  }
+
+  /** Ekstrak 7 butir Perilaku Kerja (BerAKHLAK) dan ekspektasi khusus pimpinan dari tabel PERILAKU KERJA OSDM. */
+  function ekstrakPerilakuDariBaris(rows) {
+    const hasil = [];
+    for (const row of rows || []) {
+      const cells = row?.cells || [];
+      if (cells.length < 2) continue;
+      if (!/^\d+\.?$/.test(bersihkanTeksPortal(cells[0]?.text))) continue;
+
+      const butir = (cells[1]?.liTexts || []).map((t) => bersihkanTeksPortal(t)).filter(Boolean);
+      let aspek = bersihkanTeksPortal(cells[1]?.headText);
+      if (!aspek) {
+        const teksSel = String(cells[1]?.text || "");
+        if (butir.length) {
+          const idxPertama = teksSel.indexOf(butir[0]);
+          aspek = bersihkanTeksPortal(idxPertama > 0 ? teksSel.slice(0, idxPertama) : teksSel.split(/\n/)[0]);
+        } else {
+          aspek = bersihkanTeksPortal(teksSel.split(/\n/)[0]);
+        }
+      }
+      if (!aspek) continue;
+
+      const ekspRaw = bersihkanTeksPortal(cells[2]?.text);
+      const ekspektasiKhusus = ekspRaw.replace(/^Ekspektasi\s+Khusus\s+Pimpinan\s*:\s*/i, "").trim();
+      hasil.push({ aspek, butir, ekspektasiKhusus });
+    }
+    return hasil;
+  }
+
+  /** Ekstrak tiga bagian Lampiran Rencana SKP OSDM (Dukungan Sumber Daya, Skema Pertanggungjawaban, Konsekuensi). */
+  function ekstrakLampiranDariBaris(rows) {
+    const hasil = {
+      dukunganSumberDaya: [],
+      skemaPertanggungjawaban: [],
+      konsekuensi: [],
+    };
+    let bagian = null;
+
+    for (const row of rows || []) {
+      const cells = row?.cells || [];
+      if (!cells.length) continue;
+      const gabungan = bersihkanTeksPortal(cells.map((c) => c?.text || "").join(" "));
+      if (/Dukungan\s+Sumber\s+Daya/i.test(gabungan)) {
+        bagian = "dukunganSumberDaya";
+        continue;
+      }
+      if (/Skema\s+Pertanggungjawaban/i.test(gabungan)) {
+        bagian = "skemaPertanggungjawaban";
+        continue;
+      }
+      if (/Konsekuensi/i.test(gabungan)) {
+        bagian = "konsekuensi";
+        continue;
+      }
+
+      if (!bagian || cells.length < 2) continue;
+      if (!/^\d+\.?$/.test(bersihkanTeksPortal(cells[0]?.text))) continue;
+      const teks = bersihkanTeksPortal(cells[1]?.text);
+      if (teks && teks !== "-") hasil[bagian].push(teks);
+    }
+
+    return hasil;
+  }
+
+  function ringkasIdentitasTeks(orang) {
+    if (!orang || typeof orang !== "object") return "";
+    return [orang.nama, orang.pangkatGol, orang.jabatan, orang.unitKerja]
+      .map((x) => bersihkanTeksPortal(x))
+      .filter(Boolean)
+      .join(" · ");
+  }
+
+  function ringkasPerilakuTeks(daftar) {
+    const items = Array.isArray(daftar) ? daftar : [];
+    if (!items.length) return "";
+    const jmlEksp = items.filter((p) => bersihkanTeksPortal(p?.ekspektasiKhusus)).length;
+    return jmlEksp ? `${items.length} aspek (${jmlEksp} ekspektasi khusus)` : `${items.length} aspek BerAKHLAK`;
+  }
+
+  function normalisasiPerilaku(daftar) {
+    return (Array.isArray(daftar) ? daftar : []).map((p) => ({
+      aspek: normal(p?.aspek),
+      butir: (Array.isArray(p?.butir) ? p.butir : []).map((b) => normal(b)).filter(Boolean),
+      ekspektasi: normal(p?.ekspektasiKhusus),
+    }));
+  }
+
+  function ringkasLampiranTeks(lamp) {
+    if (!lamp || typeof lamp !== "object") return "";
+    const d = Array.isArray(lamp.dukunganSumberDaya) ? lamp.dukunganSumberDaya.length : 0;
+    const s = Array.isArray(lamp.skemaPertanggungjawaban) ? lamp.skemaPertanggungjawaban.length : 0;
+    const k = Array.isArray(lamp.konsekuensi) ? lamp.konsekuensi.length : 0;
+    if (d + s + k === 0) return "";
+    return `${d} dukungan, ${s} skema, ${k} konsekuensi`;
+  }
+
+  function normalisasiLampiran(lamp) {
+    const ambil = (arr) => (Array.isArray(arr) ? arr : []).map((x) => normal(x)).filter(Boolean);
+    return {
+      d: ambil(lamp?.dukunganSumberDaya),
+      s: ambil(lamp?.skemaPertanggungjawaban),
+      k: ambil(lamp?.konsekuensi),
+    };
+  }
+
+  /**
+   * Bandingkan hasil pembacaan Rencana SKP OSDM melawan data tersimpan di Jejak Kinerja.
+   * RHK yang hanya ada di Jejak Kinerja ditandai `hanyaDb` dan tidak dihapus otomatis.
+   */
+  function statusSinkronRencana({ portalRencana, rencanaDb }) {
+    const portalRhk = Array.isArray(portalRencana?.rhk) ? portalRencana.rhk : [];
+    const dbRhk = Array.isArray(rencanaDb?.rhk) ? rencanaDb.rhk : [];
+    const items = [];
+    const cocokDbTerpakai = new Set();
+    let sesuai = 0;
+    let beda = 0;
+    let hanyaPortal = 0;
+    let hanyaDb = 0;
+
+    for (const p of portalRhk) {
+      if (!p || !p.title) continue;
+      const indPortal = Array.isArray(p.indikator) ? p.indikator.map((x) => String(x || "").trim()).filter(Boolean) : [];
+      const kandidatTersedia = dbRhk.filter((r) => !cocokDbTerpakai.has(r.id));
+      const cocok = cocokkanRhkRealisasi(p.title, kandidatTersedia);
+      if (cocok?.id) cocokDbTerpakai.add(cocok.id);
+
+      if (!cocok) {
+        hanyaPortal++;
+        items.push({
+          portalCode: p.code || null,
+          portalTitle: p.title,
+          portalShortTitle: p.shortTitle || pendekJudulRhk(p.title),
+          jenis: p.jenis || "Utama",
+          penugasanDari: Array.isArray(p.penugasanDari) ? p.penugasanDari : [],
+          rhkPimpinan: p.rhkPimpinan || null,
+          rhkId: null,
+          rhkCode: null,
+          rhkTitleDb: "",
+          indikatorPortal: indPortal,
+          indikatorTerstruktur: Array.isArray(p.indikatorTerstruktur) ? p.indikatorTerstruktur : [],
+          indikatorDb: [],
+          indikatorBaru: indPortal,
+          indikatorHanyaDb: [],
+          targetDeskripsi: p.targetDeskripsi || "",
+          bedaJudul: false,
+          bedaJenis: false,
+          status: "hanyaPortal",
+        });
+        continue;
+      }
+
+      const indDb = Array.isArray(cocok.indikator) ? cocok.indikator.map((x) => String(x || "").trim()).filter(Boolean) : [];
+      const setPortal = new Set(indPortal.map((x) => normal(x)).filter(Boolean));
+      const setDb = new Set(indDb.map((x) => normal(x)).filter(Boolean));
+      const indikatorBaru = indPortal.filter((x) => !setDb.has(normal(x)));
+      const indikatorHanyaDb = indDb.filter((x) => !setPortal.has(normal(x)));
+      const bedaJudul = normal(p.title) !== normal(cocok.title);
+      const bedaJenis = Boolean(cocok.jenis && p.jenis && cocok.jenis !== p.jenis);
+      const adaBeda = bedaJudul || bedaJenis || indikatorBaru.length > 0 || indikatorHanyaDb.length > 0;
+      const status = adaBeda ? "beda" : "sesuai";
+      if (status === "sesuai") sesuai++;
+      else beda++;
+
+      items.push({
+        portalCode: p.code || null,
+        portalTitle: p.title,
+        portalShortTitle: p.shortTitle || pendekJudulRhk(p.title),
+        jenis: p.jenis || "Utama",
+        penugasanDari: Array.isArray(p.penugasanDari) ? p.penugasanDari : [],
+        rhkPimpinan: p.rhkPimpinan || null,
+        rhkId: cocok.id,
+        rhkCode: cocok.code || null,
+        rhkTitleDb: cocok.title || "",
+        indikatorPortal: indPortal,
+        indikatorTerstruktur: Array.isArray(p.indikatorTerstruktur) ? p.indikatorTerstruktur : [],
+        indikatorDb: indDb,
+        indikatorBaru,
+        indikatorHanyaDb,
+        targetDeskripsi: p.targetDeskripsi || "",
+        bedaJudul,
+        bedaJenis,
+        status,
+      });
+    }
+
+    for (const r of dbRhk) {
+      if (cocokDbTerpakai.has(r.id)) continue;
+      hanyaDb++;
+      items.push({
+        portalCode: null,
+        portalTitle: "",
+        portalShortTitle: r.shortTitle || r.title || "",
+        jenis: r.jenis || "Utama",
+        penugasanDari: Array.isArray(r.penugasanDari) ? r.penugasanDari : [],
+        rhkPimpinan: null,
+        rhkId: r.id,
+        rhkCode: r.code || null,
+        rhkTitleDb: r.title || "",
+        indikatorPortal: [],
+        indikatorTerstruktur: [],
+        indikatorDb: Array.isArray(r.indikator) ? r.indikator : [],
+        indikatorBaru: [],
+        indikatorHanyaDb: [],
+        targetDeskripsi: "",
+        bedaJudul: false,
+        bedaJenis: false,
+        status: "hanyaDb",
+      });
+    }
+
+    const dokDb = rencanaDb?.dokumen || null;
+    const osdmPeg = ringkasIdentitasTeks(portalRencana?.pegawai);
+    const dbPeg = ringkasIdentitasTeks(dokDb?.pegawai);
+    const osdmPen = ringkasIdentitasTeks(portalRencana?.pejabatPenilai);
+    const dbPen = ringkasIdentitasTeks(dokDb?.pejabatPenilai);
+    const osdmPeri = ringkasPerilakuTeks(portalRencana?.perilaku);
+    const dbPeri = ringkasPerilakuTeks(dokDb?.perilaku);
+    const osdmLamp = ringkasLampiranTeks(portalRencana?.lampiran);
+    const dbLamp = ringkasLampiranTeks(dokDb?.lampiran);
+
+    const metadata = [
+      {
+        field: "pegawai",
+        label: "Pegawai yang Dinilai",
+        osdm: osdmPeg,
+        jk: dbPeg,
+        berbeda: Boolean(osdmPeg && normal(osdmPeg) !== normal(dbPeg)),
+      },
+      {
+        field: "pejabatPenilai",
+        label: "Pejabat Penilai Kinerja",
+        osdm: osdmPen,
+        jk: dbPen,
+        berbeda: Boolean(osdmPen && normal(osdmPen) !== normal(dbPen)),
+      },
+      {
+        field: "perilaku",
+        label: "Perilaku Kerja (BerAKHLAK)",
+        osdm: osdmPeri,
+        jk: dbPeri,
+        berbeda:
+          Boolean(osdmPeri) &&
+          JSON.stringify(normalisasiPerilaku(portalRencana?.perilaku)) !==
+            JSON.stringify(normalisasiPerilaku(dokDb?.perilaku)),
+      },
+      {
+        field: "lampiran",
+        label: "Lampiran SKP",
+        osdm: osdmLamp,
+        jk: dbLamp,
+        berbeda:
+          Boolean(osdmLamp) &&
+          JSON.stringify(normalisasiLampiran(portalRencana?.lampiran)) !==
+            JSON.stringify(normalisasiLampiran(dokDb?.lampiran)),
+      },
+    ];
+
+    const bedaMetadata = metadata.filter((m) => m.berbeda).length;
+    const sinkron =
+      Boolean(portalRhk.length) && beda === 0 && hanyaPortal === 0 && hanyaDb === 0 && bedaMetadata === 0;
+
+    return {
+      items,
+      metadata,
+      ringkas: {
+        sesuai,
+        beda,
+        hanyaPortal,
+        hanyaDb,
+        bedaMetadata,
+        sinkron,
+      },
+    };
+  }
+
   globalThis.JKLib = {
     normal,
     mirip,
@@ -870,9 +1424,15 @@
     indikasiTerpotongKalender,
     saringEventKalender,
     bersihkanTeksRhkPortal,
+    pendekatanDariHalaman,
+    ekstrakIdentitasDariBaris,
+    ekstrakRencanaDariBaris,
+    ekstrakPerilakuDariBaris,
+    ekstrakLampiranDariBaris,
     ekstrakRhkDanRealisasiDariBaris,
     statusSinkronLog,
     statusSinkronRealisasi,
+    statusSinkronRencana,
     ringkasSinkronDropdownRhk,
   };
 })();

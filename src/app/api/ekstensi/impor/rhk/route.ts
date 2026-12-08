@@ -4,30 +4,66 @@ import { autentikasiEkstensi } from "@/lib/ekstensi";
 import { simpanRencanaDariDraf } from "@/lib/rencana-server";
 import type { DrafRencana } from "@/lib/ai/impor";
 
+const Aspek = z.enum(["kuantitas", "kualitas", "waktu", "biaya"]);
+
+const IndikatorTerstrukturPortal = z.object({
+  teks: z.string().trim().min(1).max(1000),
+  aspek: z.array(Aspek).min(1).max(4).optional().default(["kuantitas"]),
+  targetTeks: z.string().trim().max(300).nullable().optional().default(null),
+});
+
 const RhkPortal = z.object({
+  rhkId: z.string().uuid().nullable().optional(),
   code: z.string().trim().regex(/^[UT]-\d{1,3}$/),
   jenis: z.enum(["Utama", "Tambahan"]),
   title: z.string().trim().min(3).max(1000),
   shortTitle: z.string().trim().max(100).optional(),
   penugasanDari: z.array(z.string().trim().max(200)).max(10).optional().default([]),
+  rhkPimpinan: z.string().trim().max(1000).nullable().optional().default(null),
   indikator: z.array(z.string().trim().min(1).max(1000)).max(30).default([]),
+  indikatorTerstruktur: z.array(IndikatorTerstrukturPortal).max(30).optional(),
+  targetDeskripsi: z.string().trim().max(1000).optional().default(""),
 });
 
-const Masukan = z.object({
-  tahun: z.number().int().min(2020).max(2100),
-  mode: z.enum(["ganti", "gabung"]).optional().default("ganti"),
-  pegawai: z
-    .object({
-      nama: z.string().trim().max(150).nullable().optional().default(null),
-      nip: z.string().trim().max(40).nullable().optional().default(null),
-      pangkatGol: z.string().trim().max(100).nullable().optional().default(null),
-      jabatan: z.string().trim().max(150).nullable().optional().default(null),
-      unitKerja: z.string().trim().max(200).nullable().optional().default(null),
-    })
-    .nullable()
-    .optional(),
-  rhk: z.array(RhkPortal).min(1).max(100),
+const OrangPortal = z.object({
+  nama: z.string().trim().max(150).nullable().optional().default(null),
+  nip: z.string().trim().max(40).nullable().optional().default(null),
+  pangkatGol: z.string().trim().max(100).nullable().optional().default(null),
+  jabatan: z.string().trim().max(150).nullable().optional().default(null),
+  unitKerja: z.string().trim().max(200).nullable().optional().default(null),
 });
+
+const PerilakuPortal = z.object({
+  aspek: z.string().trim().min(1).max(120),
+  butir: z.array(z.string().trim().min(1).max(500)).max(15).default([]),
+  ekspektasiKhusus: z.string().trim().max(1000).optional().default(""),
+});
+
+const LampiranPortal = z.object({
+  dukunganSumberDaya: z.array(z.string().trim().min(1).max(1000)).max(30).default([]),
+  skemaPertanggungjawaban: z.array(z.string().trim().min(1).max(1000)).max(30).default([]),
+  konsekuensi: z.array(z.string().trim().min(1).max(1000)).max(30).default([]),
+});
+
+const KunciMetadata = z.enum(["pegawai", "pejabatPenilai", "perilaku", "lampiran"]);
+
+const Masukan = z
+  .object({
+    tahun: z.number().int().min(2020).max(2100),
+    mode: z.enum(["ganti", "gabung", "sinkron"]).optional().default("ganti"),
+    periode: z.string().trim().max(120).nullable().optional().default(null),
+    pendekatan: z.enum(["Kualitatif", "Kuantitatif"]).optional().default("Kualitatif"),
+    pegawai: OrangPortal.nullable().optional(),
+    pejabatPenilai: OrangPortal.nullable().optional(),
+    perilaku: z.array(PerilakuPortal).max(20).optional(),
+    lampiran: LampiranPortal.nullable().optional(),
+    perbaruiMetadata: z.array(KunciMetadata).max(4).optional(),
+    rhk: z.array(RhkPortal).max(100).default([]),
+  })
+  .refine(
+    (v) => (v.mode === "sinkron" ? v.rhk.length > 0 || Boolean(v.perbaruiMetadata?.length) : v.rhk.length > 0),
+    { message: "Pilih minimal satu RHK atau bagian metadata untuk diimpor." },
+  );
 
 function normalisasiJudulRhk(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -89,9 +125,52 @@ function cocokkanRhkAda(judul: string, daftar: RhkAdaRow[]): RhkAdaRow | null {
   return terbaik && skor >= 0.75 && !seri ? terbaik : null;
 }
 
+type RhkInput = z.infer<typeof RhkPortal>;
+type OrangInput = z.infer<typeof OrangPortal>;
+
+function bersihkanOrangTanpaNip(orang?: OrangInput | null) {
+  return {
+    nama: orang?.nama ?? null,
+    nip: null,
+    pangkatGol: orang?.pangkatGol ?? null,
+    jabatan: orang?.jabatan ?? null,
+    unitKerja: orang?.unitKerja ?? null,
+  };
+}
+
+function pendekRhk(r: RhkInput): string {
+  return (r.shortTitle || r.title.replace(/\s*\(Penugasan dari[^)]*\)\s*/gi, "")).trim().slice(0, 60);
+}
+
+function konversiIndikator(r: RhkInput, catatanBawaan: string): DrafRencana["rhk"][number]["indikator"] {
+  if (r.indikatorTerstruktur?.length) {
+    return r.indikatorTerstruktur.map((ind) => ({
+      teks: ind.teks,
+      aspek: ind.aspek.length ? ind.aspek : ["kuantitas"],
+      target: null,
+      jenisBukti: [],
+      catatan: ind.targetTeks ? `Target: ${ind.targetTeks}` : catatanBawaan,
+    }));
+  }
+  return r.indikator.map((teks) => ({
+    teks,
+    aspek: ["kuantitas"],
+    target: null,
+    jenisBukti: [],
+    catatan: catatanBawaan,
+  }));
+}
+
+function teksIndikator(r: RhkInput): string[] {
+  if (r.indikator.length) return r.indikator;
+  return (r.indikatorTerstruktur ?? []).map((x) => x.teks);
+}
+
 /**
  * Impor daftar RHK yang terbaca di tabel portal OSDM sebagai Rencana SKP aktif tahun terkait.
- * Mode "ganti": arsipkan versi lama dan pindahkan log/realisasi. Mode "gabung": tambah RHK yang belum ada dan lengkapi indikator RHK yang sudah ada.
+ * - `mode: "sinkron"`: perbarui in-place RHK yang cocok & tambah RHK baru + metadata terpilih tanpa menghapus RHK lokal.
+ * - `mode: "gabung"`: tambah RHK baru & lengkapi indikator yang belum ada (dipakai tombol cepat di tab Log/Realisasi).
+ * - `mode: "ganti"`: arsipkan versi lama dan pindahkan log/realisasi.
  */
 export async function POST(request: Request) {
   const auth = await autentikasiEkstensi(request);
@@ -103,7 +182,181 @@ export async function POST(request: Request) {
     const isu = hasil.error.issues[0];
     return NextResponse.json({ galat: `Data RHK portal tidak valid (${isu?.path.join(".")}: ${isu?.message}).` }, { status: 400 });
   }
-  const { tahun, mode, pegawai, rhk } = hasil.data;
+  const { tahun, mode, periode, pendekatan, pegawai, pejabatPenilai, perilaku, lampiran, perbaruiMetadata, rhk } = hasil.data;
+
+  if (mode === "sinkron") {
+    const { data: rencanaAktif } = await auth.supabase
+      .from("rencana_skp")
+      .select("id, dokumen")
+      .eq("tahun", tahun)
+      .eq("status", "aktif")
+      .maybeSingle();
+
+    if (rencanaAktif?.id) {
+      const { data: rhkAdaRaw, error: errBaca } = await auth.supabase
+        .from("rhk")
+        .select("id, code, jenis, title, urutan, indikator, indikator_terstruktur")
+        .eq("rencana_id", rencanaAktif.id);
+
+      if (errBaca) {
+        return NextResponse.json({ galat: "Gagal membaca daftar RHK aktif." }, { status: 500 });
+      }
+
+      const rhkAda: RhkAdaRow[] = (rhkAdaRaw ?? []).map((r) => ({
+        id: String(r.id),
+        code: String(r.code || ""),
+        jenis: r.jenis === "Tambahan" ? "Tambahan" : "Utama",
+        title: String(r.title || ""),
+        urutan: Number(r.urutan ?? 0),
+        indikator: Array.isArray(r.indikator) ? r.indikator.map((x) => String(x || "").trim()).filter(Boolean) : [],
+        indikator_terstruktur: Array.isArray(r.indikator_terstruktur)
+          ? (r.indikator_terstruktur as Record<string, unknown>[])
+          : [],
+      }));
+
+      const maxNo: Record<"Utama" | "Tambahan", number> = { Utama: 0, Tambahan: 0 };
+      let urutanMax = 0;
+      const petaRhkId = new Map<string, RhkAdaRow>();
+
+      for (const r of rhkAda) {
+        petaRhkId.set(r.id, r);
+        if (r.urutan > urutanMax) urutanMax = r.urutan;
+        const m = /^([UT])-(\d+)$/i.exec(r.code);
+        if (m) {
+          const jenis = m[1].toUpperCase() === "U" ? "Utama" : "Tambahan";
+          const nomor = Number(m[2]);
+          if (nomor > maxNo[jenis]) maxNo[jenis] = nomor;
+        }
+      }
+
+      const sisip: Record<string, unknown>[] = [];
+      let diperbarui = 0;
+      const dipakai = new Set<string>();
+
+      for (const r of rhk) {
+        const kandidat =
+          (r.rhkId ? petaRhkId.get(r.rhkId) : null) ??
+          cocokkanRhkAda(
+            r.title,
+            rhkAda.filter((x) => !x.id || !dipakai.has(x.id)),
+          );
+        const daftarIndikator = teksIndikator(r);
+        const indikatorTerstruktur = konversiIndikator(r, "Disinkronkan dari portal OSDM");
+        const targetDeskripsi =
+          r.targetDeskripsi ||
+          (r.indikatorTerstruktur ?? [])
+            .map((x) => x.targetTeks)
+            .filter(Boolean)
+            .join("; ");
+
+        if (kandidat && kandidat.id) {
+          dipakai.add(kandidat.id);
+          const { error: errUpd } = await auth.supabase
+            .from("rhk")
+            .update({
+              jenis: r.jenis,
+              title: r.title,
+              short_title: pendekRhk(r),
+              penugasan_dari: r.penugasanDari,
+              indikator: daftarIndikator,
+              indikator_terstruktur: indikatorTerstruktur,
+              target_deskripsi: targetDeskripsi,
+            })
+            .eq("id", kandidat.id);
+
+          if (errUpd) {
+            console.error("sinkron RHK gagal", errUpd);
+            return NextResponse.json({ galat: "Gagal memperbarui RHK dari portal OSDM." }, { status: 500 });
+          }
+          diperbarui++;
+          continue;
+        }
+
+        maxNo[r.jenis] += 1;
+        urutanMax += 1;
+        const kodeBaru = `${r.jenis === "Utama" ? "U" : "T"}-${maxNo[r.jenis]}`;
+        sisip.push({
+          user_id: auth.user.id,
+          rencana_id: rencanaAktif.id,
+          urutan: urutanMax,
+          code: kodeBaru,
+          jenis: r.jenis,
+          title: r.title,
+          short_title: pendekRhk(r),
+          penugasan_dari: r.penugasanDari,
+          indikator: daftarIndikator,
+          indikator_terstruktur: indikatorTerstruktur,
+          target_deskripsi: targetDeskripsi,
+          default_satuan: "Dokumen",
+        });
+      }
+
+      if (sisip.length) {
+        const { error: errInsert } = await auth.supabase.from("rhk").insert(sisip);
+        if (errInsert) {
+          console.error("tambah RHK sinkron gagal", errInsert);
+          return NextResponse.json({ galat: "Gagal menambahkan RHK baru ke Rencana SKP." }, { status: 500 });
+        }
+      }
+
+      const pilihMeta = new Set(perbaruiMetadata ?? []);
+      const metaSemuaOtomatis = !perbaruiMetadata;
+      const dokLama =
+        rencanaAktif.dokumen && typeof rencanaAktif.dokumen === "object"
+          ? { ...(rencanaAktif.dokumen as Record<string, unknown>) }
+          : {};
+      const metadataDiperbarui: string[] = [];
+
+      if (periode) dokLama.periode = periode;
+      if (pendekatan) dokLama.pendekatan = pendekatan;
+
+      if (pegawai && (metaSemuaOtomatis || pilihMeta.has("pegawai"))) {
+        const pegBersih = bersihkanOrangTanpaNip(pegawai);
+        dokLama.pegawai = pegBersih;
+        metadataDiperbarui.push("pegawai");
+        await auth.supabase
+          .from("profiles")
+          .update({
+            ...(pegBersih.nama ? { nama: pegBersih.nama.slice(0, 150) } : {}),
+            ...(pegBersih.jabatan ? { jabatan: pegBersih.jabatan.slice(0, 150) } : {}),
+            ...(pegBersih.unitKerja ? { unit_kerja: pegBersih.unitKerja.slice(0, 200) } : {}),
+          })
+          .eq("id", auth.user.id);
+      }
+      if (pejabatPenilai && (metaSemuaOtomatis || pilihMeta.has("pejabatPenilai"))) {
+        dokLama.pejabatPenilai = bersihkanOrangTanpaNip(pejabatPenilai);
+        metadataDiperbarui.push("pejabatPenilai");
+      }
+      if (perilaku && (metaSemuaOtomatis || pilihMeta.has("perilaku"))) {
+        dokLama.perilaku = perilaku;
+        metadataDiperbarui.push("perilaku");
+      }
+      if (lampiran && (metaSemuaOtomatis || pilihMeta.has("lampiran"))) {
+        dokLama.lampiran = lampiran;
+        metadataDiperbarui.push("lampiran");
+      }
+
+      if (metadataDiperbarui.length || periode || pendekatan) {
+        const { error: errDok } = await auth.supabase
+          .from("rencana_skp")
+          .update({ dokumen: dokLama })
+          .eq("id", rencanaAktif.id);
+        if (errDok) {
+          console.error("perbarui dokumen rencana gagal", errDok);
+          return NextResponse.json({ galat: "Gagal memperbarui metadata Rencana SKP." }, { status: 500 });
+        }
+      }
+
+      return NextResponse.json({
+        id: rencanaAktif.id,
+        mode: "sinkron",
+        ditambahkan: sisip.length,
+        diperbarui,
+        metadataDiperbarui,
+        jumlahRhk: sisip.length + diperbarui,
+      });
+    }
+  }
 
   if (mode === "gabung") {
     const { data: rencanaAktif } = await auth.supabase
@@ -263,36 +516,29 @@ export async function POST(request: Request) {
   const draf: DrafRencana = {
     dokumenDikenali: true,
     tahun,
-    periode: `1 Januari – 31 Desember ${tahun}`,
-    pendekatan: "Kuantitatif",
+    periode: periode || `1 Januari – 31 Desember ${tahun}`,
+    pendekatan: pendekatan || "Kuantitatif",
     instansi: null,
-    pegawai: {
-      nama: pegawai?.nama ?? null,
-      nip: pegawai?.nip ?? null,
-      pangkatGol: pegawai?.pangkatGol ?? null,
-      jabatan: pegawai?.jabatan ?? null,
-      unitKerja: pegawai?.unitKerja ?? null,
-    },
-    pejabatPenilai: { nama: null, nip: null, pangkatGol: null, jabatan: null, unitKerja: null },
+    pegawai: bersihkanOrangTanpaNip(pegawai),
+    pejabatPenilai: bersihkanOrangTanpaNip(pejabatPenilai),
     periodeEvaluasi: "triwulanan",
     rhk: rhk.map((r) => ({
       code: r.code,
       jenis: r.jenis,
       title: r.title,
-      shortTitle: (r.shortTitle || r.title.replace(/\s*\(Penugasan dari[^)]*\)\s*/gi, "")).trim().slice(0, 60),
+      shortTitle: pendekRhk(r),
       penugasanDari: r.penugasanDari,
-      indikator: r.indikator.map((teks) => ({
-        teks,
-        aspek: ["kuantitas"],
-        target: null,
-        jenisBukti: [],
-        catatan: "Diimpor dari portal OSDM",
-      })),
-      targetDeskripsi: "",
+      indikator: konversiIndikator(r, "Diimpor dari portal OSDM"),
+      targetDeskripsi:
+        r.targetDeskripsi ||
+        (r.indikatorTerstruktur ?? [])
+          .map((x) => x.targetTeks)
+          .filter(Boolean)
+          .join("; "),
       defaultSatuan: "Dokumen",
     })),
-    perilaku: [],
-    lampiran: { dukunganSumberDaya: [], skemaPertanggungjawaban: [], konsekuensi: [] },
+    perilaku: perilaku ?? [],
+    lampiran: lampiran ?? { dukunganSumberDaya: [], skemaPertanggungjawaban: [], konsekuensi: [] },
     hitungan: {
       rhkUtamaDiDokumen: rhk.filter((r) => r.jenis === "Utama").length,
       rhkTambahanDiDokumen: rhk.filter((r) => r.jenis === "Tambahan").length,
@@ -308,6 +554,6 @@ export async function POST(request: Request) {
     jumlahRhk: simpan.jumlahRhk,
     diarsipkan: simpan.diarsipkan,
     pindah: simpan.pindah,
-    mode: "ganti",
+    mode: mode === "sinkron" ? "ganti" : mode,
   });
 }

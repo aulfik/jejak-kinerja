@@ -129,11 +129,16 @@
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 8px;
-  padding: 0 12px;
+  gap: 6px;
+  padding: 0 10px;
   border-bottom: 1px solid var(--jk-border-cell);
   background: var(--jk-bg);
   flex-shrink: 0;
+}
+
+.bilah-kendali .jk-tab {
+  padding: 0 6px;
+  font-size: 12.5px;
 }
 
 .kendali-kanan {
@@ -735,6 +740,22 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.daftar-indikator-banding {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--jk-text);
+}
+
+.daftar-indikator-banding li.ind-baru {
+  color: var(--jk-blue);
+  font-weight: 500;
 }
 
 /* Dialog Konfirmasi Peringatan Impor (meniru DialogKonfirmasi web) */

@@ -169,15 +169,24 @@ const aksi = {
     return { ok: true, email: r.data.user?.email ?? null };
   },
 
-  async data({ tw, paksa }) {
+  async data({ tw, tahun, izinTanpaRencana, paksa }) {
+    const kunci = `${tahun || ""}:${tw || ""}`;
     const cache = await baca("cache");
-    if (!paksa && cache && cache.tw === tw && Date.now() - cache.waktu < MASA_CACHE_MS) {
+    if (!paksa && cache && cache.kunci === kunci && Date.now() - cache.waktu < MASA_CACHE_MS) {
       return { ok: true, status: 200, data: cache.data };
     }
-    const r = await api(`/api/ekstensi/data${tw ? `?tw=${encodeURIComponent(tw)}` : ""}`);
+    const params = new URLSearchParams();
+    if (tw) params.set("tw", tw);
+    if (tahun) params.set("tahun", String(tahun));
+    if (izinTanpaRencana) params.set("izinTanpaRencana", "1");
+    const qs = params.toString();
+    const r = await api(`/api/ekstensi/data${qs ? `?${qs}` : ""}`);
     // Keluar bisa terjadi saat permintaan masih berjalan; jangan menulis cache setelah sesi dihapus.
-    if (r.ok && (await baca("sesi"))) await chrome.storage.local.set({ cache: { tw: r.data.tw, waktu: Date.now(), data: r.data } });
-    else if (r.status === 402 || r.status === 401) await chrome.storage.local.remove("cache");
+    if (r.ok && (await baca("sesi"))) {
+      await chrome.storage.local.set({
+        cache: { kunci, tw: r.data.tw, tahun: r.data.tahun, waktu: Date.now(), data: r.data },
+      });
+    } else if (r.status === 402 || r.status === 401) await chrome.storage.local.remove("cache");
     return r;
   },
 
@@ -207,10 +216,27 @@ const aksi = {
     return r;
   },
 
-  async imporRhk({ tahun, pegawai, rhk, mode }) {
+  async imporRhk({
+    tahun,
+    mode,
+    periode,
+    pendekatan,
+    pegawai,
+    pejabatPenilai,
+    perilaku,
+    lampiran,
+    perbaruiMetadata,
+    rhk,
+  }) {
     const payload = { tahun, rhk };
-    if (pegawai) payload.pegawai = pegawai;
     if (mode) payload.mode = mode;
+    if (periode) payload.periode = periode;
+    if (pendekatan) payload.pendekatan = pendekatan;
+    if (pegawai) payload.pegawai = pegawai;
+    if (pejabatPenilai) payload.pejabatPenilai = pejabatPenilai;
+    if (Array.isArray(perilaku)) payload.perilaku = perilaku;
+    if (lampiran) payload.lampiran = lampiran;
+    if (Array.isArray(perbaruiMetadata)) payload.perbaruiMetadata = perbaruiMetadata;
     const r = await api("/api/ekstensi/impor/rhk", {
       method: "POST",
       body: JSON.stringify(payload),

@@ -1,0 +1,143 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { authMock } = vi.hoisted(() => ({ authMock: vi.fn() }));
+
+vi.mock("@/lib/ekstensi", () => ({
+  autentikasiEkstensi: authMock,
+}));
+
+import { GET } from "../route";
+
+function buatQuery(hasil: { data: unknown; error?: unknown }) {
+  const q: Record<string, unknown> = {
+    select: () => q,
+    eq: () => q,
+    in: () => q,
+    gte: () => q,
+    lte: () => q,
+    neq: () => q,
+    order: () => q,
+    limit: () => q,
+    maybeSingle: async () => hasil,
+    then: (resolve: (v: unknown) => void, reject?: (e: unknown) => void) => Promise.resolve(hasil).then(resolve, reject),
+  };
+  return q;
+}
+
+describe("GET /api/ekstensi/data", () => {
+  beforeEach(() => {
+    authMock.mockReset();
+  });
+
+  it("mengembalikan 409 kode rencana bila tahun kosong dan ekstensi lama tidak mengirim izinTanpaRencana", async () => {
+    authMock.mockResolvedValue({
+      ok: true,
+      user: { id: "u-1", email: "asn@contoh.go.id" },
+      saldo: 1500,
+      supabase: {
+        from: () => buatQuery({ data: [] }),
+      },
+    });
+
+    const req = new Request("https://jejakkinerja.id/api/ekstensi/data?tw=TW4");
+    const res = await GET(req);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ kode: "rencana" });
+  });
+
+  it("mengembalikan 200 rencanaAktif: false saat membuka tahun baru (?tahun=2027&izinTanpaRencana=1)", async () => {
+    authMock.mockResolvedValue({
+      ok: true,
+      user: { id: "u-1", email: "asn@contoh.go.id" },
+      saldo: 1500,
+      supabase: {
+        from: () =>
+          buatQuery({
+            data: [{ id: "ren-2026", tahun: 2026, dokumen: {} }],
+          }),
+      },
+    });
+
+    const req = new Request("https://jejakkinerja.id/api/ekstensi/data?tahun=2027&tw=TW1&izinTanpaRencana=1");
+    const res = await GET(req);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json).toMatchObject({
+      tahun: 2027,
+      tw: "TW1",
+      rencanaAktif: false,
+      daftarTahunRencana: [2026],
+      dokumen: null,
+      rhk: [],
+      logs: [],
+      realisasi: [],
+    });
+  });
+
+  it("menyertakan jenis, penugasanDari, indikatorTerstruktur, dan dokumen tanpa NIP saat rencana aktif ada", async () => {
+    authMock.mockResolvedValue({
+      ok: true,
+      user: { id: "u-1", email: "asn@contoh.go.id" },
+      saldo: 1800,
+      supabase: {
+        from: (tabel: string) => {
+          if (tabel === "rencana_skp") {
+            return buatQuery({
+              data: [
+                {
+                  id: "ren-2026",
+                  tahun: 2026,
+                  dokumen: {
+                    periode: "01 Januari 2026 - 31 Desember 2026",
+                    pendekatan: "Kualitatif",
+                    pegawai: { nama: "Dr. Rina", nip: "198801012015042001", jabatan: "Lektor", unitKerja: "FT" },
+                    pejabatPenilai: { nama: "Prof. Hendra", nip: "197205121999031002", jabatan: "Dekan", unitKerja: "FT" },
+                    perilaku: [{ aspek: "Akuntabel", butir: ["Jujur"], ekspektasiKhusus: "" }],
+                    lampiran: { dukunganSumberDaya: ["Lab"], skemaPertanggungjawaban: [], konsekuensi: [] },
+                  },
+                },
+              ],
+            });
+          }
+          if (tabel === "rhk") {
+            return buatQuery({
+              data: [
+                {
+                  id: "rhk-1",
+                  code: "U-1",
+                  jenis: "Utama",
+                  title: "Perkuliahan RPS",
+                  short_title: "Perkuliahan",
+                  penugasan_dari: ["Dekan FT"],
+                  indikator: ["Terlaksana 100%"],
+                  indikator_terstruktur: [{ teks: "Terlaksana 100%", aspek: ["kualitas"], target: null }],
+                  target_deskripsi: "100%",
+                  link_bukti: null,
+                },
+              ],
+            });
+          }
+          if (tabel === "profiles") {
+            return buatQuery({ data: { folder_drive_utama: null } });
+          }
+          return buatQuery({ data: [] });
+        },
+      },
+    });
+
+    const req = new Request("https://jejakkinerja.id/api/ekstensi/data?tahun=2026&tw=TW4");
+    const res = await GET(req);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.rencanaAktif).toBe(true);
+    expect(json.dokumen.pegawai.nip).toBeNull();
+    expect(json.dokumen.pejabatPenilai.nip).toBeNull();
+    expect(json.dokumen.pejabatPenilai.nama).toBe("Prof. Hendra");
+    expect(json.rhk[0]).toMatchObject({
+      id: "rhk-1",
+      jenis: "Utama",
+      penugasanDari: ["Dekan FT"],
+      targetDeskripsi: "100%",
+    });
+  });
+});

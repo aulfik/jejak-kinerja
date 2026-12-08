@@ -7,24 +7,94 @@ import { DAFTAR_TW, type TW } from "@/lib/pohon";
 
 // Data untuk ekstensi: RHK aktif, log terlaksana satu triwulan, dan realisasi tersimpan triwulan itu.
 // Log terjadwal (setelah hari ini) tidak dikirim: log harian di portal diisi setelah kegiatan terlaksana.
+function bersihkanOrang(orang: unknown) {
+  if (!orang || typeof orang !== "object") return null;
+  const o = orang as Record<string, unknown>;
+  const ambil = (k: string) => (typeof o[k] === "string" && o[k].trim() ? o[k].trim() : null);
+  const nama = ambil("nama");
+  const pangkatGol = ambil("pangkatGol");
+  const jabatan = ambil("jabatan");
+  const unitKerja = ambil("unitKerja");
+  if (!nama && !pangkatGol && !jabatan && !unitKerja) return null;
+  return { nama, nip: null, pangkatGol, jabatan, unitKerja };
+}
+
+function ringkasDokumen(dok: unknown) {
+  const raw = dok && typeof dok === "object" ? (dok as Record<string, unknown>) : {};
+  const lampRaw = raw.lampiran && typeof raw.lampiran === "object" ? (raw.lampiran as Record<string, unknown>) : {};
+  const teksArr = (v: unknown) => (Array.isArray(v) ? v.map((x) => String(x || "").trim()).filter(Boolean) : []);
+  return {
+    periode: typeof raw.periode === "string" && raw.periode.trim() ? raw.periode.trim() : null,
+    pendekatan: typeof raw.pendekatan === "string" && raw.pendekatan.trim() ? raw.pendekatan.trim() : null,
+    pegawai: bersihkanOrang(raw.pegawai),
+    pejabatPenilai: bersihkanOrang(raw.pejabatPenilai),
+    perilaku: Array.isArray(raw.perilaku)
+      ? raw.perilaku
+          .filter((p) => p && typeof p === "object")
+          .map((p) => {
+            const item = p as Record<string, unknown>;
+            return {
+              aspek: typeof item.aspek === "string" ? item.aspek.trim() : "",
+              butir: teksArr(item.butir),
+              ekspektasiKhusus: typeof item.ekspektasiKhusus === "string" ? item.ekspektasiKhusus.trim() : "",
+            };
+          })
+          .filter((p) => p.aspek)
+      : [],
+    lampiran: {
+      dukunganSumberDaya: teksArr(lampRaw.dukunganSumberDaya),
+      skemaPertanggungjawaban: teksArr(lampRaw.skemaPertanggungjawaban),
+      konsekuensi: teksArr(lampRaw.konsekuensi),
+    },
+  };
+}
+
 export async function GET(request: Request) {
   const auth = await autentikasiEkstensi(request);
   if (!auth.ok) return NextResponse.json({ galat: auth.galat, kode: auth.kode }, { status: auth.status });
   const { supabase, user, saldo } = auth;
 
+  const sp = new URL(request.url).searchParams;
   const hariIni = hariIniJakarta();
-  const twParam = new URL(request.url).searchParams.get("tw");
+  const twParam = sp.get("tw");
   const tw: TW = (DAFTAR_TW as string[]).includes(twParam ?? "") ? (twParam as TW) : triwulanDari(hariIni);
 
-  // Ekstensi tidak membawa cookie: tahun dari ?tahun bila sah, kalau tidak aturan bawaan pilihTahun.
-  const { data: semuaRencana } = await supabase.from("rencana_skp").select("id, tahun").eq("status", "aktif");
-  const { tahun } = pilihTahun({
-    cookie: new URL(request.url).searchParams.get("tahun"),
-    denganRencana: (semuaRencana ?? []).map((r) => r.tahun as number),
-    hariIni,
-  });
+  const tahunRaw = sp.get("tahun")?.trim() ?? "";
+  const tahunNum = /^\d{4}$/.test(tahunRaw) ? Number(tahunRaw) : NaN;
+  const tahunParamSah = Number.isInteger(tahunNum) && tahunNum >= 2020 && tahunNum <= 2100;
+  const izinTanpaRencana = sp.get("izinTanpaRencana") === "1" || sp.get("izinTanpaRencana") === "true";
+
+  // Ekstensi tidak membawa cookie: gunakan ?tahun bila sah, atau aturan bawaan pilihTahun.
+  const { data: semuaRencana } = await supabase.from("rencana_skp").select("id, tahun, dokumen").eq("status", "aktif");
+  const daftarTahunRencana = (semuaRencana ?? [])
+    .map((r) => r.tahun as number)
+    .filter((t) => Number.isInteger(t))
+    .sort((a, b) => b - a);
+
+  const tahun = tahunParamSah
+    ? tahunNum
+    : pilihTahun({
+        cookie: null,
+        denganRencana: daftarTahunRencana,
+        hariIni,
+      }).tahun;
+
   const rencana = (semuaRencana ?? []).find((r) => r.tahun === tahun);
   if (!rencana) {
+    if (tahunParamSah || izinTanpaRencana) {
+      return NextResponse.json({
+        pengguna: { email: user.email, saldo },
+        tahun,
+        tw,
+        rencanaAktif: false,
+        daftarTahunRencana,
+        dokumen: null,
+        rhk: [],
+        logs: [],
+        logRingkasTahun: [],
+        realisasi: [],
+      });
+    }
     return NextResponse.json({ galat: "Belum ada Rencana SKP aktif di Jejak Kinerja.", kode: "rencana" }, { status: 409 });
   }
 
@@ -32,7 +102,11 @@ export async function GET(request: Request) {
   const batas = akhir < hariIni ? akhir : hariIni;
 
   const [{ data: rhk }, { data: profil }] = await Promise.all([
-    supabase.from("rhk").select("id, code, title, short_title, indikator, link_bukti").eq("rencana_id", rencana.id).order("urutan"),
+    supabase
+      .from("rhk")
+      .select("id, code, jenis, title, short_title, penugasan_dari, indikator, indikator_terstruktur, target_deskripsi, link_bukti")
+      .eq("rencana_id", rencana.id)
+      .order("urutan"),
     supabase.from("profiles").select("folder_drive_utama").maybeSingle(),
   ]);
   const daftarRhk = rhk ?? [];
@@ -64,12 +138,19 @@ export async function GET(request: Request) {
     pengguna: { email: user.email, saldo },
     tahun: rencana.tahun,
     tw,
+    rencanaAktif: true,
+    daftarTahunRencana,
+    dokumen: ringkasDokumen(rencana.dokumen),
     rhk: daftarRhk.map((r) => ({
       id: r.id,
       code: r.code,
+      jenis: (r.jenis as string | undefined) ?? "Utama",
       title: r.title,
       shortTitle: r.short_title,
+      penugasanDari: (r.penugasan_dari as string[] | undefined) ?? [],
       indikator: (r.indikator as string[]) ?? [],
+      indikatorTerstruktur: Array.isArray(r.indikator_terstruktur) ? r.indikator_terstruktur : [],
+      targetDeskripsi: (r.target_deskripsi as string | undefined) ?? "",
     })),
     logs: (logs ?? []).map((l) => {
       const r = l.rhk_id ? petaRhk.get(l.rhk_id) : undefined;
@@ -97,7 +178,7 @@ export async function GET(request: Request) {
       diinputPortalAt: l.diinput_portal_at,
     })),
     realisasi: (realisasi ?? [])
-      .filter((x) => x.teks.trim())
+      .filter((x) => x.teks.trim() && petaRhk.has(x.rhk_id))
       .map((x) => {
         const r = petaRhk.get(x.rhk_id)!;
         return {

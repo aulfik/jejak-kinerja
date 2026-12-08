@@ -67,6 +67,74 @@ type Lib = {
   ) => { field: string; label: string; osdm: string; jk: string; osdmKosong: boolean; jkKosong: boolean; berbeda: boolean }[];
   idLogKerjaDariEvent: (id: string) => string | null;
   indikasiTerpotongKalender: (teks: string) => boolean;
+  pendekatanDariHalaman: (pathname: string, teksTabel?: string) => "Kualitatif" | "Kuantitatif";
+  ekstrakIdentitasDariBaris: (
+    rows: { cells: { text: string }[] }[],
+  ) => {
+    pegawai: { nama: string | null; nip: null; pangkatGol: string | null; jabatan: string | null; unitKerja: string | null } | null;
+    pejabatPenilai: { nama: string | null; nip: null; pangkatGol: string | null; jabatan: string | null; unitKerja: string | null } | null;
+  };
+  ekstrakRencanaDariBaris: (
+    rows: { cells: { text: string; liTexts?: string[] }[] }[],
+  ) => {
+    pendekatan: "Kualitatif" | "Kuantitatif";
+    rhk: {
+      code: string;
+      jenis: "Utama" | "Tambahan";
+      title: string;
+      shortTitle: string;
+      penugasanDari: string[];
+      rhkPimpinan: string | null;
+      indikator: string[];
+      indikatorTerstruktur: { teks: string; aspek: string[]; targetTeks: string | null }[];
+      targetDeskripsi: string;
+    }[];
+  };
+  ekstrakPerilakuDariBaris: (
+    rows: { cells: { text: string; headText?: string; liTexts?: string[] }[] }[],
+  ) => { aspek: string; butir: string[]; ekspektasiKhusus: string }[];
+  ekstrakLampiranDariBaris: (
+    rows: { cells: { text: string }[] }[],
+  ) => { dukunganSumberDaya: string[]; skemaPertanggungjawaban: string[]; konsekuensi: string[] };
+  statusSinkronRencana: (arg: {
+    portalRencana: {
+      rhk: {
+        code: string;
+        jenis: "Utama" | "Tambahan";
+        title: string;
+        shortTitle?: string;
+        penugasanDari?: string[];
+        rhkPimpinan?: string | null;
+        indikator: string[];
+        indikatorTerstruktur?: { teks: string; aspek: string[]; targetTeks: string | null }[];
+        targetDeskripsi?: string;
+      }[];
+      pegawai?: Record<string, unknown> | null;
+      pejabatPenilai?: Record<string, unknown> | null;
+      perilaku?: { aspek: string; butir: string[]; ekspektasiKhusus: string }[];
+      lampiran?: { dukunganSumberDaya: string[]; skemaPertanggungjawaban: string[]; konsekuensi: string[] };
+    };
+    rencanaDb: {
+      rhk: { id: string; code: string; jenis?: string; title: string; shortTitle?: string; indikator: string[]; penugasanDari?: string[] }[];
+      dokumen?: Record<string, unknown> | null;
+    } | null;
+  }) => {
+    items: {
+      portalCode: string | null;
+      portalTitle: string;
+      rhkId: string | null;
+      rhkCode: string | null;
+      indikatorPortal: string[];
+      indikatorDb: string[];
+      indikatorBaru: string[];
+      indikatorHanyaDb: string[];
+      bedaJudul: boolean;
+      bedaJenis: boolean;
+      status: string;
+    }[];
+    metadata: { field: string; label: string; osdm: string; jk: string; berbeda: boolean }[];
+    ringkas: { sesuai: number; beda: number; hanyaPortal: number; hanyaDb: number; bedaMetadata: number; sinkron: boolean };
+  };
   ringkasSinkronDropdownRhk: (
     dropdownRhk: { code: string; jenis: string; title: string; indikator: string[] }[],
     daftarRhk: { id: string; code: string; title: string; indikator: string[] }[],
@@ -474,5 +542,392 @@ describe("deteksi log harian dan penyaringan kalender", () => {
     expect(ringkas.kandidatGabung).toHaveLength(2);
     expect(ringkas.kandidatGabung[0]).toMatchObject({ title: "Tim Penyusun RPS", indikator: ["SK Penugasan"], alasan: "output" });
     expect(ringkas.kandidatGabung[1]).toMatchObject({ title: "Tim Task Force Akreditasi", alasan: "baru" });
+  });
+});
+
+describe("parser dan sinkronisasi Rencana SKP OSDM (Tahap 1)", () => {
+  it("tabDariHalaman dan pendekatanDariHalaman mengenali rute SKP beserta varian pendekatan", () => {
+    expect(L.tabDariHalaman("/skp/pegawai/skp/index")).toBe("rencana");
+    expect(L.tabDariHalaman("/skp/pegawai/skpkualitatifjajf/index")).toBe("rencana");
+    expect(L.tabDariHalaman("/skp/pegawai/skpkuantitatifjajf/index")).toBe("rencana");
+    expect(L.tabDariHalaman("/skp/pegawai/evalperiodik/tri_satu")).toBe("realisasi");
+    expect(L.tabDariHalaman("/skp/pegawai/logharian/cal")).toBe("log");
+    expect(L.tabDariHalaman("/skp/pegawai/arsip/index")).toBeNull();
+
+    expect(L.pendekatanDariHalaman("/skp/pegawai/skpkualitatifjajf/index", "")).toBe("Kualitatif");
+    expect(L.pendekatanDariHalaman("/skp/pegawai/skpkuantitatifjajf/index", "")).toBe("Kuantitatif");
+    expect(L.pendekatanDariHalaman("/skp/pegawai/skp/index", "Aspek Indikator Target")).toBe("Kuantitatif");
+  });
+
+  it("ekstrakIdentitasDariBaris membaca tabel gabungan 6 kolom (&nbsp;) dan selalu membuang NIP", () => {
+    const id = L.ekstrakIdentitasDariBaris([
+      {
+        cells: [
+          { text: "No" },
+          { text: "Pegawai yang Dinilai" },
+          { text: "No" },
+          { text: "Pejabat Penilai Kinerja" },
+        ],
+      },
+      {
+        cells: [
+          { text: "1." },
+          { text: "Nama" },
+          { text: "Dr. Rina Wijaya, M.T." },
+          { text: "1." },
+          { text: "Nama" },
+          { text: "Prof. Hendra Kusuma, Ph.D." },
+        ],
+      },
+      {
+        cells: [
+          { text: "2." },
+          { text: "NIP" },
+          { text: "198801012015042001" },
+          { text: "2." },
+          { text: "NIP" },
+          { text: "197205121999031002" },
+        ],
+      },
+      {
+        cells: [
+          { text: "3." },
+          { text: "Pangkat\u00a0/\u00a0Gol." },
+          { text: "Penata Tk. I / III/d" },
+          { text: "3." },
+          { text: "Pangkat\u00a0/\u00a0Gol." },
+          { text: "Pembina Utama Muda / IV/c" },
+        ],
+      },
+      {
+        cells: [
+          { text: "4." },
+          { text: "Jabatan" },
+          { text: "Lektor" },
+          { text: "4." },
+          { text: "Jabatan" },
+          { text: "Dekan Fakultas Teknik" },
+        ],
+      },
+      {
+        cells: [
+          { text: "5." },
+          { text: "Unit Kerja" },
+          { text: "Program Studi Teknik Sipil" },
+          { text: "5." },
+          { text: "Unit Kerja" },
+          { text: "Fakultas Teknik" },
+        ],
+      },
+    ]);
+
+    expect(id.pegawai).toEqual({
+      nama: "Dr. Rina Wijaya, M.T.",
+      nip: null,
+      pangkatGol: "Penata Tk. I / III/d",
+      jabatan: "Lektor",
+      unitKerja: "Program Studi Teknik Sipil",
+    });
+    expect(id.pejabatPenilai).toEqual({
+      nama: "Prof. Hendra Kusuma, Ph.D.",
+      nip: null,
+      pangkatGol: "Pembina Utama Muda / IV/c",
+      jabatan: "Dekan Fakultas Teknik",
+      unitKerja: "Fakultas Teknik",
+    });
+  });
+
+  it("ekstrakRencanaDariBaris mengekstrak tabel Kualitatif 3 kolom (rowspan & ul.mb-0 > li)", () => {
+    const res = L.ekstrakRencanaDariBaris([
+      { cells: [{ text: "HASIL KERJA" }] },
+      { cells: [{ text: "A. Utama" }, { text: "" }] },
+      {
+        cells: [
+          { text: "1." },
+          { text: "\u00a0Terlaksananya perkuliahan sesuai RPS (Penugasan dari Dekan Fakultas Teknik)" },
+          { text: "" },
+        ],
+      },
+      {
+        cells: [
+          { text: "\u00a0" },
+          { text: "Ukuran keberhasilan / Indikator Kinerja Individu, dan Target:" },
+          { text: "" },
+        ],
+      },
+      {
+        cells: [
+          { text: "Persentase perkuliahan terlaksana 100%", liTexts: ["Persentase perkuliahan terlaksana 100%"] },
+          { text: "" },
+        ],
+      },
+      {
+        cells: [
+          { text: "Evaluasi RPS akhir semester", liTexts: ["Evaluasi RPS akhir semester"] },
+          { text: "" },
+        ],
+      },
+      { cells: [{ text: "\u00a0" }, { text: "\u00a0" }] },
+      { cells: [{ text: "B. Tambahan" }, { text: "" }] },
+      {
+        cells: [
+          { text: "1." },
+          { text: "Tim Task Force Akreditasi Program Studi" },
+          { text: "" },
+        ],
+      },
+      {
+        cells: [
+          { text: "\u00a0" },
+          { text: "Ukuran keberhasilan / Indikator Kinerja Individu, dan Target:" },
+          { text: "" },
+        ],
+      },
+      {
+        cells: [
+          { text: "Tersusunnya dokumen LKPS tepat waktu", liTexts: ["Tersusunnya dokumen LKPS tepat waktu"] },
+          { text: "" },
+        ],
+      },
+    ]);
+
+    expect(res.pendekatan).toBe("Kualitatif");
+    expect(res.rhk).toHaveLength(2);
+    expect(res.rhk[0]).toMatchObject({
+      code: "U-1",
+      jenis: "Utama",
+      shortTitle: "Terlaksananya perkuliahan sesuai RPS",
+      penugasanDari: ["Dekan Fakultas Teknik"],
+      indikator: ["Persentase perkuliahan terlaksana 100%", "Evaluasi RPS akhir semester"],
+    });
+    expect(res.rhk[1]).toMatchObject({
+      code: "T-1",
+      jenis: "Tambahan",
+      title: "Tim Task Force Akreditasi Program Studi",
+      penugasanDari: [],
+      indikator: ["Tersusunnya dokumen LKPS tepat waktu"],
+    });
+  });
+
+  it("ekstrakRencanaDariBaris mengekstrak tabel Kuantitatif multi-kolom (rowspan Aspek/Indikator/Target)", () => {
+    const res = L.ekstrakRencanaDariBaris([
+      { cells: [{ text: "HASIL KERJA" }] },
+      {
+        cells: [
+          { text: "No" },
+          { text: "Rencana Hasil Kerja Pimpinan yang Diintervensi" },
+          { text: "Rencana Hasil Kerja" },
+          { text: "Aspek" },
+          { text: "Indikator Kinerja Individu" },
+          { text: "Target" },
+        ],
+      },
+      { cells: [{ text: "A. Utama" }, { text: "" }] },
+      {
+        cells: [
+          { text: "1." },
+          { text: "Meningkatnya mutu lulusan program studi" },
+          { text: "Terlaksananya bimbingan tugas akhir mahasiswa" },
+          { text: "Kuantitas" },
+          { text: "Jumlah mahasiswa bimbingan yang lulus tepat waktu" },
+          { text: "8 Mahasiswa" },
+        ],
+      },
+      {
+        cells: [
+          { text: "Waktu" },
+          { text: "Ketepatan waktu penyelesaian bimbingan" },
+          { text: "12 Bulan" },
+        ],
+      },
+      {
+        cells: [
+          { text: "2." },
+          { text: "Terlaksananya penelitian terapan bidang rekayasa" },
+          { text: "Kualitas" },
+          { text: "Persentase luaran jurnal nasional terakreditasi" },
+          { text: "100%" },
+        ],
+      },
+    ]);
+
+    expect(res.pendekatan).toBe("Kuantitatif");
+    expect(res.rhk).toHaveLength(2);
+    expect(res.rhk[0]).toMatchObject({
+      code: "U-1",
+      rhkPimpinan: "Meningkatnya mutu lulusan program studi",
+      targetDeskripsi: "8 Mahasiswa; 12 Bulan",
+      indikatorTerstruktur: [
+        { teks: "Jumlah mahasiswa bimbingan yang lulus tepat waktu", aspek: ["kuantitas"], targetTeks: "8 Mahasiswa" },
+        { teks: "Ketepatan waktu penyelesaian bimbingan", aspek: ["waktu"], targetTeks: "12 Bulan" },
+      ],
+    });
+    expect(res.rhk[1]).toMatchObject({
+      code: "U-2",
+      rhkPimpinan: "Meningkatnya mutu lulusan program studi",
+      indikatorTerstruktur: [
+        { teks: "Persentase luaran jurnal nasional terakreditasi", aspek: ["kualitas"], targetTeks: "100%" },
+      ],
+    });
+  });
+
+  it("ekstrakPerilakuDariBaris dan ekstrakLampiranDariBaris mengekstrak BerAKHLAK serta 3 subbagian lampiran", () => {
+    const perilaku = L.ekstrakPerilakuDariBaris([
+      { cells: [{ text: "PERILAKU KERJA" }] },
+      {
+        cells: [
+          { text: "1." },
+          {
+            headText: "Berorientasi Pelayanan",
+            text: "Berorientasi Pelayanan Memahami kebutuhan masyarakat",
+            liTexts: ["Memahami kebutuhan masyarakat", "Ramah, cekatan, solutif"],
+          },
+          { text: "Ekspektasi Khusus Pimpinan:" },
+        ],
+      },
+      {
+        cells: [
+          { text: "2." },
+          {
+            text: "Akuntabel\nMelaksanakan tugas dengan jujur",
+            liTexts: ["Melaksanakan tugas dengan jujur"],
+          },
+          { text: "Ekspektasi Khusus Pimpinan:\nMenjaga integritas laporan keuangan." },
+        ],
+      },
+    ]);
+
+    expect(perilaku).toEqual([
+      {
+        aspek: "Berorientasi Pelayanan",
+        butir: ["Memahami kebutuhan masyarakat", "Ramah, cekatan, solutif"],
+        ekspektasiKhusus: "",
+      },
+      {
+        aspek: "Akuntabel",
+        butir: ["Melaksanakan tugas dengan jujur"],
+        ekspektasiKhusus: "Menjaga integritas laporan keuangan.",
+      },
+    ]);
+
+    const lampiran = L.ekstrakLampiranDariBaris([
+      { cells: [{ text: "LAMPIRAN" }] },
+      { cells: [{ text: "Dukungan Sumber Daya" }, { text: "" }] },
+      { cells: [{ text: "1." }, { text: "Sarana prasarana laboratorium komputer" }, { text: "" }] },
+      { cells: [{ text: "Skema Pertanggungjawaban" }, { text: "" }] },
+      { cells: [{ text: "1." }, { text: "Laporan kinerja dilaporkan setiap triwulan" }, { text: "" }] },
+      { cells: [{ text: "Konsekuensi" }, { text: "" }] },
+      { cells: [{ text: "1." }, { text: "Penghargaan atas pencapaian melebihi ekspektasi" }, { text: "" }] },
+    ]);
+
+    expect(lampiran).toEqual({
+      dukunganSumberDaya: ["Sarana prasarana laboratorium komputer"],
+      skemaPertanggungjawaban: ["Laporan kinerja dilaporkan setiap triwulan"],
+      konsekuensi: ["Penghargaan atas pencapaian melebihi ekspektasi"],
+    });
+  });
+
+  it("statusSinkronRencana membandingkan RHK OSDM vs Jejak Kinerja tanpa menghapus RHK hanyaDb", () => {
+    const portalRencana = {
+      rhk: [
+        {
+          code: "U-1",
+          jenis: "Utama" as const,
+          title: "Terlaksananya perkuliahan sesuai RPS",
+          indikator: ["Persentase perkuliahan 100%", "Evaluasi RPS akhir semester"],
+        },
+        {
+          code: "T-1",
+          jenis: "Tambahan" as const,
+          title: "Tim Task Force Akreditasi Program Studi",
+          indikator: ["Dokumen LKPS"],
+        },
+      ],
+      pegawai: { nama: "Dr. Rina", pangkatGol: "III/d", jabatan: "Lektor", unitKerja: "Prodi Sipil" },
+      pejabatPenilai: { nama: "Prof. Hendra", pangkatGol: "IV/c", jabatan: "Dekan", unitKerja: "FT" },
+      perilaku: [{ aspek: "Akuntabel", butir: ["Jujur"], ekspektasiKhusus: "" }],
+      lampiran: { dukunganSumberDaya: ["Lab"], skemaPertanggungjawaban: [], konsekuensi: [] },
+    };
+
+    const belumAda = L.statusSinkronRencana({ portalRencana, rencanaDb: null });
+    expect(belumAda.ringkas).toMatchObject({ sesuai: 0, beda: 0, hanyaPortal: 2, hanyaDb: 0, sinkron: false });
+
+    const sebagianBeda = L.statusSinkronRencana({
+      portalRencana,
+      rencanaDb: {
+        rhk: [
+          {
+            id: "db-u1",
+            code: "U-1",
+            jenis: "Utama",
+            title: "Terlaksananya perkuliahan sesuai RPS",
+            indikator: ["Persentase perkuliahan 100%"],
+          },
+          {
+            id: "db-t9",
+            code: "T-2",
+            jenis: "Tambahan",
+            title: "Panitia Wisuda Periode Lama",
+            indikator: ["SK Panitia"],
+          },
+        ],
+        dokumen: {
+          pegawai: portalRencana.pegawai,
+          pejabatPenilai: { nama: "Pejabat Lama", jabatan: "Dekan" },
+          perilaku: [],
+          lampiran: { dukunganSumberDaya: [], skemaPertanggungjawaban: [], konsekuensi: [] },
+        },
+      },
+    });
+
+    expect(sebagianBeda.ringkas).toMatchObject({
+      sesuai: 0,
+      beda: 1,
+      hanyaPortal: 1,
+      hanyaDb: 1,
+      bedaMetadata: 3,
+      sinkron: false,
+    });
+    expect(sebagianBeda.items.find((x) => x.rhkId === "db-u1")).toMatchObject({
+      status: "beda",
+      indikatorBaru: ["Evaluasi RPS akhir semester"],
+    });
+    expect(sebagianBeda.items.find((x) => x.rhkId === "db-t9")).toMatchObject({ status: "hanyaDb" });
+
+    const tepatSama = L.statusSinkronRencana({
+      portalRencana,
+      rencanaDb: {
+        rhk: [
+          {
+            id: "db-u1",
+            code: "U-1",
+            jenis: "Utama",
+            title: "Terlaksananya perkuliahan sesuai RPS",
+            indikator: ["Persentase perkuliahan 100%", "Evaluasi RPS akhir semester"],
+          },
+          {
+            id: "db-t1",
+            code: "T-1",
+            jenis: "Tambahan",
+            title: "Tim Task Force Akreditasi Program Studi",
+            indikator: ["Dokumen LKPS"],
+          },
+        ],
+        dokumen: {
+          pegawai: portalRencana.pegawai,
+          pejabatPenilai: portalRencana.pejabatPenilai,
+          perilaku: portalRencana.perilaku,
+          lampiran: portalRencana.lampiran,
+        },
+      },
+    });
+    expect(tepatSama.ringkas).toEqual({
+      sesuai: 2,
+      beda: 0,
+      hanyaPortal: 0,
+      hanyaDb: 0,
+      bedaMetadata: 0,
+      sinkron: true,
+    });
   });
 });
