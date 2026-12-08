@@ -1,10 +1,11 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   cocokkanPaketMayar,
   deteksiTargetWebhookMayar,
   mayarBaseUrl,
   mayarWebhookToken,
   uraiWebhookMayar,
+  verifikasiInvoiceMayarTerbayar,
   verifikasiTokenMayar,
 } from "@/lib/mayar";
 
@@ -17,9 +18,11 @@ describe("helper integrasi Mayar", () => {
     secret: process.env.PAYMENT_GATEWAY_SECRET,
     idDasar: process.env.MAYAR_PRODUCT_ID_DASAR,
     idHemat: process.env.MAYAR_PRODUCT_ID_HEMAT,
+    apiKey: process.env.MAYAR_API_KEY,
   };
 
   afterEach(() => {
+    vi.restoreAllMocks();
     for (const [key, envKey] of [
       ["baseUrl", "MAYAR_BASE_URL"],
       ["sandbox", "MAYAR_SANDBOX"],
@@ -28,6 +31,7 @@ describe("helper integrasi Mayar", () => {
       ["secret", "PAYMENT_GATEWAY_SECRET"],
       ["idDasar", "MAYAR_PRODUCT_ID_DASAR"],
       ["idHemat", "MAYAR_PRODUCT_ID_HEMAT"],
+      ["apiKey", "MAYAR_API_KEY"],
     ] as const) {
       const val = envAsli[key];
       if (val === undefined) delete process.env[envKey];
@@ -183,5 +187,126 @@ describe("helper integrasi Mayar", () => {
         { data: { status: true, amount: 49000 } },
       ),
     ).toBe("jejak-kinerja");
+  });
+
+  it("memverifikasi pembayaran kupon terdiskon melalui API invoice Mayar dan menolak invoice tidak sah", async () => {
+    process.env.MAYAR_API_KEY = "kunci-uji-mayar";
+    delete process.env.MAYAR_BASE_URL;
+    delete process.env.MAYAR_SANDBOX;
+
+    const transaksi = {
+      event: "payment.received" as const,
+      transactionId: "trx-kupon-1",
+      email: "pembeli@contoh.id",
+      namaPembeli: "Budi",
+      amount: 1470,
+      productId: "inv-kupon-1",
+      productName: "INVOICE",
+      extraData: {},
+    };
+    const rawJson = {
+      event: "payment.received",
+      data: {
+        id: "trx-kupon-1",
+        paymentLinkId: "inv-kupon-1",
+        status: true,
+        amount: 1470,
+        customerEmail: "pembeli@contoh.id",
+      },
+    };
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+    fetchSpy.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          statusCode: 200,
+          data: {
+            id: "inv-kupon-1",
+            status: "paid",
+            amount: 49000,
+            transactionId: "trx-kupon-1",
+            customer: { email: "akun@contoh.id" },
+            transactions: [
+              {
+                id: "trx-kupon-1",
+                extraData: { emailAkun: "akun@contoh.id", paket: "Paket Dasar" },
+              },
+            ],
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    const sah = await verifikasiInvoiceMayarTerbayar(transaksi, rawJson);
+    expect(sah).toEqual({
+      paket: { nama: "Paket Dasar", kredit: 2000, harga: 49000 },
+      email: "akun@contoh.id",
+      invoiceId: "inv-kupon-1",
+      invoiceAmount: 49000,
+    });
+
+    // Tolak invoice belum lunas
+    fetchSpy.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          data: { id: "inv-kupon-1", status: "unpaid", amount: 49000, transactionId: "trx-kupon-1" },
+        }),
+        { status: 200 },
+      ),
+    );
+    expect(await verifikasiInvoiceMayarTerbayar(transaksi, rawJson)).toBeNull();
+
+    // Tolak transactionId tidak cocok
+    fetchSpy.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          data: {
+            id: "inv-kupon-1",
+            status: "paid",
+            amount: 49000,
+            transactionId: "trx-lain",
+            transactions: [{ id: "trx-lain", extraData: { paket: "Paket Dasar" } }],
+          },
+        }),
+        { status: 200 },
+      ),
+    );
+    expect(await verifikasiInvoiceMayarTerbayar(transaksi, rawJson)).toBeNull();
+
+    // Tolak nominal asli invoice di bawah harga paket
+    fetchSpy.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          data: {
+            id: "inv-kupon-1",
+            status: "paid",
+            amount: 10000,
+            transactionId: "trx-kupon-1",
+            transactions: [{ id: "trx-kupon-1", extraData: { paket: "Paket Dasar" } }],
+          },
+        }),
+        { status: 200 },
+      ),
+    );
+    expect(await verifikasiInvoiceMayarTerbayar(transaksi, rawJson)).toBeNull();
+
+    // Tolak invoice milik SKP-Kit
+    fetchSpy.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          data: {
+            id: "inv-kupon-1",
+            status: "paid",
+            amount: 49000,
+            transactionId: "trx-kupon-1",
+            transactions: [{ id: "trx-kupon-1", extraData: { orderCode: "SKP-20261209-ABC123", paket: "Paket Dasar" } }],
+          },
+        }),
+        { status: 200 },
+      ),
+    );
+    expect(await verifikasiInvoiceMayarTerbayar(transaksi, rawJson)).toBeNull();
   });
 });

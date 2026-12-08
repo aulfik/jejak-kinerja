@@ -150,8 +150,8 @@ export function uraiWebhookMayar(rawJson: unknown): HasilUraiWebhookMayar {
       email,
       namaPembeli: teks(data.customerName) ?? teks(data.name),
       amount,
-      productId: teks(data.productId) ?? extraData.idProd ?? null,
-      productName: teks(data.productName) ?? teks(data.productDescription) ?? null,
+      productId: teks(data.productId) ?? teks(data.paymentLinkId) ?? teks(data.invoiceId) ?? extraData.idProd ?? null,
+      productName: teks(data.productName) ?? teks(data.productDescription) ?? teks(data.description) ?? null,
       extraData,
     },
   };
@@ -212,34 +212,172 @@ function idProdukTerkonfigurasi(): Record<string, string> {
   return peta;
 }
 
+function cocokkanPaketTanpaNominal(
+  transaksi: Pick<TransaksiWebhookMayar, "productId" | "productName" | "extraData">,
+): PaketKredit | null {
+  const petaId = idProdukTerkonfigurasi();
+  if (transaksi.productId) {
+    const cocokId = PAKET_KREDIT.find((p) => petaId[p.nama] === transaksi.productId);
+    if (cocokId) return cocokId;
+  }
+
+  const paketExtra = transaksi.extraData.paket;
+  if (paketExtra) {
+    return PAKET_KREDIT.find((p) => p.nama.toLowerCase() === paketExtra.toLowerCase()) ?? null;
+  }
+
+  const namaProduk = transaksi.productName?.toLowerCase() ?? "";
+  const disebutNamaPaket = PAKET_KREDIT.filter((p) => namaProduk.includes(p.nama.toLowerCase()));
+  if (disebutNamaPaket.length === 1) {
+    return disebutNamaPaket[0];
+  }
+
+  return null;
+}
+
 /**
  * Mencocokkan transaksi Mayar ke `PAKET_KREDIT` resmi.
  * Mengutamakan ID produk / metadata `extraData.paket` (mengizinkan biaya admin dibebankan ke pembeli
  * selama nominal >= harga paket) dan fallback ke kecocokan nominal persis bila produk tidak bertentangan.
  */
 export function cocokkanPaketMayar(transaksi: Pick<TransaksiWebhookMayar, "amount" | "productId" | "productName" | "extraData">): PaketKredit | null {
-  const petaId = idProdukTerkonfigurasi();
-  if (transaksi.productId) {
-    const cocokId = PAKET_KREDIT.find((p) => petaId[p.nama] === transaksi.productId);
-    if (cocokId) {
-      return transaksi.amount >= cocokId.harga ? cocokId : null;
-    }
+  const cocok = cocokkanPaketTanpaNominal(transaksi);
+  if (cocok) {
+    return transaksi.amount >= cocok.harga ? cocok : null;
   }
-
-  const paketExtra = transaksi.extraData.paket;
-  if (paketExtra) {
-    const cocokExtra = PAKET_KREDIT.find((p) => p.nama.toLowerCase() === paketExtra.toLowerCase());
-    if (!cocokExtra) return null;
-    return transaksi.amount >= cocokExtra.harga ? cocokExtra : null;
-  }
-
-  const namaProduk = transaksi.productName?.toLowerCase() ?? "";
-  const disebutNamaPaket = PAKET_KREDIT.filter((p) => namaProduk.includes(p.nama.toLowerCase()));
-  if (disebutNamaPaket.length === 1) {
-    return transaksi.amount >= disebutNamaPaket[0].harga ? disebutNamaPaket[0] : null;
+  if (transaksi.extraData.paket) {
+    return null;
   }
 
   return PAKET_KREDIT.find((p) => p.harga === transaksi.amount) ?? null;
+}
+
+export interface HasilVerifikasiInvoiceMayar {
+  paket: PaketKredit;
+  email: string | null;
+  invoiceId: string;
+  invoiceAmount: number;
+}
+
+/**
+ * Memverifikasi transaksi webhook yang nominalnya lebih rendah dari harga paket (mis. memakai kupon Mayar)
+ * langsung ke endpoint `/hl/v1/invoice/{id}` milik Mayar agar status lunas, transactionId, dan harga tagihan asli sah.
+ */
+export async function verifikasiInvoiceMayarTerbayar(
+  transaksi: TransaksiWebhookMayar,
+  rawJson?: unknown,
+): Promise<HasilVerifikasiInvoiceMayar | null> {
+  const apiKey = mayarApiKey();
+  if (!apiKey) return null;
+
+  const akar =
+    rawJson && typeof rawJson === "object" && !Array.isArray(rawJson)
+      ? (rawJson as Record<string, unknown>)
+      : {};
+  const data =
+    akar.data && typeof akar.data === "object" && !Array.isArray(akar.data)
+      ? (akar.data as Record<string, unknown>)
+      : akar;
+
+  const kandidatIds = Array.from(
+    new Set(
+      [
+        teks(data.paymentLinkId),
+        teks(data.invoiceId),
+        transaksi.productId,
+        transaksi.extraData.idProd,
+        teks(data.id),
+        transaksi.transactionId,
+      ].filter((v): v is string => Boolean(v)),
+    ),
+  ).slice(0, 3);
+
+  for (const id of kandidatIds) {
+    let resp: Response;
+    try {
+      resp = await fetch(`${mayarBaseUrl()}/hl/v1/invoice/${encodeURIComponent(id)}`, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          Accept: "application/json",
+        },
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch {
+      continue;
+    }
+
+    if (!resp.ok) continue;
+
+    const json = (await resp.json().catch(() => null)) as { data?: unknown } | null;
+    if (!json?.data || typeof json.data !== "object" || Array.isArray(json.data)) {
+      continue;
+    }
+
+    const inv = json.data as Record<string, unknown>;
+    if (!statusLunas(inv.status)) {
+      return null;
+    }
+
+    const invoiceAmount = Math.round(Number(inv.amount ?? 0));
+    if (!Number.isFinite(invoiceAmount) || invoiceAmount <= 0) {
+      return null;
+    }
+
+    const transactions = Array.isArray(inv.transactions) ? inv.transactions : [];
+    const daftarTx = transactions.filter(
+      (tx): tx is Record<string, unknown> => Boolean(tx && typeof tx === "object" && !Array.isArray(tx)),
+    );
+
+    const referensiCocok = [
+      teks(inv.transactionId),
+      teks(inv.id),
+      teks(inv.paymentLinkId),
+      ...daftarTx.map((tx) => teks(tx.id)),
+    ].some((kandidat) => kandidat === transaksi.transactionId);
+
+    if (!referensiCocok) {
+      return null;
+    }
+
+    const txCocok =
+      daftarTx.find((tx) => teks(tx.id) === transaksi.transactionId && tx.extraData && typeof tx.extraData === "object") ??
+      daftarTx.find((tx) => tx.extraData && typeof tx.extraData === "object");
+
+    const extraInvoice = txCocok ? ekstraRecord(txCocok.extraData) : {};
+    const extraData = { ...transaksi.extraData, ...extraInvoice };
+
+    const orderCode = (extraData.orderCode ?? "").trim().toUpperCase();
+    if (orderCode.startsWith("SKP-") || orderCode.startsWith("SOP-")) {
+      return null;
+    }
+
+    const paket = cocokkanPaketTanpaNominal({
+      productId: teks(inv.id) ?? transaksi.productId,
+      productName: teks(inv.description) ?? teks(inv.name) ?? transaksi.productName,
+      extraData,
+    });
+    if (!paket || invoiceAmount < paket.harga) {
+      return null;
+    }
+
+    const invCustomer =
+      inv.customer && typeof inv.customer === "object" && !Array.isArray(inv.customer)
+        ? (inv.customer as Record<string, unknown>)
+        : null;
+    const emailMentah =
+      extraData.emailAkun ?? extraData.email ?? (invCustomer ? teks(invCustomer.email) : null) ?? transaksi.email ?? null;
+    const email = emailMentah ? emailMentah.toLowerCase() : null;
+
+    return {
+      paket,
+      email,
+      invoiceId: teks(inv.id) ?? id,
+      invoiceAmount,
+    };
+  }
+
+  return null;
 }
 
 export interface PermintaanInvoiceMayar {

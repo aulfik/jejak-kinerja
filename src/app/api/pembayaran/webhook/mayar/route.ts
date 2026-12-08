@@ -5,6 +5,7 @@ import {
   mayarWebhookToken,
   TargetWebhookMayar,
   uraiWebhookMayar,
+  verifikasiInvoiceMayarTerbayar,
   verifikasiTokenMayar,
 } from "@/lib/mayar";
 import { serviceSupabase } from "@/lib/supabase/service";
@@ -93,7 +94,27 @@ export async function POST(request: Request) {
     return NextResponse.json(forwarded.json, { status: forwarded.status });
   }
 
-  const paket = cocokkanPaketMayar(transaksi);
+  let paket = cocokkanPaketMayar(transaksi);
+  let emailPembeli = transaksi.email;
+  let invoiceAmount: number | null = null;
+  let terverifikasiKupon = false;
+
+  if (!paket) {
+    const terverifikasi = await verifikasiInvoiceMayarTerbayar(transaksi, jsonBody);
+    if (terverifikasi) {
+      paket = terverifikasi.paket;
+      emailPembeli = terverifikasi.email ?? transaksi.email;
+      invoiceAmount = terverifikasi.invoiceAmount;
+      terverifikasiKupon = true;
+      console.info("[MAYAR-WEBHOOK] terverifikasi via API invoice", {
+        ref: transaksi.transactionId,
+        paket: paket.nama,
+        webhookAmount: transaksi.amount,
+        invoiceAmount,
+      });
+    }
+  }
+
   if (!paket) {
     for (const fallbackTarget of ["skp-kit", "sop-prodi"] as const) {
       const forwarded = await teruskanWebhookLokal(fallbackTarget, rawBody, tokenDiharapkan);
@@ -101,6 +122,12 @@ export async function POST(request: Request) {
         return NextResponse.json(forwarded.json, { status: 200 });
       }
     }
+    console.info("[MAYAR-WEBHOOK] diabaikan", {
+      ref: transaksi.transactionId,
+      amount: transaksi.amount,
+      productId: transaksi.productId,
+      productName: transaksi.productName,
+    });
     return NextResponse.json({
       ok: true,
       status: "diabaikan",
@@ -117,20 +144,23 @@ export async function POST(request: Request) {
   }
 
   const referensi = `MAYAR:${transaksi.transactionId}`;
+  const nominalTercatat = Math.min(transaksi.amount, paket.harga);
   const { data, error } = await adminDb.rpc("proses_pembayaran_otomatis", {
     p_penyedia: "mayar",
     p_referensi: referensi,
-    p_email: transaksi.email ?? "",
+    p_email: emailPembeli ?? "",
     p_nama_pembeli: transaksi.namaPembeli,
     p_paket: paket.nama,
     p_kredit: paket.kredit,
-    p_nominal: paket.harga,
+    p_nominal: nominalTercatat,
     p_payload: {
       transactionId: transaksi.transactionId,
       amount: transaksi.amount,
+      invoiceAmount,
+      terverifikasiKupon,
       productId: transaksi.productId,
       productName: transaksi.productName,
-      customerEmail: transaksi.email,
+      customerEmail: emailPembeli,
       extraData: transaksi.extraData,
     },
   });
@@ -141,6 +171,13 @@ export async function POST(request: Request) {
   }
 
   const hasil = data as { status?: string; nomor?: string; referensi?: string };
+  console.info("[MAYAR-WEBHOOK] tercatat", {
+    ref: referensi,
+    status: hasil.status ?? "tercatat",
+    nomor: hasil.nomor ?? null,
+    paket: paket.nama,
+    nominal: nominalTercatat,
+  });
   return NextResponse.json({
     ok: true,
     status: hasil.status ?? "tercatat",
