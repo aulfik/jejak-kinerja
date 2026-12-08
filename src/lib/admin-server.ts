@@ -3,7 +3,12 @@ import { cache } from "react";
 import { NextResponse } from "next/server";
 import type { User } from "@supabase/supabase-js";
 import { ambilUserCached, serverSupabase } from "@/lib/sesi-server";
-import type { BarisPembayaranAdmin, BarisPenggunaAdmin, RingkasanAdmin } from "@/lib/admin";
+import type {
+  BarisPembayaranAdmin,
+  BarisPembayaranTertundaAdmin,
+  BarisPenggunaAdmin,
+  RingkasanAdmin,
+} from "@/lib/admin";
 
 function cocokAllowlistEnv(email: string): boolean {
   const daftar = (process.env.ADMIN_EMAILS ?? "")
@@ -66,4 +71,11 @@ export async function ambilDaftarPembayaranAdmin(batas = 50): Promise<BarisPemba
   const { data, error } = await supabase.rpc("panel_admin_pembayaran", { p_batas: batas });
   if (error || !Array.isArray(data)) throw new Error(error?.message || "Gagal memuat riwayat pembayaran.");
   return data as BarisPembayaranAdmin[];
+}
+
+export async function ambilDaftarPembayaranTertundaAdmin(batas = 50): Promise<BarisPembayaranTertundaAdmin[]> {
+  const supabase = await serverSupabase();
+  const { data, error } = await supabase.rpc("panel_admin_pembayaran_tertunda", { p_batas: batas });
+  if (error || !Array.isArray(data)) return [];
+  return data as BarisPembayaranTertundaAdmin[];
 }

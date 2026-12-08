@@ -5,6 +5,7 @@ import { rupiah, uraiHargaLayanan } from "@/lib/kredit";
 import { DaftarPaket } from "@/components/kredit-habis";
 import { bacaEmailKontak } from "@/lib/kontak";
 import { ambilKontakAdmin } from "@/lib/kontak-server";
+import { mayarCheckoutApiAktif } from "@/lib/mayar";
 import { FileDown } from "lucide-react";
 import { NavPengaturan } from "../pengaturan/nav-pengaturan";
 import { RiwayatKredit, type ItemMutasiKredit, type TarifPublikItem } from "./riwayat-kredit";
@@ -14,8 +15,22 @@ export const metadata = { title: "Kredit & Paket · Jejak Kinerja" };
 const waktu = (t: string) =>
   new Date(t).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
 
-export default async function HalamanLangganan() {
+export default async function HalamanLangganan({
+  searchParams,
+}: {
+  searchParams?: Promise<{ bayar?: string }>;
+}) {
   const supabase = await createClient();
+  const params = searchParams ? await searchParams : {};
+
+  // Klaim otomatis pembayaran Mayar yang sempat tertunda karena pengguna baru mendaftar belakangan.
+  const hasilKlaim = await supabase.rpc("klaim_pembayaran_tertunda_saya").then(
+    ({ data }) => (data && typeof data === "object" ? (data as { diklaim?: number; totalKredit?: number }) : null),
+    () => null,
+  );
+  const baruDiklaim = Number(hasilKlaim?.diklaim ?? 0);
+  const kreditDiklaim = Number(hasilKlaim?.totalKredit ?? 0);
+
   const [
     kredit,
     { data: mutasi },
@@ -113,6 +128,20 @@ export default async function HalamanLangganan() {
         description="Fitur AI memakai kredit sesuai pemakaiannya. Kredit tidak hangus dan tidak ada langganan berulang."
       />
 
+      {baruDiklaim > 0 && (
+        <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-[13px] text-emerald-900">
+          Pembayaran Mayar Anda berhasil dicocokkan: <strong>+{kreditDiklaim.toLocaleString("id-ID")} kredit</strong> telah
+          ditambahkan dan akses ekstensi Chrome aktif.
+        </div>
+      )}
+
+      {params.bayar === "selesai" && baruDiklaim === 0 && (
+        <div role="status" className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-[13px] text-blue-900">
+          Pembayaran Mayar sedang diproses. Jika saldo belum bertambah dalam beberapa menit, muat ulang halaman ini atau
+          hubungi <code>halo@jejakkinerja.id</code> dengan bukti bayar Anda.
+        </div>
+      )}
+
       <section id="kredit" aria-labelledby="judul-saldo" className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 id="judul-saldo" className="text-[15px] font-semibold text-slate-800">
@@ -129,7 +158,12 @@ export default async function HalamanLangganan() {
           Perkiraan pemakaian: satu catatan 1–3 kredit, realisasi satu RHK ±8 kredit, impor Rencana SKP ±18 kredit. Melihat,
           mengubah, mengekspor, dan menghapus data tidak memakai kredit.
         </p>
-        <DaftarPaket waAdmin={kontakAdmin.wa} telegramAdmin={kontakAdmin.telegram} emailAdmin={bacaEmailKontak()} />
+        <DaftarPaket
+          waAdmin={kontakAdmin.wa}
+          telegramAdmin={kontakAdmin.telegram}
+          emailAdmin={bacaEmailKontak()}
+          pakaiCheckoutApi={mayarCheckoutApiAktif()}
+        />
         <p className="text-[12px] text-slate-600">
           Gunakan alamat email yang sama dengan akun Jejak Kinerja Anda saat membayar lewat Mayar. Setelah pembayaran diterima, pengelola menambahkan kredit ke akun Anda dan kuitansi elektronik PDF (penerbit perorangan non-PKP) muncul di bawah. Pengembalian dana penuh berlaku 7 hari kalender bila saldo paket belum dipakai.
         </p>

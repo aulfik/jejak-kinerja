@@ -1,7 +1,8 @@
 import { PageHeader, Tag } from "@/components/notion/ui";
-import { ambilDaftarPembayaranAdmin } from "@/lib/admin-server";
+import { ambilDaftarPembayaranAdmin, ambilDaftarPembayaranTertundaAdmin } from "@/lib/admin-server";
 import { LABEL_METODE_BAYAR, type MetodeBayar } from "@/lib/admin";
 import { rupiah } from "@/lib/kredit";
+import { DaftarPembayaranTertunda } from "./daftar-tertunda";
 import { FormPembayaranAdmin } from "./form-pembayaran";
 
 export const metadata = { title: "Pembayaran · Admin · Jejak Kinerja" };
@@ -18,7 +19,10 @@ function waktuLengkap(iso: string): string {
 }
 
 export default async function HalamanAdminPembayaran() {
-  const pembayaran = await ambilDaftarPembayaranAdmin(50);
+  const [pembayaran, tertunda] = await Promise.all([
+    ambilDaftarPembayaranAdmin(50),
+    ambilDaftarPembayaranTertundaAdmin(50),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -27,6 +31,19 @@ export default async function HalamanAdminPembayaran() {
         title="Pembayaran & Kuitansi"
         description="Catat pembayaran paket kredit setelah bukti transfer atau QRIS diverifikasi. Kredit dan nomor kuitansi JK/YYYY/XXXX langsung diterbitkan."
       />
+
+      {tertunda.length > 0 && (
+        <section aria-labelledby="judul-bayar-tertunda" className="rounded-lg border border-amber-200 bg-amber-50/40 p-5 space-y-3">
+          <h2 id="judul-bayar-tertunda" className="text-[15px] font-semibold text-slate-900">
+            Pembayaran Tertunda · Menunggu Akun ({tertunda.length})
+          </h2>
+          <p className="text-[12px] text-slate-600">
+            Transaksi Mayar sudah lunas, namun email pembeli belum terdaftar di Jejak Kinerja. Jika pembeli memakai email
+            berbeda saat checkout, masukkan email akun terdaftarnya lalu klik Klaim ke Akun.
+          </p>
+          <DaftarPembayaranTertunda items={tertunda} />
+        </section>
+      )}
 
       <section aria-labelledby="judul-catat-bayar" className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">
         <h2 id="judul-catat-bayar" className="text-[15px] font-semibold text-slate-800">Catat Pembayaran Paket</h2>

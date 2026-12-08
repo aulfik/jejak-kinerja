@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const METODE_BAYAR = ["transfer", "qris", "ewallet", "tunai", "lainnya"] as const;
+export const METODE_BAYAR = ["transfer", "qris", "ewallet", "tunai", "mayar", "lainnya"] as const;
 export type MetodeBayar = (typeof METODE_BAYAR)[number];
 
 export const LABEL_METODE_BAYAR: Record<MetodeBayar, string> = {
@@ -8,6 +8,7 @@ export const LABEL_METODE_BAYAR: Record<MetodeBayar, string> = {
   qris: "QRIS",
   ewallet: "Dompet digital",
   tunai: "Tunai",
+  mayar: "Mayar",
   lainnya: "Lainnya",
 };
 
@@ -73,6 +74,25 @@ export type BarisPenggunaAdmin = {
   jumlahLog: number;
   createdAt: string;
   lastSignInAt: string | null;
+};
+
+export const SkemaKlaimTertunda = z.object({
+  id: z.string().uuid("ID pembayaran tertunda tidak valid."),
+  email: z.string().trim().email("Format email tujuan tidak valid.").max(200),
+});
+
+export type BarisPembayaranTertundaAdmin = {
+  id: string;
+  penyedia: string;
+  referensi: string;
+  email: string;
+  namaPembeli: string | null;
+  paket: string;
+  kredit: number;
+  nominal: number;
+  status: string;
+  alasan: string | null;
+  createdAt: string;
 };
 
 export type BarisPembayaranAdmin = {

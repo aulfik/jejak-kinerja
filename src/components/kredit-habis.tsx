@@ -1,6 +1,7 @@
 import { Coins } from "lucide-react";
 import { PAKET_KREDIT, rupiah, tautanBayarPaket } from "@/lib/kredit";
 import { bacaEmailKontak, tautanBeliEmail, tautanTelegram, tautanWa } from "@/lib/kontak";
+import { TombolBayarMayar } from "./tombol-bayar-mayar";
 
 function pesanBeliPaket(paket?: string): string {
   return paket
@@ -23,10 +24,12 @@ export function DaftarPaket({
   waAdmin,
   telegramAdmin = null,
   emailAdmin,
+  pakaiCheckoutApi = false,
 }: {
   waAdmin: string | null;
   telegramAdmin?: string | null;
   emailAdmin?: string | null;
+  pakaiCheckoutApi?: boolean;
 }) {
   const emailAktif = emailAdmin === undefined ? bacaEmailKontak() : emailAdmin;
   return (
@@ -34,26 +37,31 @@ export function DaftarPaket({
       {PAKET_KREDIT.map((p) => {
         const keterangan = `${p.nama} (${p.kredit.toLocaleString("id-ID")} kredit, ${rupiah(p.harga)})`;
         const linkBayar = tautanBayarPaket(p.nama);
+        const adaMayar = Boolean(linkBayar || pakaiCheckoutApi);
         const linkTg = tautanBeliTelegram(telegramAdmin, keterangan);
         const linkWa = tautanBeliKredit(waAdmin, keterangan);
         const linkEmail = tautanBeliEmail(emailAktif, keterangan);
-        const adaKanalLain = Boolean(linkBayar || linkTg || linkWa);
+        const adaKanalLain = Boolean(adaMayar || linkTg || linkWa);
         return (
           <li key={p.nama} className="rounded-md border border-slate-200 bg-white p-3">
             <p className="text-[13px] font-semibold text-slate-800">{p.nama}</p>
             <p className="text-[18px] font-bold text-slate-900 tabular-nums">{p.kredit.toLocaleString("id-ID")} kredit</p>
             <p className="text-[12px] text-slate-600">{rupiah(p.harga)} · tidak hangus</p>
-            {(linkBayar || linkTg || linkWa || linkEmail) && (
+            {(adaMayar || linkTg || linkWa || linkEmail) && (
               <div className="mt-2 flex flex-wrap gap-1.5">
-                {linkBayar && (
-                  <a
-                    href={linkBayar}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-block rounded-md bg-blue-600 px-3 py-1.5 text-[12px] font-medium text-white hover:bg-blue-700"
-                  >
-                    Bayar via Mayar
-                  </a>
+                {pakaiCheckoutApi ? (
+                  <TombolBayarMayar paket={p.nama} fallbackUrl={linkBayar} />
+                ) : (
+                  linkBayar && (
+                    <a
+                      href={linkBayar}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-block rounded-md bg-blue-600 px-3 py-1.5 text-[12px] font-medium text-white hover:bg-blue-700"
+                    >
+                      Bayar via Mayar
+                    </a>
+                  )
                 )}
                 {linkTg && (
                   <a
@@ -84,7 +92,7 @@ export function DaftarPaket({
                         : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                     }`}
                   >
-                    {linkBayar ? "Konfirmasi lewat Email" : "Beli lewat Email"}
+                    {adaMayar ? "Konfirmasi lewat Email" : "Beli lewat Email"}
                   </a>
                 )}
               </div>
