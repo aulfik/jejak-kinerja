@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   cocokkanPaketMayar,
+  deteksiTargetWebhookMayar,
   mayarBaseUrl,
   mayarWebhookToken,
   uraiWebhookMayar,
@@ -152,5 +153,35 @@ describe("helper integrasi Mayar", () => {
         extraData: {},
       })?.nama,
     ).toBe("Paket Hemat");
+  });
+
+  it("mendeteksi target routing webhook untuk SKP-Kit, SOP-Prodi, dan Jejak Kinerja", () => {
+    expect(
+      deteksiTargetWebhookMayar(
+        { productName: null, extraData: { orderCode: "SKP-20261209-ABC123" } },
+        { data: { status: true, amount: 49000, extraData: { orderCode: "SKP-20261209-ABC123" } } },
+      ),
+    ).toBe("skp-kit");
+
+    expect(
+      deteksiTargetWebhookMayar(
+        { productName: null, extraData: { orderCode: "SOP-20261209-XYZ789" } },
+        { data: { status: true, amount: 149000, extraData: { orderCode: "SOP-20261209-XYZ789" } } },
+      ),
+    ).toBe("sop-prodi");
+
+    expect(
+      deteksiTargetWebhookMayar(
+        { productName: "Paket Template SKP Dosen - SKP-20261209-DEF456", extraData: {} },
+        { data: { status: true, description: "SKP-20261209-DEF456" } },
+      ),
+    ).toBe("skp-kit");
+
+    expect(
+      deteksiTargetWebhookMayar(
+        { productName: "Jejak Kinerja · Paket Dasar (2.000 kredit)", extraData: { paket: "Paket Dasar" } },
+        { data: { status: true, amount: 49000 } },
+      ),
+    ).toBe("jejak-kinerja");
   });
 });

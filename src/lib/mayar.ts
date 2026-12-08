@@ -157,6 +157,52 @@ export function uraiWebhookMayar(rawJson: unknown): HasilUraiWebhookMayar {
   };
 }
 
+export type TargetWebhookMayar = "jejak-kinerja" | "skp-kit" | "sop-prodi";
+
+const ORDER_CODE_RE = /\b(SKP-\d{8}-[A-Z0-9]+|SOP-\d{8}-[A-Z0-9]+)\b/i;
+
+/** Menentukan target layanan penerima webhook Mayar untuk pemakaian 1 URL akun bersama. */
+export function deteksiTargetWebhookMayar(
+  transaksi: Pick<TransaksiWebhookMayar, "productName" | "extraData">,
+  rawJson: unknown,
+): TargetWebhookMayar {
+  const akar =
+    rawJson && typeof rawJson === "object" && !Array.isArray(rawJson)
+      ? (rawJson as Record<string, unknown>)
+      : {};
+  const data =
+    akar.data && typeof akar.data === "object" && !Array.isArray(akar.data)
+      ? (akar.data as Record<string, unknown>)
+      : akar;
+
+  const langsung = [
+    transaksi.extraData.orderCode,
+    teks(data.merchantOrderId),
+    teks(akar.merchantOrderId),
+  ];
+  for (const kode of langsung) {
+    const u = (kode ?? "").trim().toUpperCase();
+    if (u.startsWith("SKP-")) return "skp-kit";
+    if (u.startsWith("SOP-")) return "sop-prodi";
+  }
+
+  const teksSumber = [
+    transaksi.productName,
+    teks(data.description),
+    teks(data.productDescription),
+  ];
+  for (const s of teksSumber) {
+    const cocok = s ? ORDER_CODE_RE.exec(s) : null;
+    if (cocok) {
+      const u = cocok[1].toUpperCase();
+      if (u.startsWith("SKP-")) return "skp-kit";
+      if (u.startsWith("SOP-")) return "sop-prodi";
+    }
+  }
+
+  return "jejak-kinerja";
+}
+
 function idProdukTerkonfigurasi(): Record<string, string> {
   const peta: Record<string, string> = {};
   const dasar = process.env.MAYAR_PRODUCT_ID_DASAR?.trim();
