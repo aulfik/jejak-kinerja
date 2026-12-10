@@ -14,6 +14,8 @@ type Lib = {
   indeksBerikutnya: (l: { diinputPortalAt: string | null }[], dari: number, arah: number, lewati: boolean) => number;
   indeksAwal: (l: { diinputPortalAt: string | null }[]) => number;
   indeksUntukTanggal: (l: { tanggal: string; diinputPortalAt: string | null }[], tgl: string) => number;
+  logPadaTanggal: <T extends { tanggal: string }>(l: T[], tgl: string) => { log: T; idx: number }[];
+  indeksBerikutnyaSetelahTandai: (l: { tanggal: string; diinputPortalAt: string | null }[], dari: number) => number;
   teksKeHtml: (s: string) => string;
   htmlKeTeks: (h: string) => string;
   normalisasiTanggal: (s: string) => string | null;
@@ -310,6 +312,42 @@ describe("deteksi log harian dan penyaringan kalender", () => {
     ];
     expect(L.indeksUntukTanggal(logs, "2026/10/05")).toBe(1);
     expect(L.indeksUntukTanggal(logs, "2026-10-09")).toBe(-1);
+  });
+
+  it("logPadaTanggal mengembalikan seluruh log pada tanggal yang sama beserta indeks globalnya", () => {
+    const logs = [
+      { id: "a", tanggal: "2026-10-05" },
+      { id: "b", tanggal: "2026-10-06" },
+      { id: "c", tanggal: "2026-10-05" },
+      { id: "d", tanggal: "2026-10-05" },
+    ];
+    expect(L.logPadaTanggal(logs, "2026/10/05")).toEqual([
+      { log: logs[0], idx: 0 },
+      { log: logs[2], idx: 2 },
+      { log: logs[3], idx: 3 },
+    ]);
+    expect(L.logPadaTanggal(logs, "2026-10-09")).toEqual([]);
+  });
+
+  it("indeksBerikutnyaSetelahTandai mengutamakan sisa log di tanggal yang sama lalu ke tanggal berikutnya", () => {
+    const logs = [
+      { tanggal: "2026-10-05", diinputPortalAt: null },
+      { tanggal: "2026-10-05", diinputPortalAt: "2026-10-06" },
+      { tanggal: "2026-10-05", diinputPortalAt: null },
+      { tanggal: "2026-10-06", diinputPortalAt: null },
+    ];
+    // Setelah log #1 (idx 0) ditandai masuk, loncat ke sisa log di tanggal sama (idx 2, melewati idx 1 yang sudah masuk).
+    logs[0].diinputPortalAt = "2026-10-06";
+    expect(L.indeksBerikutnyaSetelahTandai(logs, 0)).toBe(2);
+
+    // Jika sisa log di tanggal sama ada sebelum indeks aktif (misal user mengisi idx 2 dulu baru idx 0), kembali ke idx 0.
+    logs[0].diinputPortalAt = null;
+    logs[2].diinputPortalAt = "2026-10-06";
+    expect(L.indeksBerikutnyaSetelahTandai(logs, 2)).toBe(0);
+
+    // Jika semua log pada 2026-10-05 sudah masuk portal, lanjut ke tanggal berikutnya (idx 3).
+    logs[0].diinputPortalAt = "2026-10-06";
+    expect(L.indeksBerikutnyaSetelahTandai(logs, 0)).toBe(3);
   });
 
   it("ekstrakRhkDanRealisasiDariBaris mengurai tabel HASIL KERJA OSDM", () => {

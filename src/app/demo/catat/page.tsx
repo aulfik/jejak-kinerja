@@ -83,7 +83,7 @@ export default function HalamanCatatDemo() {
             value={masukan}
             onChange={(e) => setMasukan(e.target.value)}
             placeholder="Contoh: tadi pagi menyelesaikan 2 telaahan staf atau mengajar kelas B..."
-            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-[13.5px] text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+            className="min-h-[72px] max-h-[50vh] w-full resize-y overflow-y-auto rounded-lg border border-slate-200 bg-white px-3 py-2 text-[13.5px] text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
           />
           {galat && <p className="text-[12px] text-red-700">{galat}</p>}
           <div className="flex items-center justify-between gap-2">

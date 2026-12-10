@@ -189,6 +189,32 @@
     return logs.findIndex((l) => l.tanggal === tgl);
   }
 
+  /** Seluruh log pada tanggal tertentu beserta indeks globalnya di `logs`, mempertahankan urutan asli. */
+  function logPadaTanggal(logs, tanggal) {
+    const tgl = normalisasiTanggal(tanggal);
+    if (!tgl || !Array.isArray(logs)) return [];
+    const hasil = [];
+    for (let i = 0; i < logs.length; i++) {
+      if (logs[i]?.tanggal === tgl) hasil.push({ log: logs[i], idx: i });
+    }
+    return hasil;
+  }
+
+  /** Indeks berikutnya setelah satu log ditandai: utamakan sisa log di tanggal sama yang belum di portal. */
+  function indeksBerikutnyaSetelahTandai(logs, dari) {
+    if (!Array.isArray(logs) || !logs.length) return -1;
+    const tgl = logs[dari]?.tanggal;
+    if (tgl) {
+      for (let i = dari + 1; i < logs.length; i++) {
+        if (logs[i]?.tanggal === tgl && !logs[i].diinputPortalAt) return i;
+      }
+      for (let i = 0; i < dari; i++) {
+        if (logs[i]?.tanggal === tgl && !logs[i].diinputPortalAt) return i;
+      }
+    }
+    return indeksBerikutnya(logs, dari, 1, true);
+  }
+
   /** Teks biasa → HTML aman untuk editor Summernote di portal. */
   function teksKeHtml(s) {
     return String(s || "")
@@ -1416,6 +1442,8 @@
     indeksBerikutnya,
     indeksAwal,
     indeksUntukTanggal,
+    logPadaTanggal,
+    indeksBerikutnyaSetelahTandai,
     teksKeHtml,
     htmlKeTeks,
     normalisasiTanggal,

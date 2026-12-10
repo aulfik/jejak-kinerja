@@ -102,6 +102,7 @@
   const tooltipEl = akar.getElementById("jk-tooltip");
   let htmlPanelTerakhir = "";
   let konteksGulirTerakhir = "";
+  let tanggalHariTerakhir = "";
   let timerInfo = null;
   let timerTooltip = null;
   let targetTooltip = null;
@@ -465,8 +466,11 @@
           await muat(false);
           return;
         }
-        const i = L.indeksUntukTanggal(logs(), tglFokus);
-        if (i !== -1) keadaan.idx = i;
+        const aktifSekarang = logs()[keadaan.idx];
+        if (!aktifSekarang || aktifSekarang.tanggal !== tglFokus) {
+          const i = L.indeksUntukTanggal(logs(), tglFokus);
+          if (i !== -1) keadaan.idx = i;
+        }
       }
     } finally {
       deteksiBerjalan = false;
@@ -555,25 +559,30 @@
       `<footer>Ekstensi hanya membaca dan mengisi formulir. Anda sendiri yang meninjau lalu menekan Simpan di portal.</footer>`;
     if (htmlPanelTerakhir === htmlBaru) return;
     const konteksGulir = `${keadaan.status}|${keadaan.tab}|${keadaan.jendelaBesar}|${keadaan.logFilter}|${Boolean(keadaan.imporKalender)}|${Boolean(keadaan.peringatanImpor)}`;
+    const tanggalHariAktif = keadaan.status === "siap" && keadaan.tab === "log" ? logAktif()?.tanggal || "" : "";
     const simpanGulir = konteksGulir === konteksGulirTerakhir;
     const posisiGulir = simpanGulir
       ? {
           badan: panel.querySelector(".badan-panel")?.scrollTop ?? 0,
           daftar: panel.querySelector(".kolom-daftar")?.scrollTop ?? 0,
           impor: panel.querySelector(".daftar-impor")?.scrollTop ?? 0,
+          hari: tanggalHariAktif === tanggalHariTerakhir ? panel.querySelector(".daftar-log-hari")?.scrollTop ?? 0 : 0,
         }
       : null;
     sembunyikanTooltip();
     htmlPanelTerakhir = htmlBaru;
     konteksGulirTerakhir = konteksGulir;
+    tanggalHariTerakhir = tanggalHariAktif;
     panel.innerHTML = htmlBaru;
     if (posisiGulir) {
       const badan = panel.querySelector(".badan-panel");
       const daftar = panel.querySelector(".kolom-daftar");
       const impor = panel.querySelector(".daftar-impor");
+      const hari = panel.querySelector(".daftar-log-hari");
       if (badan) badan.scrollTop = posisiGulir.badan;
       if (daftar) daftar.scrollTop = posisiGulir.daftar;
       if (impor) impor.scrollTop = posisiGulir.impor;
+      if (hari) hari.scrollTop = posisiGulir.hari;
     }
   }
 
@@ -1335,8 +1344,15 @@
 
     if (form && modalMode === "tambah") {
       const tgl = L.normalisasiTanggal(form.tanggal);
-      const ada = tgl ? L.indeksUntukTanggal(logs(), tgl) !== -1 : false;
-      return `<div class="jk-callout"><div class="jk-callout-isi">Formulir Tambah Log aktif${tgl ? ` (${esc(tgl)})` : ""}.${ada ? " Catatan tanggal ini siap diisi." : ""}</div></div>`;
+      const hariIniLogs = tgl ? L.logPadaTanggal(logs(), tgl) : [];
+      const belumHari = hariIniLogs.filter((x) => !x.log.diinputPortalAt).length;
+      const keteranganHari =
+        hariIniLogs.length > 1
+          ? ` Ada ${hariIniLogs.length} log di tanggal ini (${belumHari} belum di portal).`
+          : hariIniLogs.length === 1
+            ? " Catatan tanggal ini siap diisi."
+            : "";
+      return `<div class="jk-callout"><div class="jk-callout-isi">Formulir Tambah Log aktif${tgl ? ` (${esc(tgl)})` : ""}.${keteranganHari}</div></div>`;
     }
 
     if (hanyaModal) return "";
@@ -1395,14 +1411,39 @@
     const persen = daftar.length > 0 ? Math.min(100, Math.round((sudah / daftar.length) * 100)) : 0;
     const l = logAktif();
     const rhk = l?.rhkId ? rhkDari(l.rhkId) : null;
-    return `${deteksiModal}
-      <div style="display:flex;flex-direction:column;gap:8px;">
-        <div class="progres-baris">
-          <span>${sudah} dari ${daftar.length} log sudah di portal</span>
-          <label class="centang"><input type="checkbox" data-aksi="lewati" ${keadaan.lewatiSudah ? "checked" : ""}> Lewati yang sudah</label>
+    const samaHari = L.logPadaTanggal(daftar, l.tanggal);
+    let blokAktif = "";
+    if (samaHari.length > 1) {
+      const sudahHari = samaHari.filter((x) => x.log.diinputPortalAt).length;
+      const kartuHari = samaHari
+        .map(({ log: item, idx }, pos) => {
+          const aktif = idx === keadaan.idx;
+          const rhkItem = item.rhkId ? rhkDari(item.rhkId) : null;
+          const labelRhk = item.isHoliday ? "Libur/Cuti" : rhkItem?.code || "Menunggu RHK";
+          return `<div class="kartu-log-hari ${aktif ? "aktif" : ""} ${item.diinputPortalAt ? "sudah" : ""}" data-aksi="pilih-log" data-idx="${idx}">
+            <div class="baris antara">
+              <div class="baris-ketat">
+                <span class="jk-tag ${aktif ? "jk-tag-blue" : "jk-tag-gray"}">#${pos + 1}</span>
+                ${item.diinputPortalAt ? `<span class="jk-tag jk-tag-green">Sudah di portal</span>` : ""}
+                <span class="teks-redup">${esc(labelRhk)}</span>
+              </div>
+              <button type="button" class="jk-btn ${aktif ? "jk-btn-blue" : "jk-btn-white"} jk-btn-xs" data-aksi="isi-indeks" data-idx="${idx}" ${tipAttr(`Isi formulir OSDM dari log #${pos + 1} ini tanpa menekan Simpan`)}>Isi</button>
+            </div>
+            <p class="judul">${esc(item.namaAktivitas)}</p>
+            <p class="teks-sekunder ${aktif ? "potong" : "potong-dua"}">${esc(item.deskripsi)}</p>
+          </div>`;
+        })
+        .join("");
+      blokAktif = `<div class="header-log-hari">
+          <div class="baris-ketat">
+            <span class="jk-tag jk-tag-blue">Log ${keadaan.idx + 1}/${daftar.length}</span>
+            <strong class="judul-kecil">${esc(l.tanggal)}</strong>
+          </div>
+          <span class="teks-redup">${samaHari.length} log · ${sudahHari}/${samaHari.length} di portal</span>
         </div>
-        <div class="jk-progress"><div class="jk-progress-fill ${sudah >= daftar.length ? "selesai" : ""}" style="width:${persen}%"></div></div>
-        <div class="kartu-log-aktif">
+        <div class="daftar-log-hari">${kartuHari}</div>`;
+    } else {
+      blokAktif = `<div class="kartu-log-aktif">
           <div class="baris antara">
             <div class="baris-ketat">
               <span class="jk-tag jk-tag-blue">Log ${keadaan.idx + 1}/${daftar.length}</span>
@@ -1412,7 +1453,16 @@
           </div>
           <p class="judul">${esc(l.namaAktivitas)}</p>
           <p class="teks-sekunder potong">${esc(l.deskripsi)}</p>
+        </div>`;
+    }
+    return `${deteksiModal}
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <div class="progres-baris">
+          <span>${sudah} dari ${daftar.length} log sudah di portal</span>
+          <label class="centang"><input type="checkbox" data-aksi="lewati" ${keadaan.lewatiSudah ? "checked" : ""}> Lewati yang sudah</label>
         </div>
+        <div class="jk-progress"><div class="jk-progress-fill ${sudah >= daftar.length ? "selesai" : ""}" style="width:${persen}%"></div></div>
+        ${blokAktif}
         <div class="kontrol-isi">
           <button type="button" class="jk-btn jk-btn-white" data-aksi="sebelum" aria-label="Log sebelumnya" ${tipAttr("Log sebelumnya (Alt+←)")}>${IKON_KIRI}</button>
           <button type="button" class="jk-btn jk-btn-blue" data-aksi="isi" ${tipAttr("Isi formulir log OSDM yang terbuka dari catatan Jejak Kinerja tanpa menekan Simpan")}>Isi formulir</button>
@@ -2678,7 +2728,22 @@
       gambar();
     } else if (a === "sebelum") pindah(-1);
     else if (a === "sesudah") pindah(1);
-    else if (a === "isi") isiLog();
+    else if (a === "pilih-log") {
+      const idx = Number(el.dataset.idx);
+      if (Number.isInteger(idx) && idx >= 0 && idx < logs().length) {
+        keadaan.idx = idx;
+        keadaan.konfirmasi = null;
+        gambar();
+      }
+    } else if (a === "isi-indeks") {
+      const idx = Number(el.dataset.idx);
+      if (Number.isInteger(idx) && idx >= 0 && idx < logs().length) {
+        keadaan.idx = idx;
+        keadaan.konfirmasi = null;
+        gambar();
+        isiLog(logs()[idx]);
+      }
+    } else if (a === "isi") isiLog();
     else if (a === "tandai-ya") tandai(true);
     else if (a === "tandai-belum") {
       keadaan.konfirmasi = null;
@@ -2905,9 +2970,10 @@
     const l = logs().find((x) => x.id === k.logId);
     if (l) l.diinputPortalAt = r.data.diinputPortalAt;
     keadaan.konfirmasi = null;
-    const i = L.indeksBerikutnya(logs(), keadaan.idx, 1, true);
+    const i = L.indeksBerikutnyaSetelahTandai(logs(), keadaan.idx);
     if (i !== -1) keadaan.idx = i;
-    info(i === -1 ? "Log ditandai. Semua log triwulan ini sudah di portal." : "Log ditandai sudah masuk portal.");
+    const semuaSudah = logs().every((x) => Boolean(x.diinputPortalAt));
+    info(semuaSudah ? "Log ditandai. Semua log triwulan ini sudah di portal." : "Log ditandai sudah masuk portal.");
   }
 
   // ---------- Formulir portal ----------

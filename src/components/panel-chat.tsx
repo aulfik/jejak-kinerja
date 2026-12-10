@@ -146,7 +146,7 @@ export function PanelChat(props: {
               maxLength={4000}
               placeholder={props.placeholder}
               aria-label={props.judul}
-              className="flex-1 resize-y rounded-lg border border-slate-200 bg-white px-3 py-2 text-[13px] outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+              className="min-h-[56px] max-h-[50vh] flex-1 resize-y overflow-y-auto rounded-lg border border-slate-200 bg-white px-3 py-2 text-[13px] outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
             />
             <button
               type="submit"

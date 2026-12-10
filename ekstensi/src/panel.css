@@ -251,6 +251,13 @@
   overflow: hidden;
 }
 
+.potong-dua {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
 .potong-satu {
   display: block;
   max-width: 100%;
@@ -271,6 +278,50 @@
   flex-direction: column;
   gap: 6px;
   box-shadow: var(--jk-shadow-xs);
+}
+
+.header-log-hari {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.daftar-log-hari {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 300px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.kartu-log-hari {
+  min-width: 0;
+  background: var(--jk-bg-surface);
+  border: 1px solid var(--jk-border-cell);
+  border-radius: 8px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.kartu-log-hari:hover {
+  border-color: var(--jk-border-strong);
+}
+
+.kartu-log-hari.aktif {
+  border-color: var(--jk-blue-solid);
+  background: var(--jk-blue-bg);
+  box-shadow: 0 0 0 1px var(--jk-blue-border);
+}
+
+.kartu-log-hari.sudah:not(.aktif) {
+  background: var(--jk-bg-subtle);
+  opacity: 0.84;
 }
 
 .kartu-tanpa-isi {

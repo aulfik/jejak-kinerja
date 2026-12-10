@@ -67,6 +67,17 @@ interface SpeechRecognitionLike {
 /** RHK per tahun Rencana SKP; tahun tanpa daftar = Rencana SKP belum ada → log "menunggu RHK". */
 type RhkPerTahun = Record<number, RhkPilihan[]>;
 
+const KUNCI_TINGGI_CHAT = "jk:catat:tinggi-input";
+const TINGGI_INPUT_MIN = 48;
+
+function batasTinggiMaks(): number {
+  return Math.max(200, Math.round((typeof window !== "undefined" ? window.innerHeight : 800) * 0.6));
+}
+
+function jepitTinggi(n: number): number {
+  return Math.round(Math.max(TINGGI_INPUT_MIN, Math.min(batasTinggiMaks(), n)));
+}
+
 export function Chat(props: {
   awal: PesanChat[];
   rhkPerTahun: RhkPerTahun;
@@ -96,6 +107,7 @@ export function Chat(props: {
   const [dibuangSesi, setDibuangSesi] = useState<Record<string, boolean>>({});
   const [konfirmasiBersihkan, setKonfirmasiBersihkan] = useState(false);
   const [sedangBersihkan, setSedangBersihkan] = useState(false);
+  const [tinggiInput, setTinggiInput] = useState<number | null>(null);
   const [kreditTampil, setKreditTampil] = useState<number | null>(props.kredit ?? null);
   useEffect(() => {
     setKreditTampil(props.kredit ?? null);
@@ -104,6 +116,8 @@ export function Chat(props: {
   const { tampilToast } = useToast();
   const akhir = useRef<HTMLDivElement>(null);
   const inputFileRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const seretTinggiRef = useRef<{ awalY: number; awalTinggi: number } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const speechRef = useRef<SpeechRecognitionLike | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -128,6 +142,62 @@ export function Chat(props: {
         : "Teks cerita kegiatan atau lampiran di kotak pesan belum dikirim.",
     labelTetap: "Lanjutkan mencatat",
   });
+
+  useEffect(() => {
+    try {
+      const tersimpan = window.localStorage.getItem(KUNCI_TINGGI_CHAT);
+      if (!tersimpan) return;
+      const angka = Number(tersimpan);
+      if (Number.isFinite(angka) && angka > 0) {
+        setTinggiInput(jepitTinggi(angka));
+      }
+    } catch {
+      // Abaikan bila localStorage tidak tersedia.
+    }
+  }, []);
+
+  function simpanTinggi(nilai: number | null) {
+    const rapi = nilai == null ? null : jepitTinggi(nilai);
+    setTinggiInput(rapi);
+    try {
+      if (rapi == null) window.localStorage.removeItem(KUNCI_TINGGI_CHAT);
+      else window.localStorage.setItem(KUNCI_TINGGI_CHAT, String(rapi));
+    } catch {
+      // Abaikan bila localStorage tidak tersedia.
+    }
+  }
+
+  function mulaiSeretTinggi(e: React.PointerEvent<HTMLDivElement>) {
+    e.preventDefault();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    const tinggiSekarang = textareaRef.current?.getBoundingClientRect().height || tinggiInput || 68;
+    seretTinggiRef.current = { awalY: e.clientY, awalTinggi: tinggiSekarang };
+  }
+
+  function gerakSeretTinggi(e: React.PointerEvent<HTMLDivElement>) {
+    if (!seretTinggiRef.current) return;
+    const delta = seretTinggiRef.current.awalY - e.clientY;
+    setTinggiInput(jepitTinggi(seretTinggiRef.current.awalTinggi + delta));
+  }
+
+  function selesaiSeretTinggi() {
+    if (!seretTinggiRef.current) return;
+    seretTinggiRef.current = null;
+    const tinggiAktual = textareaRef.current?.getBoundingClientRect().height;
+    const nilaiAkhir = tinggiAktual && tinggiAktual > 0 ? tinggiAktual : tinggiInput;
+    if (nilaiAkhir != null) simpanTinggi(nilaiAkhir);
+  }
+
+  function ketikSeretTinggi(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      e.preventDefault();
+      const dasar = textareaRef.current?.getBoundingClientRect().height || tinggiInput || 68;
+      simpanTinggi(dasar + (e.key === "ArrowUp" ? 24 : -24));
+    } else if (e.key === "Home" || e.key === "Escape") {
+      e.preventDefault();
+      simpanTinggi(null);
+    }
+  }
 
   useEffect(() => {
     akhir.current?.scrollIntoView({ behavior: "smooth" });
@@ -742,6 +812,22 @@ export function Chat(props: {
           seretAktif ? "ring-2 ring-blue-500/40 rounded-lg px-2" : ""
         }`}
       >
+        <div
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="Ubah tinggi kolom chat"
+          tabIndex={0}
+          title="Seret ke atas atau bawah untuk mengubah tinggi kolom chat (klik ganda untuk reset)"
+          onPointerDown={mulaiSeretTinggi}
+          onPointerMove={gerakSeretTinggi}
+          onPointerUp={selesaiSeretTinggi}
+          onPointerCancel={selesaiSeretTinggi}
+          onDoubleClick={() => simpanTinggi(null)}
+          onKeyDown={ketikSeretTinggi}
+          className="group -mt-2 flex h-3 w-full cursor-ns-resize touch-none select-none items-center justify-center focus:outline-none"
+        >
+          <span className="h-1 w-10 rounded-full bg-slate-300 transition-colors group-hover:bg-blue-500 group-focus-visible:bg-blue-500" />
+        </div>
         {kreditHabis && <KreditHabis pesan={kreditHabis} waAdmin={props.waAdmin} telegramAdmin={props.telegramAdmin ?? null} />}
         {galat && (
           <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-[13px] text-red-900 border border-red-200">
@@ -837,8 +923,15 @@ export function Chat(props: {
             )}
           </button>
           <textarea
+            ref={textareaRef}
             value={teks}
             onChange={(e) => setTeks(e.target.value)}
+            onPointerUp={(e) => {
+              const styleHeight = parseFloat(e.currentTarget.style.height);
+              if (Number.isFinite(styleHeight) && styleHeight > 0 && styleHeight !== tinggiInput) {
+                simpanTinggi(styleHeight);
+              }
+            }}
             onPaste={(e) => {
               const files = Array.from(e.clipboardData?.files ?? []);
               if (files.length > 0) {
@@ -853,9 +946,10 @@ export function Chat(props: {
               }
             }}
             rows={2}
+            style={tinggiInput != null ? { height: `${tinggiInput}px` } : undefined}
             placeholder="Ceritakan kegiatan Anda atau lampirkan surat tugas/foto…"
             aria-label="Cerita kegiatan"
-            className="min-h-[44px] min-w-0 flex-1 resize-none rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-[14px] outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+            className="min-h-[48px] max-h-[60vh] min-w-0 flex-1 resize-y overflow-y-auto rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-[14px] outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
           />
           <button
             type="submit"
