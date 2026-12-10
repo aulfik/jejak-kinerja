@@ -12,13 +12,13 @@ Dokumen ini adalah referensi teknis menyeluruh mengenai arsitektur, struktur kod
 |---|---|---|
 | **Framework Web & API** | Next.js `15.5` (App Router), React `19.2`, TypeScript `5` | 120 rute statis/dinamis, Server Components, Server-Sent Events (SSE) |
 | **Gaya & UI** | Tailwind CSS `4`, `lucide-react` | Tema terang & gelap (`public/tema.js`), komponen Notion-style di `src/components/notion/` |
-| **Basis Data & Auth** | Supabase (PostgreSQL, Auth OTP & Google OAuth, RLS) | `@supabase/ssr` & `@supabase/supabase-js`, 39 berkas migrasi di `supabase/migrations/` |
+| **Basis Data & Auth** | Supabase (PostgreSQL, Auth OTP & Google OAuth, RLS) | `@supabase/ssr` & `@supabase/supabase-js`, 43 berkas migrasi di `supabase/migrations/` |
 | **Validasi Skema** | Zod `4.6` | Validasi masukan HTTP, skema Structured Outputs AI, skema MCP tools |
 | **Penyedia AI** | River AI (`openai` SDK), Anthropic (`@anthropic-ai/sdk`), OpenAI-kompatibel | Failover penyedia admin, BYOK terenkripsi AES-256-GCM, fallback STT (`/audio/transcriptions`) |
 | **Ekosistem Agen (MCP)** | `@modelcontextprotocol/sdk` `1.32` | Streamable HTTP (`/api/mcp`), OAuth 2.1 + PKCE + RFC 7591, stdio bridge (`scripts/mcp-server.cjs`) |
 | **Pemrosesan Dokumen** | `unpdf`, `pdf-lib` | Ekstraksi teks PDF, ekspor arsip laporan PDF/ZIP, kuitansi pembayaran PDF |
 | **Ekstensi Browser** | Chrome Extension Manifest V3 | `ekstensi/src/`, autofill portal e-Kinerja & Quick Capture (AI) |
-| **Pengujian** | Vitest `5.0`, Testing Library, Playwright `1.64`, `@axe-core/playwright` | 63 berkas uji unit/komponen (306 tes) & 27 skenario E2E di `e2e/` |
+| **Pengujian** | Vitest `5.0`, Testing Library, Playwright `1.64`, `@axe-core/playwright` | 76 berkas uji unit/komponen (389 tes) & 28 skenario E2E lokal di `e2e/` (masuk `.gitignore`) |
 
 ---
 
@@ -85,10 +85,10 @@ Dokumen ini adalah referensi teknis menyeluruh mengenai arsitektur, struktur kod
 | `src/middleware.ts` | Penyegar sesi Supabase untuk rute non-statis; mengecualikan `/api/*`, `/.well-known/*`, `/llms.txt`, dan halaman publik |
 | `prompts/` | `SOUL.md`, `skills/*/SKILL.md` (8 skill), dan `referensi/` (`aturan-permen.md`, `jf-dosen.md`, `peran-asn-umum.md`, `pola-narasi.md`, `struktur-rencana-skp.md`) |
 | `konten/bantuan/` | 10 artikel Markdown Pusat Bantuan (`/bantuan/[slug]`) |
-| `supabase/migrations/` | 39 berkas SQL migrasi skema, indeks, trigger, RLS, dan RPC `security definer` |
+| `supabase/migrations/` | 43 berkas SQL migrasi skema, indeks, trigger, RLS, dan RPC `security definer` |
 | `ekstensi/` | Kode sumber Ekstensi Chrome Manifest V3 (`ekstensi/src/`), skrip bangun (`scripts/bangun-ekstensi.cjs`), dan keluaran `ekstensi/dist/` |
 | `scripts/` | Skrip CLI operasional: `uji-prod-live.cjs`, `cron-pemeliharaan.cjs`, `mcp-server.cjs`, `admin-kelola.cjs`, `admin-bayar.cjs`, `uji-alur.cjs`, `uji-keamanan.cjs`, `uji-ai.cjs`, `uji-e2e-prod.cjs`, `pantau/*` |
-| `e2e/` | 27 skenario uji Playwright E2E (lokal, masuk daftar `.gitignore`) |
+| `e2e/` | 28 skenario uji Playwright E2E (lokal, masuk daftar `.gitignore`) |
 | `docs/` | Dokumentasi pengembangan, lokal, admin, deploy, arsitektur, API, dan uji manual |
 
 ---

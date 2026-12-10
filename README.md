@@ -6,13 +6,13 @@ Jejak Kinerja bersifat *open-source* (**AGPL-3.0**) dan **tidak berafiliasi** de
 
 ---
 
-## Status Sistem Terkini (5 Desember 2026)
+## Status Sistem Terkini (11 Desember 2026)
 
-- **Produksi Aktif:** `https://jejakkinerja.id` berjalan di VPS (`systemd`) dan Supabase Cloud dengan **41 berkas migrasi** (`0000` sampai `0040`), Google OAuth & Google Drive (`drive.file`), Bot Telegram (teks + voice note), Remote MCP Server (`/api/mcp` + OAuth 2.1 PKCE), Outbound Webhook bertanda tangan HMAC-SHA256, cron pemeliharaan & rekonsiliasi saldo River Console harian, serta fondasi SEO/GEO publik (`/robots.txt`, `/sitemap.xml`, JSON-LD, Open Graph, dan `/llms.txt`).
+- **Produksi Aktif:** `https://jejakkinerja.id` berjalan di VPS (`systemd`) dan Supabase Cloud dengan **43 berkas migrasi** (`0000` sampai `0042`), Google OAuth & Google Drive (`drive.file`), Bot Telegram (teks + voice note), Remote MCP Server (`/api/mcp` + OAuth 2.1 PKCE), Outbound Webhook bertanda tangan HMAC-SHA256, cron pemeliharaan & rekonsiliasi saldo River Console harian, serta fondasi SEO/GEO publik (`/robots.txt`, `/sitemap.xml`, JSON-LD, Open Graph, dan `/llms.txt`).
 - **Verifikasi Terbaru:**
-  - **Uji Unit & Komponen (`npm test` di Node v22):** **65 berkas uji (320 tes)** lulus 100%.
+  - **Uji Unit & Komponen (`npm test` di Node v22):** **76 berkas uji (389 tes)** lulus 100%.
   - **Pemeriksaan Lint & Tipe (`npm run lint`, `npx tsc --noEmit`):** 0 galat.
-  - **Build Produksi (`npm run build`):** 126 rute statis/dinamis App Router terkompilasi.
+  - **Build Produksi (`npm run build`):** 128 rute statis/dinamis App Router terkompilasi.
   - **Ekstensi Chrome (`npm run ekstensi:bangun`):** Manifest V3 terbangun di `ekstensi/dist/lokal/`.
   - **Verifikasi HTTP Produksi Live (`node scripts/uji-prod-live.cjs --semua`):** 13/13 pemeriksaan lulus (healthcheck, halaman publik, `/llms.txt`, RFC 9728/8414 OAuth discovery, CORS MCP, batas payload 413, dan guard `401` seluruh endpoint privat).
 
@@ -52,19 +52,19 @@ Kotak surat OTP email lokal tersedia di Mailpit (`http://127.0.0.1:54324`), dan 
 | `npm run dev` | Menjalankan server pengembangan Next.js (`http://localhost:3000`) |
 | `npm run build` | Membangun bundel produksi teroptimasi |
 | `npm start` | Menjalankan server produksi Next.js |
-| `npm test` | Menjalankan seluruh uji unit & komponen Vitest (`320` tes) |
+| `npm test` | Menjalankan seluruh uji unit & komponen Vitest (`389` tes) |
 | `npm run lint` | Pemeriksaan ESLint |
 | `npm run ekstensi:bangun` | Membangun paket Ekstensi Chrome Manifest V3 ke `ekstensi/dist/` |
 | `npm run uji:prod -- --semua` | Smoke check HTTP live terhadap `https://jejakkinerja.id` |
 | `npm run cron:pemeliharaan` | Menjalankan pembersihan OAuth/Telegram/webhook & rekonsiliasi saldo River Console |
 | `npm run uji:alur` | Uji alur fungsional multi-tenant & RLS terhadap Supabase lokal |
 | `npm run uji:keamanan` | Audit keamanan otomatis (RLS, IDOR, `security definer`, formula CSV, headers) |
-| `npm run uji:e2e` / `npm run uji:e2e:prod` | Pengujian Playwright E2E (27 berkas skenario di `e2e/`) |
+| `npm run uji:e2e` / `npm run uji:e2e:prod` | Pengujian Playwright E2E lokal (28 berkas skenario di `e2e/`, masuk `.gitignore` / tidak dipublikasikan) |
 | `npm run uji:ai` | Validasi AI *end-to-end* dengan dokumen SKP riil |
 | `npm run pantau` | Pemantau keluaran AI lokal (`AI_JEJAK=1`) di `http://127.0.0.1:3100` |
 | `npm run skill:uji -- <skill>` | Evaluasi regresi kualitas keluaran prompt per *skill* |
 | `npm run admin:tambah -- --email <email>` | Mendaftarkan atau mengelola admin pada tabel `public.admin_users` |
-| `npm run db:start` / `db:stop` / `db:reset` | Mengelola stack Supabase lokal dan menerapkan ulang seluruh 41 migrasi |
+| `npm run db:start` / `db:stop` / `db:reset` | Mengelola stack Supabase lokal dan menerapkan ulang seluruh 43 migrasi |
 
 ---
 
@@ -93,7 +93,6 @@ Untuk transkripsi audio server fallback (`POST /api/catat/transkrip` & *voice no
 ### Dokumentasi Operasional & Pengujian
 - **Panduan Komputer Lokal Baru:** [docs/LOKAL.md](docs/LOKAL.md)
 - **Daftar Periksa Uji Manual Lengkap (Tahap 1–6):** [docs/PANDUAN-UJI-MANUAL-LENGKAP.md](docs/PANDUAN-UJI-MANUAL-LENGKAP.md)
-- **Panduan Uji Manual Inti (Dari Nol):** [docs/UJI-MANUAL.md](docs/UJI-MANUAL.md)
 - **Panduan Operasional Admin & SQL:** [docs/ADMIN.md](docs/ADMIN.md)
 - **Panduan Deploy Produksi (Supabase Cloud, VPS, Vercel):** [docs/DEPLOY.md](docs/DEPLOY.md)
 - **Rencana Media Sosial, Materi Kampanye 2026–2027 & Audit SEO:** [docs/MARKETING-2026-2027.md](docs/MARKETING-2026-2027.md)

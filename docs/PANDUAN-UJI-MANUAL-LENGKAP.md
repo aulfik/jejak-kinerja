@@ -1,6 +1,6 @@
 # Panduan Daftar Periksa Uji Manual Lengkap (Tahap 1–6 Jalur A–D)
 
-Gunakan daftar periksa ini untuk memverifikasi seluruh fitur aplikasi secara manual di komputer lokal maupun pada server produksi (`https://jejakkinerja.id`). Untuk uji dasar langkah demi langkah dari nol (membuat akun uji, Mailpit, & isolasi multi-tenant), rujuk juga [docs/UJI-MANUAL.md](UJI-MANUAL.md).
+Gunakan daftar periksa ini untuk memverifikasi seluruh fitur aplikasi secara manual di komputer lokal maupun pada server produksi (`https://jejakkinerja.id`). Untuk uji dasar langkah demi langkah dari nol (membuat akun uji, Mailpit, & isolasi multi-tenant), rujuk juga `docs/UJI-MANUAL.md` (catatan lokal, masuk `.gitignore`).
 
 ---
 
