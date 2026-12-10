@@ -196,3 +196,54 @@ export function saringRhk<
     return gabung.includes(q);
   });
 }
+
+/**
+ * Mengembalikan true bila `shortTitle` hanyalah duplikasi atau potongan awal mentah dari `title`
+ * (misalnya hasil `.slice(0, 60)` saat impor dari ekstensi), bukan ringkasan singkat terpisah.
+ */
+export function adalahPotonganJudul(
+  title: string | null | undefined,
+  shortTitle: string | null | undefined,
+): boolean {
+  const t = (title ?? "").replace(/\s+/g, " ").trim();
+  const s = (shortTitle ?? "").replace(/\s+/g, " ").trim();
+  if (!t || !s) return true;
+  const tBersih = t
+    .replace(/\s*\(Penugasan\s+dari\s+[^)]*\)\s*/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const tl = t.toLowerCase();
+  const tBl = tBersih.toLowerCase();
+  const sl = s.toLowerCase();
+  if (sl === tl || sl === tBl) return true;
+
+  const sTanpaElipsis = sl.replace(/[…]+$|\.{3}$/, "").trim();
+  if (!sTanpaElipsis) return true;
+
+  const dasar = tl.startsWith(sTanpaElipsis) ? tl : tBl.startsWith(sTanpaElipsis) ? tBl : null;
+  if (!dasar) return false;
+
+  const charBerikut = dasar.charAt(sTanpaElipsis.length);
+  // Terpotong di tengah kata (mis. "sesu" dari "sesuai", "objekt" dari "objektif", "mah" dari "mahasiswa")
+  if (charBerikut && /[\p{L}\p{N}]/u.test(charBerikut)) return true;
+  // Potongan panjang mendekati batas 60 karakter meski jatuh di spasi (mis. 59 karakter)
+  if (sTanpaElipsis.length >= 45) return true;
+  return false;
+}
+
+/**
+ * Mengembalikan `{ utama, subjudul }` untuk tampilan kartu RHK.
+ * Jika `shortTitle` hanya potongan awal `title`, tampilkan `title` utuh sekali saja tanpa duplikasi.
+ */
+export function judulTampilRhk(
+  title: string | null | undefined,
+  shortTitle: string | null | undefined,
+): { utama: string; subjudul: string | null } {
+  const t = (title ?? "").trim();
+  const s = (shortTitle ?? "").trim();
+  if (!t) return { utama: s, subjudul: null };
+  if (!s || adalahPotonganJudul(t, s)) {
+    return { utama: t, subjudul: null };
+  }
+  return { utama: s, subjudul: t };
+}

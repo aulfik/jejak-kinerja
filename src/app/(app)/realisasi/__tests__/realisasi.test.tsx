@@ -323,4 +323,92 @@ describe("Realisasi Component", () => {
     expect(fetchMock.mock.calls[0][0]).toBe("/api/realisasi/simpan");
     vi.unstubAllGlobals();
   });
+
+  it("mempertahankan teks tersimpan saat RHK 0 log dikosongkan AI dan mengizinkan Kosongkan realisasi", async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === "/api/realisasi") {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            item: {
+              rhkCode: "U-1",
+              narasi: "",
+              kondisi: "dikosongkan",
+              jejak: "Tidak ada log pada periode ini",
+              peringatan: [],
+              kekurangan: [],
+            },
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true }) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <Realisasi
+        periode="TW2"
+        tahun={2026}
+        rhk={mockRhk}
+        tersimpan={{ "rhk-1": "Narasi tersimpan dari portal." }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Susun ulang U-1 dengan AI" }));
+
+    expect(await screen.findByText(/Narasi tersimpan tetap dipertahankan/i)).toBeDefined();
+    expect(screen.getByDisplayValue("Narasi tersimpan dari portal.")).toBeDefined();
+    expect(screen.queryByText("Alasan tidak aktif (dari Anda):")).toBeNull();
+    expect(screen.queryByText("Belum disimpan")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Kosongkan editor" }));
+    expect(screen.getByText("Belum disimpan")).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "Kosongkan realisasi" }));
+    expect(screen.getByText("Kosongkan realisasi U-1?")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Ya, Kosongkan" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    const simpanCall = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
+    expect(simpanCall[0]).toBe("/api/realisasi/simpan");
+    expect(JSON.parse(String(simpanCall[1].body))).toMatchObject({
+      rhkId: "rhk-1",
+      periode: "TW2",
+      tahun: 2026,
+      teks: "",
+    });
+    await waitFor(() => expect(screen.queryByText("Belum disimpan")).toBeNull());
+    vi.unstubAllGlobals();
+  });
+
+  it("menampilkan label tanpa log saat RHK 0 log tidak memiliki teks tersimpan", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          item: {
+            rhkCode: "U-1",
+            narasi: "",
+            kondisi: "dikosongkan",
+            jejak: "Tidak ada log pada periode ini",
+            peringatan: [],
+            kekurangan: [],
+          },
+        }),
+      }),
+    );
+
+    render(<Realisasi periode="TW2" tahun={2026} rhk={mockRhk} tersimpan={{}} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Susun dengan AI" }));
+
+    expect(await screen.findByText("Tidak ada log terhubung di periode ini:")).toBeDefined();
+    expect(screen.queryByText("Alasan tidak aktif (dari Anda):")).toBeNull();
+    vi.unstubAllGlobals();
+  });
 });

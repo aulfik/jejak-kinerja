@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { auditKualitasLog, statusEvaluasiTriwulan } from "@/lib/audit-log";
 import { cocokTeks } from "@/lib/saring-log";
+import { judulTampilRhk } from "@/lib/rencana";
 import { bacaResponSseAtauJson } from "@/lib/sse-klien";
 import type { ItemRealisasi } from "@/lib/ai/realisasi";
 import { hariIniJakarta, LABEL_PERIODE, PERIODE, type Periode } from "@/lib/periode";
@@ -91,13 +92,18 @@ export function Realisasi(props: {
   const dibatalkanRef = useRef(false);
 
   const adaProsesAi = sibukSemua || Object.values(sibukRhk).some(Boolean);
-  const adaNarasiBelumDisimpan = Object.values(kotorCodes).some(Boolean);
+  const kodeBelumDisimpan = props.rhk.filter((r) => kotorCodes[r.code]).map((r) => r.code);
+  const adaNarasiBelumDisimpan = kodeBelumDisimpan.length > 0;
+  const pesanBelumDisimpan =
+    kodeBelumDisimpan.length > 0
+      ? `Masih ada ${kodeBelumDisimpan.length} narasi realisasi yang belum disimpan: ${kodeBelumDisimpan.join(", ")}.`
+      : "Masih ada draf narasi realisasi hasil AI atau suntingan Anda yang belum disimpan.";
   const { navigasiDenganPenjaga } = usePenjagaPerubahan({
     aktif: adaProsesAi || adaNarasiBelumDisimpan,
     judul: adaProsesAi ? "Penyusunan realisasi masih berjalan" : "Narasi realisasi belum disimpan",
     pesan: adaProsesAi
       ? "AI masih menyusun draf narasi realisasi per RHK. Jika Anda meninggalkan halaman sekarang, hasilnya bisa terputus."
-      : "Masih ada draf narasi realisasi hasil AI atau suntingan Anda yang belum disimpan.",
+      : pesanBelumDisimpan,
     labelTetap: "Lanjutkan menyunting",
   });
 
@@ -548,10 +554,14 @@ function KartuRealisasi(props: {
   const [tampilSemuaLog, setTampilSemuaLog] = useState(false);
   const { tampilToast } = useToast();
 
-  // Draf baru dari AI menggantikan isi editor.
+  // Draf baru dari AI menggantikan isi editor, kecuali saat periode ini kosong log dan sudah ada teks tersimpan.
   if (item && item !== drafItemAsal) {
     setDrafItemAsal(item);
-    setTeks(item.narasi);
+    if (item.kondisi === "dikosongkan" && !item.narasi.trim() && props.tersimpan.trim()) {
+      setTeks(props.tersimpan);
+    } else {
+      setTeks(item.narasi);
+    }
   } else if (!item && drafItemAsal !== null) {
     setDrafItemAsal(null);
   }
@@ -561,6 +571,7 @@ function KartuRealisasi(props: {
   }
 
   const kotor = teks !== props.tersimpan && (teks.trim().length > 0 || props.tersimpan.length > 0);
+  const mengosongkan = Boolean(props.tersimpan) && !teks.trim();
   useEffect(() => {
     onKotorChange(kotor);
   }, [kotor, onKotorChange]);
@@ -574,20 +585,22 @@ function KartuRealisasi(props: {
   }
 
   async function eksekusiSimpan() {
+    const teksSimpan = teks.trim() ? teks : "";
     setGalat(null);
     setSibukSimpan(true);
     try {
       const res = await fetch("/api/realisasi/simpan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rhkId: rhk.id, periode: props.periode, tahun: props.tahun, teks }),
+        body: JSON.stringify({ rhkId: rhk.id, periode: props.periode, tahun: props.tahun, teks: teksSimpan }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.galat ?? "Gagal menyimpan.");
-      setTersimpanAsal(teks);
-      props.onTersimpan(teks);
+      setTeks(teksSimpan);
+      setTersimpanAsal(teksSimpan);
+      props.onTersimpan(teksSimpan);
       setKonfirmasiTimpa(false);
-      tampilToast(`Realisasi ${rhk.code} tersimpan.`);
+      tampilToast(teksSimpan ? `Realisasi ${rhk.code} tersimpan.` : `Realisasi ${rhk.code} dikosongkan.`);
     } catch (err) {
       setGalat(err instanceof Error ? err.message : "Gagal menyimpan.");
       setKonfirmasiTimpa(false);
@@ -625,6 +638,8 @@ function KartuRealisasi(props: {
     };
   }
 
+  const judulRhk = judulTampilRhk(rhk.title, rhk.shortTitle);
+
   return (
     <div
       id={`rhk-${rhk.code}`}
@@ -638,7 +653,7 @@ function KartuRealisasi(props: {
         <div className="flex flex-wrap items-center gap-2">
           <Tag color={rhk.jenis === "Tambahan" ? "orange" : "default"}>{rhk.code}</Tag>
           <span className="font-semibold text-[14px] text-slate-800">
-            {rhk.shortTitle}
+            {judulRhk.utama}
           </span>
           {item && <Tag color={WARNA_KONDISI[item.kondisi]}>{item.kondisi}</Tag>}
           {props.tersimpan && !kotor && (
@@ -677,8 +692,8 @@ function KartuRealisasi(props: {
         </Button>
       </div>
 
-      {rhk.title && rhk.title !== rhk.shortTitle && (
-        <p className="mt-2 text-[12px] text-slate-500 line-clamp-1">{rhk.title}</p>
+      {judulRhk.subjudul && (
+        <p className="mt-2 text-[12px] text-slate-500 line-clamp-1">{judulRhk.subjudul}</p>
       )}
 
       {/* Tombol-tombol kecil log harian yang terhubung dengan RHK ini */}
@@ -763,7 +778,11 @@ function KartuRealisasi(props: {
           <span className="font-medium text-slate-700">
             {item
               ? item.kondisi === "dikosongkan"
-                ? "Alasan tidak aktif (dari Anda):"
+                ? item.narasi.trim()
+                  ? "Alasan tidak aktif (dari Anda):"
+                  : props.tersimpan
+                    ? "Narasi Realisasi Tersimpan (tidak ada log terhubung di periode ini):"
+                    : "Tidak ada log terhubung di periode ini:"
                 : "Draf Baru Hasil Susunan AI:"
               : props.tersimpan
                 ? "Narasi Realisasi Tersimpan (Edit Manual):"
@@ -777,6 +796,19 @@ function KartuRealisasi(props: {
             className="mt-1.5 w-full rounded-md border border-slate-200 bg-white p-3 font-mono text-[13px] leading-relaxed text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
           />
         </label>
+
+        {item && item.kondisi === "dikosongkan" && !item.narasi.trim() && props.tersimpan.trim() && teks === props.tersimpan && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-[12px] text-slate-700">
+            <span>Tidak ada log harian pada periode ini. Narasi tersimpan tetap dipertahankan.</span>
+            <button
+              type="button"
+              onClick={() => setTeks("")}
+              className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[11.5px] font-medium text-slate-700 hover:bg-slate-100"
+            >
+              Kosongkan editor
+            </button>
+          </div>
+        )}
 
         <div className="flex items-center justify-between text-[12px] text-slate-500">
           <span>{teks.length} karakter</span>
@@ -806,11 +838,19 @@ function KartuRealisasi(props: {
             variant="blue"
             size="sm"
             onClick={simpan}
-            disabled={sibukSimpan || !teks.trim() || teks === props.tersimpan}
+            disabled={sibukSimpan || !kotor}
             className="h-8 gap-1.5 text-[13px]"
           >
             <Save className="size-3.5" />
-            <span>{sibukSimpan ? "Menyimpan…" : props.tersimpan ? "Simpan (timpa)" : "Simpan"}</span>
+            <span>
+              {sibukSimpan
+                ? "Menyimpan…"
+                : mengosongkan
+                  ? "Kosongkan realisasi"
+                  : props.tersimpan
+                    ? "Simpan (timpa)"
+                    : "Simpan"}
+            </span>
           </Button>
           {(Boolean(item) || kotor) && (
             <Button
@@ -833,9 +873,13 @@ function KartuRealisasi(props: {
       <DialogKonfirmasi
         open={konfirmasiTimpa}
         onOpenChange={setKonfirmasiTimpa}
-        judul={`Timpa realisasi ${rhk.code}?`}
-        pesan="Narasi realisasi yang sudah tersimpan untuk RHK ini akan diganti dengan teks di editor."
-        labelKonfirmasi="Ya, Timpa"
+        judul={mengosongkan ? `Kosongkan realisasi ${rhk.code}?` : `Timpa realisasi ${rhk.code}?`}
+        pesan={
+          mengosongkan
+            ? "Narasi realisasi yang tersimpan untuk RHK ini pada periode ini akan dikosongkan."
+            : "Narasi realisasi yang sudah tersimpan untuk RHK ini akan diganti dengan teks di editor."
+        }
+        labelKonfirmasi={mengosongkan ? "Ya, Kosongkan" : "Ya, Timpa"}
         varianKonfirmasi="blue"
         sibuk={sibukSimpan}
         onKonfirmasi={eksekusiSimpan}

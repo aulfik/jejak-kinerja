@@ -123,4 +123,41 @@ describe("adaDuplikat", () => {
       adaDuplikat({ tanggal: "2026-03-31", namaAktivitas: "Verifikasi berkas keanggotaan organisasi profesi GATENSI" }, daftar),
     ).toBe(true);
   });
+
+  it("membedakan kode kelas atau pertemuan pendek pada tanggal yang sama", () => {
+    const daftar = [
+      {
+        tanggal: "2026-09-08",
+        nama_aktivitas: "Melaksanakan perkuliahan tatap muka mata kuliah Pemrograman Komputer (Kelas A) (Pertemuan ke-5)",
+      },
+      {
+        tanggal: "2026-09-01",
+        nama_aktivitas: "Melaksanakan perkuliahan tatap muka mata kuliah Pemrograman Komputer (Kelas A) (Pertemuan ke-4)",
+      },
+    ];
+    expect(
+      adaDuplikat(
+        {
+          tanggal: "2026-09-08",
+          namaAktivitas: "Melaksanakan perkuliahan tatap muka mata kuliah Pemrograman Komputer (Kelas D) (Pertemuan ke-5)",
+        },
+        daftar,
+      ),
+    ).toBe(false);
+    expect(
+      adaDuplikat(
+        {
+          tanggal: "2026-09-01",
+          namaAktivitas: "Melaksanakan perkuliahan tatap muka mata kuliah Pemrograman Komputer (Kelas A) (Pertemuan ke-5)",
+        },
+        daftar,
+      ),
+    ).toBe(false);
+    expect(
+      adaDuplikat(
+        { tanggal: "2026-09-10", namaAktivitas: "Mengajar Statistika kelas C" },
+        [{ tanggal: "2026-09-10", nama_aktivitas: "Mengajar Statistika kelas B" }],
+      ),
+    ).toBe(false);
+  });
 });

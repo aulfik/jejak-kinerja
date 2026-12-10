@@ -43,6 +43,7 @@
     imporKalender: null, // { bulan: string, defaultRhkId: string, aktifKey: string | null, entri: [...] } | null
     peringatanImpor: null, // { judul, pesan, detail: string[], labelYa, jalankan: fn } | null
     sedangImpor: false,
+    progresImpor: null, // { selesai: number, total: number } | null
     jendelaBesar: false,
     detailPortalCache: {}, // { [portalId]: { tanggal, namaAktivitas, deskripsiHtml, deskripsiTeks, indikatorValue, indikatorText, kuantitas, satuan, linkBukti, rhkId, isHoliday } }
     realDetailCache: {}, // { [hasilKerjaId]: { teksRaw, linkBukti } }
@@ -61,6 +62,7 @@
     },
     realFilter: "semua", // "semua" | "perlu" | "hanyaPortal" | "hanyaDb"
     realKolom: {}, // { [key]: { teks: boolean, linkBukti: boolean } }
+    logFilter: "semua", // "semua" | "belum"
     rencanaFilter: "semua", // "semua" | "perlu" | "hanyaPortal" | "hanyaDb"
     rencanaPilihRhk: {}, // { [key]: boolean }
     rencanaPilihMeta: {}, // { [field]: boolean }
@@ -90,13 +92,19 @@
   akar.innerHTML = `<style>${PANEL_CSS}</style>
     <div class="latar-besar" id="latar-besar" hidden></div>
     <button type="button" class="pemicu" id="pemicu" aria-expanded="false" aria-controls="panel">${IKON_LOGO}<span>Jejak Kinerja</span><span class="pemicu-titik" id="pemicu-titik" aria-hidden="true" hidden></span></button>
-    <section class="panel" id="panel" hidden aria-label="Panel Jejak Kinerja"></section>`;
+    <section class="panel" id="panel" hidden aria-label="Panel Jejak Kinerja"></section>
+    <div class="jk-tooltip" id="jk-tooltip" role="tooltip" hidden></div>`;
   document.documentElement.appendChild(host);
   const panel = akar.getElementById("panel");
   const pemicu = akar.getElementById("pemicu");
   const pemicuTitik = akar.getElementById("pemicu-titik");
   const latarBesar = akar.getElementById("latar-besar");
+  const tooltipEl = akar.getElementById("jk-tooltip");
   let htmlPanelTerakhir = "";
+  let konteksGulirTerakhir = "";
+  let timerInfo = null;
+  let timerTooltip = null;
+  let targetTooltip = null;
   pemicu.addEventListener("click", (e) => {
     if (!e.isTrusted) return;
     setPanel(!keadaan.panelBuka);
@@ -124,6 +132,7 @@
   }
 
   function setPanel(buka) {
+    if (!buka) sembunyikanTooltip();
     keadaan.panelBuka = buka;
     panel.hidden = !buka;
     latarBesar.hidden = !(buka && keadaan.jendelaBesar);
@@ -136,6 +145,64 @@
 
   const esc = (s) =>
     String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+  function tautanSah(raw) {
+    const s = String(raw || "").trim();
+    if (!/^https:\/\//i.test(s) || s.length > 500) return null;
+    try {
+      const u = new URL(s);
+      return u.protocol === "https:" ? s : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function tipAttr(teks, nonaktif = false) {
+    if (!teks) return "";
+    return nonaktif ? `title="${esc(teks)}"` : `data-tip="${esc(teks)}"`;
+  }
+
+  function sembunyikanTooltip() {
+    if (timerTooltip) {
+      clearTimeout(timerTooltip);
+      timerTooltip = null;
+    }
+    targetTooltip = null;
+    tooltipEl.hidden = true;
+    tooltipEl.textContent = "";
+  }
+
+  function posisikanTooltip(el) {
+    const teks = el?.dataset?.tip;
+    if (!teks || !keadaan.panelBuka) return sembunyikanTooltip();
+    tooltipEl.textContent = teks;
+    tooltipEl.style.left = "-9999px";
+    tooltipEl.style.top = "-9999px";
+    tooltipEl.hidden = false;
+    const r = el.getBoundingClientRect();
+    const tr = tooltipEl.getBoundingClientRect();
+    if (!r.width && !r.height) return sembunyikanTooltip();
+    const atas = r.top >= tr.height + 15;
+    const top = atas ? r.top - tr.height - 7 : Math.min(window.innerHeight - tr.height - 8, r.bottom + 7);
+    const left = Math.max(8, Math.min(window.innerWidth - tr.width - 8, r.left + r.width / 2 - tr.width / 2));
+    tooltipEl.style.top = `${Math.round(top)}px`;
+    tooltipEl.style.left = `${Math.round(left)}px`;
+  }
+
+  function jadwalkanTooltip(el, langsung = false) {
+    if (!el?.dataset?.tip || el.disabled) return;
+    if (targetTooltip === el && !tooltipEl.hidden) return;
+    sembunyikanTooltip();
+    targetTooltip = el;
+    if (langsung) {
+      posisikanTooltip(el);
+    } else {
+      timerTooltip = setTimeout(() => {
+        timerTooltip = null;
+        if (targetTooltip === el && el.isConnected) posisikanTooltip(el);
+      }, 150);
+    }
+  }
 
   function logs() {
     return keadaan.data?.logs ?? [];
@@ -419,7 +486,7 @@
     latarBesar.hidden = !(keadaan.panelBuka && keadaan.jendelaBesar);
     const tombolUkuran =
       keadaan.status === "siap"
-        ? `<button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="toggle-besar" title="${keadaan.jendelaBesar ? "Kembalikan ke panel ringkas" : "Buka jendela besar untuk membandingkan data OSDM dan Jejak Kinerja"}">${keadaan.jendelaBesar ? `${IKON_PERKECIL}<span>Perkecil</span>` : `${IKON_PERBESAR}<span>Perbesar</span>`}</button>`
+        ? `<button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="toggle-besar" ${tipAttr(keadaan.jendelaBesar ? "Kembali ke panel ringkas" : "Buka Jendela Besar untuk membandingkan data OSDM dan Jejak Kinerja")}>${keadaan.jendelaBesar ? `${IKON_PERKECIL}<span>Perkecil</span>` : `${IKON_PERBESAR}<span>Perbesar</span>`}</button>`
         : "";
     const kepala = `<header class="kepala-panel">
       <div class="kepala-judul">
@@ -429,7 +496,7 @@
       </div>
       <div class="baris-ketat">
         ${tombolUkuran}
-        <button type="button" class="jk-btn jk-btn-hint jk-btn-icon xs" data-aksi="tutup" aria-label="Tutup panel" title="Tutup panel (Alt+S)">${IKON_TUTUP}</button>
+        <button type="button" class="jk-btn jk-btn-hint jk-btn-icon xs" data-aksi="tutup" aria-label="Tutup panel" ${tipAttr("Tutup panel (Alt+S)")}>${IKON_TUTUP}</button>
       </div>
     </header>`;
 
@@ -483,11 +550,31 @@
     const htmlBaru =
       kepala +
       kendaliNav +
-      `<div class="badan-panel">${isi}${infoHtml}</div>` +
+      `<div class="badan-panel">${isi}</div>` +
+      infoHtml +
       `<footer>Ekstensi hanya membaca dan mengisi formulir. Anda sendiri yang meninjau lalu menekan Simpan di portal.</footer>`;
     if (htmlPanelTerakhir === htmlBaru) return;
+    const konteksGulir = `${keadaan.status}|${keadaan.tab}|${keadaan.jendelaBesar}|${keadaan.logFilter}|${Boolean(keadaan.imporKalender)}|${Boolean(keadaan.peringatanImpor)}`;
+    const simpanGulir = konteksGulir === konteksGulirTerakhir;
+    const posisiGulir = simpanGulir
+      ? {
+          badan: panel.querySelector(".badan-panel")?.scrollTop ?? 0,
+          daftar: panel.querySelector(".kolom-daftar")?.scrollTop ?? 0,
+          impor: panel.querySelector(".daftar-impor")?.scrollTop ?? 0,
+        }
+      : null;
+    sembunyikanTooltip();
     htmlPanelTerakhir = htmlBaru;
+    konteksGulirTerakhir = konteksGulir;
     panel.innerHTML = htmlBaru;
+    if (posisiGulir) {
+      const badan = panel.querySelector(".badan-panel");
+      const daftar = panel.querySelector(".kolom-daftar");
+      const impor = panel.querySelector(".daftar-impor");
+      if (badan) badan.scrollTop = posisiGulir.badan;
+      if (daftar) daftar.scrollTop = posisiGulir.daftar;
+      if (impor) impor.scrollTop = posisiGulir.impor;
+    }
   }
 
   function gambarBelumAdaRencana() {
@@ -522,7 +609,7 @@
       <div class="baris" style="justify-content:flex-end;">
         <button type="button" class="jk-btn jk-btn-white jk-btn-sm" data-aksi="konfirmasi-impor-batal" ${keadaan.sedangImpor ? "disabled" : ""}>Batal</button>
         <button type="button" class="jk-btn jk-btn-blue jk-btn-sm" data-aksi="konfirmasi-impor-ya" ${keadaan.sedangImpor ? "disabled" : ""}>
-          ${keadaan.sedangImpor ? "Mengimpor…" : esc(p.labelYa || "Ya, Lanjutkan Impor")}
+          ${keadaan.sedangImpor ? (keadaan.progresImpor ? `Mengimpor ${keadaan.progresImpor.selesai}/${keadaan.progresImpor.total}…` : "Mengimpor…") : esc(p.labelYa || "Ya, Lanjutkan Impor")}
         </button>
       </div>
     </div>`;
@@ -558,7 +645,7 @@
       </div>
       <div class="kendali-kanan">
         <select class="jk-select" data-aksi="tw" aria-label="Pilih triwulan">${twPilihan}</select>
-        <button type="button" class="jk-btn jk-btn-white jk-btn-xs ${keadaan.jendelaBesar ? "" : "jk-btn-icon xs"}" data-aksi="muat-ulang" aria-label="Sinkronkan" title="Muat ulang saldo, Rencana, log, dan realisasi terbaru dari Jejak Kinerja">${IKON_SINKRON}${keadaan.jendelaBesar ? "<span>Sinkronkan</span>" : ""}</button>
+        <button type="button" class="jk-btn jk-btn-white jk-btn-xs ${keadaan.jendelaBesar ? "" : "jk-btn-icon xs"}" data-aksi="muat-ulang" aria-label="Muat Data" ${tipAttr("Muat ulang data terbaru dari server Jejak Kinerja (tidak mengubah data portal)")}>${IKON_SINKRON}${keadaan.jendelaBesar ? "<span>Muat Data</span>" : ""}</button>
       </div>
     </div>`;
     let isi = "";
@@ -644,10 +731,10 @@
         terpotong: Boolean(det && !det.adaDetail && L.idLogKerjaDariEvent(det.portalId) && L.indikasiTerpotongKalender(det.deskripsi)),
       };
     }
-    const semuaEv = L.saringEventKalender(keadaan.portal.allEvents, logs());
+    const semuaEv = L.saringEventKalender(keadaan.portal.allEvents, logRingkas());
     const ev = semuaEv.find((x) => x.portalId === t.portalId) || null;
     const det = ev ? gabungEventKalenderDenganCache(ev) : null;
-    const cocok = ev?.duplikatId ? logs().find((x) => x.id === ev.duplikatId) || null : null;
+    const cocok = ev?.duplikatId ? logRingkas().find((x) => x.id === ev.duplikatId) || null : null;
     return {
       judulSumber: det ? `Kalender OSDM · ${det.tanggal}` : "Catatan Kalender",
       osdm: det,
@@ -662,7 +749,14 @@
 
     const { modalMode, form, allEvents } = keadaan.portal;
     const daftarJk = logs();
-    const evTw = L.saringEventKalender(allEvents, daftarJk).filter((ev) => L.twDari(ev.tanggal) === d.tw && ev.tanggal.startsWith(String(d.tahun)));
+    const eventsTwMentah = allEvents.filter((ev) => {
+      const tgl = L.normalisasiTanggal(ev?.date);
+      return Boolean(tgl && L.twDari(tgl) === d.tw && tgl.startsWith(String(d.tahun)));
+    });
+    const evTw = L.saringEventKalender(eventsTwMentah, logRingkas());
+    const evBelumDiJk = evTw.filter((ev) => !ev.sudahAda);
+    const jkBelumDiPortal = daftarJk.filter((l) => !l.diinputPortalAt);
+    const totalBelumSinkron = evBelumDiJk.length + jkBelumDiPortal.length;
     const kerjaBelumDetail = evTw.filter((e) => L.idLogKerjaDariEvent(e.portalId) && !keadaan.detailPortalCache[e.portalId]);
     const aktif = konteksBandingAktif(d);
 
@@ -674,40 +768,54 @@
           </button>`
         : "";
 
+    const renderItemJk = (l) => {
+      const dipilih =
+        (keadaan.bandingTarget?.jenis === "log" && keadaan.bandingTarget.id === l.id) ||
+        (!keadaan.bandingTarget && !form?.namaAktivitas && logAktif()?.id === l.id);
+      return `<button type="button" class="item-sumber ${dipilih ? "aktif" : ""}" data-aksi="banding-pilih" data-jenis="log" data-id="${esc(l.id)}">
+        <div class="baris antara"><span class="teks-redup">${esc(l.tanggal)}</span>
+          ${l.diinputPortalAt ? `<span class="jk-tag jk-tag-green">Di portal</span>` : `<span class="jk-tag jk-tag-gray">Belum</span>`}
+        </div>
+        <div class="judul-kecil potong-satu">${esc(l.namaAktivitas)}</div>
+      </button>`;
+    };
+
+    const renderItemKal = (ev) => {
+      const dEv = gabungEventKalenderDenganCache(ev);
+      const dipilih = keadaan.bandingTarget?.jenis === "kalender" && keadaan.bandingTarget.portalId === ev.portalId;
+      const idKerja = L.idLogKerjaDariEvent(ev.portalId);
+      const badgeDetail = dEv.adaDetail
+        ? `<span class="jk-tag jk-tag-green">Utuh</span>`
+        : idKerja && L.indikasiTerpotongKalender(ev.deskripsi)
+          ? `<span class="jk-tag jk-tag-yellow">Terpotong</span>`
+          : "";
+      const badgeSinkron = !ev.sudahAda ? `<span class="jk-tag jk-tag-blue">Belum di JK</span>` : "";
+      return `<button type="button" class="item-sumber ${dipilih ? "aktif" : ""}" data-aksi="banding-pilih" data-jenis="kalender" data-portal-id="${esc(ev.portalId)}">
+        <div class="baris antara"><span class="teks-redup">${esc(ev.tanggal)}</span><span class="baris-ketat">${badgeSinkron}${badgeDetail}</span></div>
+        <div class="judul-kecil potong-satu">${esc(ev.namaAktivitas)}</div>
+      </button>`;
+    };
+
     const listJk = daftarJk.length
-      ? daftarJk
-          .map((l) => {
-            const dipilih =
-              (keadaan.bandingTarget?.jenis === "log" && keadaan.bandingTarget.id === l.id) ||
-              (!keadaan.bandingTarget && !form?.namaAktivitas && logAktif()?.id === l.id);
-            return `<button type="button" class="item-sumber ${dipilih ? "aktif" : ""}" data-aksi="banding-pilih" data-jenis="log" data-id="${esc(l.id)}">
-              <div class="baris antara"><span class="teks-redup">${esc(l.tanggal)}</span>
-                ${l.diinputPortalAt ? `<span class="jk-tag jk-tag-green">Di portal</span>` : `<span class="jk-tag jk-tag-gray">Belum</span>`}
-              </div>
-              <div class="judul-kecil potong-satu">${esc(l.namaAktivitas)}</div>
-            </button>`;
-          })
-          .join("")
+      ? daftarJk.map(renderItemJk).join("")
       : `<p class="teks-redup" style="padding:4px 6px;">Belum ada log tersimpan di ${esc(d.tw)}.</p>`;
 
     const listKal = evTw.length
-      ? evTw
-          .map((ev) => {
-            const dEv = gabungEventKalenderDenganCache(ev);
-            const dipilih = keadaan.bandingTarget?.jenis === "kalender" && keadaan.bandingTarget.portalId === ev.portalId;
-            const idKerja = L.idLogKerjaDariEvent(ev.portalId);
-            const badge = dEv.adaDetail
-              ? `<span class="jk-tag jk-tag-green">Utuh</span>`
-              : idKerja && L.indikasiTerpotongKalender(ev.deskripsi)
-                ? `<span class="jk-tag jk-tag-yellow">Terpotong</span>`
-                : "";
-            return `<button type="button" class="item-sumber ${dipilih ? "aktif" : ""}" data-aksi="banding-pilih" data-jenis="kalender" data-portal-id="${esc(ev.portalId)}">
-              <div class="baris antara"><span class="teks-redup">${esc(ev.tanggal)}</span>${badge}</div>
-              <div class="judul-kecil potong-satu">${esc(ev.namaAktivitas)}</div>
-            </button>`;
-          })
-          .join("")
+      ? evTw.map(renderItemKal).join("")
       : `<p class="teks-redup" style="padding:4px 6px;">Belum ada catatan kalender ${esc(d.tw)} terbaca.</p>`;
+
+    const blokBelumDiJk = evBelumDiJk.length
+      ? `<p class="judul-kolom">Belum di Jejak Kinerja (${evBelumDiJk.length})</p>${evBelumDiJk.map(renderItemKal).join("")}`
+      : "";
+    const blokBelumDiPortal = jkBelumDiPortal.length
+      ? `<p class="judul-kolom">Belum di Portal (${jkBelumDiPortal.length})</p>${jkBelumDiPortal.map(renderItemJk).join("")}`
+      : "";
+    const isiDaftarKiri =
+      keadaan.logFilter === "belum"
+        ? totalBelumSinkron
+          ? `${listModal}${blokBelumDiJk}${blokBelumDiPortal}`
+          : `${listModal}<p class="teks-redup" style="padding:8px 6px;">Semua log pada triwulan ini sudah sinkron antara OSDM dan Jejak Kinerja.</p>`
+        : `${listModal}${blokBelumDiJk}<p class="judul-kolom">Log Jejak Kinerja (${daftarJk.length})</p>${listJk}<p class="judul-kolom">Kalender OSDM (${evTw.length})</p>${listKal}`;
 
     const rincian = L.rincianBandingLog(aktif.jk, aktif.osdm, d.rhk);
     const { opsi } = aktif.osdm ? pilihanRhkImporModal(aktif.osdm, d) : { opsi: "" };
@@ -758,7 +866,7 @@
         ? `<div class="jk-callout jk-callout-yellow">
             <div class="jk-callout-isi baris antara">
               <span><strong>Teks kalender OSDM terpotong</strong> dan kolom SKP, kuantitas, satuan, serta tautan belum terbawa di kalender.</span>
-              <button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="ambil-detail-satu" data-portal-id="${esc(aktif.portalId)}" ${keadaan.sedangAmbilDetail ? "disabled" : ""}>
+              <button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="ambil-detail-satu" data-portal-id="${esc(aktif.portalId)}" ${tipAttr("Baca deskripsi lengkap, SKP, kuantitas, satuan, dan tautan bukti dari formulir log OSDM ini", keadaan.sedangAmbilDetail)} ${keadaan.sedangAmbilDetail ? "disabled" : ""}>
                 ${keadaan.sedangAmbilDetail ? "Mengambil…" : "Ambil detail utuh OSDM"}
               </button>
             </div>
@@ -767,27 +875,29 @@
 
     return `<div class="toolbar-besar">
       <div class="baris-ketat">
-        <button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="pindai-kalender" ${!allEvents.length ? "disabled" : ""}>Impor Massal Kalender OSDM</button>
-        ${kerjaBelumDetail.length ? `<button type="button" class="jk-btn jk-btn-blue jk-btn-xs" data-aksi="ambil-detail-semua" ${keadaan.sedangAmbilDetail ? "disabled" : ""}>${keadaan.sedangAmbilDetail ? `Mengambil ${keadaan.progresDetail.selesai}/${keadaan.progresDetail.total}…` : `Ambil detail utuh ${kerjaBelumDetail.length} log OSDM`}</button>` : ""}
-        ${sinkronDrop.kandidatGabung.length ? `<button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="sinkron-rhk-dropdown" ${keadaan.sedangImpor ? "disabled" : ""}>Sinkronkan RHK &amp; Output OSDM (${esc(labelSinkronDrop || `${sinkronDrop.kandidatGabung.length} item`)})</button>` : ""}
+        <label class="baris-ketat teks-sekunder">Filter
+          <select class="jk-select" data-aksi="log-filter">
+            <option value="semua" ${keadaan.logFilter === "semua" ? "selected" : ""}>Semua</option>
+            <option value="belum" ${keadaan.logFilter === "belum" ? "selected" : ""}>Belum sinkron (${totalBelumSinkron})</option>
+          </select>
+        </label>
+        <button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="pindai-kalender" ${tipAttr("Pilih banyak catatan dari kalender OSDM sekaligus untuk disimpan ke Jejak Kinerja", !allEvents.length)} ${!allEvents.length ? "disabled" : ""}>Impor Massal Kalender OSDM</button>
+        ${kerjaBelumDetail.length ? `<button type="button" class="jk-btn jk-btn-blue jk-btn-xs" data-aksi="ambil-detail-semua" ${tipAttr("Baca deskripsi lengkap, SKP, kuantitas, satuan, dan tautan bukti dari formulir tiap log OSDM", keadaan.sedangAmbilDetail)} ${keadaan.sedangAmbilDetail ? "disabled" : ""}>${keadaan.sedangAmbilDetail ? `Mengambil ${keadaan.progresDetail.selesai}/${keadaan.progresDetail.total}…` : `Ambil detail utuh ${kerjaBelumDetail.length} log OSDM`}</button>` : ""}
+        ${sinkronDrop.kandidatGabung.length ? `<button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="sinkron-rhk-dropdown" ${tipAttr("Tambahkan RHK atau Output SKP dari dropdown OSDM yang belum ada di Jejak Kinerja", keadaan.sedangImpor)} ${keadaan.sedangImpor ? "disabled" : ""}>Sinkronkan RHK &amp; Output OSDM (${esc(labelSinkronDrop || `${sinkronDrop.kandidatGabung.length} item`)})</button>` : ""}
       </div>
       <span class="teks-redup">Centang kolom yang ingin dipindahkan antar OSDM dan Jejak Kinerja.</span>
     </div>
     <div class="tata-besar">
       <aside class="kolom-daftar">
-        ${listModal}
-        <p class="judul-kolom">Log Jejak Kinerja (${daftarJk.length})</p>
-        ${listJk}
-        <p class="judul-kolom">Kalender OSDM (${evTw.length})</p>
-        ${listKal}
+        ${isiDaftarKiri}
       </aside>
       <div class="kolom-banding">
         <div class="baris antara">
           <strong class="judul">${esc(aktif.judulSumber)}</strong>
           <div class="baris-ketat">
-            ${idKerjaAktif && !aktif.osdm?.adaDetail ? `<button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="ambil-detail-satu" data-portal-id="${esc(aktif.portalId)}" ${keadaan.sedangAmbilDetail ? "disabled" : ""}>Ambil detail OSDM</button>` : ""}
-            <button type="button" class="jk-btn jk-btn-hint jk-btn-xs" data-aksi="kolom-semua">Pilih semua</button>
-            <button type="button" class="jk-btn jk-btn-hint jk-btn-xs" data-aksi="kolom-beda">Hanya beda</button>
+            ${idKerjaAktif && !aktif.osdm?.adaDetail ? `<button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="ambil-detail-satu" data-portal-id="${esc(aktif.portalId)}" ${tipAttr("Baca deskripsi lengkap, SKP, kuantitas, satuan, dan tautan bukti dari formulir log OSDM ini", keadaan.sedangAmbilDetail)} ${keadaan.sedangAmbilDetail ? "disabled" : ""}>Ambil detail OSDM</button>` : ""}
+            <button type="button" class="jk-btn jk-btn-hint jk-btn-xs" data-aksi="kolom-semua" ${tipAttr("Centang seluruh 8 kolom perbandingan")}>Pilih semua</button>
+            <button type="button" class="jk-btn jk-btn-hint jk-btn-xs" data-aksi="kolom-beda" ${tipAttr("Centang hanya kolom yang isinya berbeda antara OSDM dan Jejak Kinerja")}>Hanya beda</button>
           </div>
         </div>
         ${peringatanTerpotong}
@@ -804,10 +914,10 @@
           </table>
         </div>
         <div class="baris antara aksi-besar-bawah">
-          <button type="button" class="jk-btn jk-btn-blue jk-btn-sm" data-aksi="banding-ke-db" ${!aktif.osdm || keadaan.sedangImpor ? "disabled" : ""}>
+          <button type="button" class="jk-btn jk-btn-blue jk-btn-sm" data-aksi="banding-ke-db" ${tipAttr("Simpan kolom tercentang dari OSDM ke database Jejak Kinerja", !aktif.osdm || keadaan.sedangImpor)} ${!aktif.osdm || keadaan.sedangImpor ? "disabled" : ""}>
             ${aktif.jk ? "Perbarui di Jejak Kinerja" : "Impor pilihan ke Jejak Kinerja"}
           </button>
-          <button type="button" class="jk-btn jk-btn-white jk-btn-sm" data-aksi="banding-ke-osdm" ${!aktif.jk ? "disabled" : ""}>
+          <button type="button" class="jk-btn jk-btn-white jk-btn-sm" data-aksi="banding-ke-osdm" ${tipAttr("Salin kolom tercentang dari Jejak Kinerja ke formulir modal OSDM", !aktif.jk)} ${!aktif.jk ? "disabled" : ""}>
             Isi pilihan ke Formulir OSDM
           </button>
         </div>
@@ -829,7 +939,9 @@
       ...d.rhk.map((r) => `<option value="${esc(r.id)}" ${p.defaultRhkId === r.id ? "selected" : ""}>${esc(r.code)} · ${esc(r.shortTitle || r.title)}</option>`),
     ].join("");
 
+    const baru = entriPenuh.filter((e) => !e.sudahAda).length;
     const terpilih = entriPenuh.filter((e) => e.terpilih);
+    const semuaTerpilih = entriPenuh.length > 0 && terpilih.length === entriPenuh.length;
     const belumDetail = terpilih.filter((e) => !e.adaDetail && L.idLogKerjaDariEvent(e.portalId));
     const aktifKey = p.aktifKey || entriPenuh[0]?.portalId || null;
     const itemAktif = entriPenuh.find((e) => e.portalId === aktifKey) || entriPenuh[0] || null;
@@ -870,7 +982,7 @@
           return `<div class="kartu-log-aktif">
             <div class="baris antara">
               <strong class="judul">${esc(itemAktif.tanggal)} · ${esc(itemAktif.namaAktivitas)}</strong>
-              ${idKerja && !itemAktif.adaDetail ? `<button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="ambil-detail-satu" data-portal-id="${esc(itemAktif.portalId)}" ${keadaan.sedangAmbilDetail ? "disabled" : ""}>Ambil detail utuh</button>` : ""}
+              ${idKerja && !itemAktif.adaDetail ? `<button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="ambil-detail-satu" data-portal-id="${esc(itemAktif.portalId)}" ${tipAttr("Baca deskripsi lengkap, SKP, kuantitas, satuan, dan tautan bukti dari formulir log OSDM ini", keadaan.sedangAmbilDetail)} ${keadaan.sedangAmbilDetail ? "disabled" : ""}>Ambil detail utuh</button>` : ""}
             </div>
             ${!itemAktif.adaDetail && idKerja && L.indikasiTerpotongKalender(itemAktif.deskripsi) ? `<span class="jk-tag jk-tag-yellow" style="align-self:flex-start;">Cuplikan kalender · klik Ambil detail utuh untuk teks lengkap + SKP</span>` : ""}
             <p class="judul-kolom" style="margin:2px 0 0;">Deskripsi Lengkap (${itemAktif.deskripsi.length} karakter)</p>
@@ -884,7 +996,7 @@
               <div class="label-isian">
                 <span>Kuantitas, Satuan &amp; Link</span>
                 <span class="strip-nilai">${itemAktif.kuantitas ? `${esc(itemAktif.kuantitas)} ${esc(itemAktif.satuan || "")}` : "Bawaan: 1 Kegiatan"}</span>
-                <span class="teks-redup potong-satu">${esc(itemAktif.linkBukti || "(tanpa link di OSDM)")}</span>
+                <span class="teks-redup potong-satu" ${itemAktif.linkBukti ? tipAttr(itemAktif.linkBukti) : ""}>${esc(itemAktif.linkBukti || "(tanpa link di OSDM)")}</span>
               </div>
             </div>
           </div>`;
@@ -902,9 +1014,10 @@
       </div>
       <div class="baris antara">
         <div class="baris-ketat">
-          <button type="button" class="jk-btn jk-btn-hint jk-btn-xs" data-aksi="impor-pilih-baru">Pilih baru</button>
-          <button type="button" class="jk-btn jk-btn-hint jk-btn-xs" data-aksi="impor-kosongkan">Kosongkan</button>
-          ${belumDetail.length ? `<button type="button" class="jk-btn jk-btn-blue jk-btn-xs" data-aksi="ambil-detail-kalender" ${keadaan.sedangAmbilDetail ? "disabled" : ""}>${keadaan.sedangAmbilDetail ? `Mengambil ${keadaan.progresDetail.selesai}/${keadaan.progresDetail.total}…` : `Ambil detail utuh (${belumDetail.length} terpilih)`}</button>` : ""}
+          <button type="button" class="jk-btn ${baru > 0 ? "jk-btn-white" : "jk-btn-hint"} jk-btn-xs" data-aksi="impor-pilih-baru" ${tipAttr("Centang hanya log kalender yang belum tersimpan di Jejak Kinerja", baru === 0)} ${baru === 0 ? "disabled" : ""}>Pilih baru</button>
+          <button type="button" class="jk-btn ${entriPenuh.length > 0 && !semuaTerpilih ? "jk-btn-white" : "jk-btn-hint"} jk-btn-xs" data-aksi="impor-pilih-semua" ${tipAttr("Centang seluruh log pada daftar bulan ini", entriPenuh.length === 0 || semuaTerpilih)} ${entriPenuh.length === 0 || semuaTerpilih ? "disabled" : ""}>Pilih semua</button>
+          <button type="button" class="jk-btn ${terpilih.length > 0 ? "jk-btn-white" : "jk-btn-hint"} jk-btn-xs" data-aksi="impor-kosongkan" ${tipAttr("Batalkan semua centangan log", terpilih.length === 0)} ${terpilih.length === 0 ? "disabled" : ""}>Batal pilih semua</button>
+          ${belumDetail.length ? `<button type="button" class="jk-btn jk-btn-blue jk-btn-xs" data-aksi="ambil-detail-kalender" ${tipAttr("Baca deskripsi lengkap, SKP, kuantitas, satuan, dan tautan bukti dari formulir tiap log OSDM yang dicentang", keadaan.sedangAmbilDetail)} ${keadaan.sedangAmbilDetail ? "disabled" : ""}>${keadaan.sedangAmbilDetail ? `Mengambil ${keadaan.progresDetail.selesai}/${keadaan.progresDetail.total}…` : `Ambil detail utuh (${belumDetail.length} terpilih)`}</button>` : ""}
         </div>
         <span class="teks-redup">${terpilih.length} dari ${entriPenuh.length} terpilih</span>
       </div>
@@ -915,7 +1028,7 @@
         ${detailPanel}
         <div class="baris antara aksi-besar-bawah">
           <span class="teks-redup">${belumDetail.length ? `${belumDetail.length} entri terpilih masih memakai cuplikan kalender.` : "Semua entri terpilih siap diimpor."}</span>
-          <button type="button" class="jk-btn jk-btn-blue jk-btn-sm" data-aksi="simpan-impor-kalender" ${terpilih.length === 0 || keadaan.sedangImpor ? "disabled" : ""}>
+          <button type="button" class="jk-btn jk-btn-blue jk-btn-sm" data-aksi="simpan-impor-kalender" ${tipAttr("Simpan seluruh log yang dicentang ke database Jejak Kinerja", terpilih.length === 0 || keadaan.sedangImpor)} ${terpilih.length === 0 || keadaan.sedangImpor ? "disabled" : ""}>
             ${keadaan.sedangImpor ? "Mengimpor…" : `Impor ${terpilih.length} log terpilih`}
           </button>
         </div>
@@ -977,9 +1090,9 @@
             const bisaKeDb = Boolean(item.rhkId && ((kol.teks && item.teksPortal) || (kol.linkBukti && item.linkPortal)));
             const bisaKeOsdm = Boolean(item.rhkId && item.hasilKerjaId && ((kol.teks && item.teksDb) || (kol.linkBukti && item.linkDb)));
             const tombolAksiBaris = !item.rhkId
-              ? `<button type="button" class="jk-btn jk-btn-blue jk-btn-xs" data-aksi="tambah-rhk-satuan" data-portal-code="${esc(item.portalCode || "")}" ${keadaan.sedangImpor ? "disabled" : ""}>Tambah RHK ke Jejak Kinerja</button>`
-              : `<button type="button" class="jk-btn jk-btn-blue jk-btn-xs" data-aksi="real-besar-ke-db" data-key="${esc(key)}" ${!bisaKeDb || keadaan.sedangImpor ? "disabled" : ""}>Simpan ke Jejak Kinerja</button>
-                 <button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="real-besar-ke-osdm" data-key="${esc(key)}" ${!bisaKeOsdm ? "disabled" : ""}>Isi ke OSDM</button>`;
+              ? `<button type="button" class="jk-btn jk-btn-blue jk-btn-xs" data-aksi="tambah-rhk-satuan" data-portal-code="${esc(item.portalCode || "")}" ${tipAttr("Tambahkan RHK OSDM ini ke Rencana SKP Jejak Kinerja", keadaan.sedangImpor)} ${keadaan.sedangImpor ? "disabled" : ""}>Tambah RHK ke Jejak Kinerja</button>`
+              : `<button type="button" class="jk-btn jk-btn-blue jk-btn-xs" data-aksi="real-besar-ke-db" data-key="${esc(key)}" ${tipAttr("Simpan bidang yang dicentang untuk RHK ini dari OSDM ke Jejak Kinerja", !bisaKeDb || keadaan.sedangImpor)} ${!bisaKeDb || keadaan.sedangImpor ? "disabled" : ""}>Simpan ke Jejak Kinerja</button>
+                 <button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="real-besar-ke-osdm" data-key="${esc(key)}" ${tipAttr("Isi formulir modal realisasi OSDM untuk RHK ini dari catatan Jejak Kinerja", !bisaKeOsdm)} ${!bisaKeOsdm ? "disabled" : ""}>Isi ke OSDM</button>`;
             return `<div class="real-kartu-besar">
               <div class="baris antara">
                 <div class="baris-ketat">
@@ -1041,11 +1154,11 @@
             <option value="hanyaDb" ${keadaan.realFilter === "hanyaDb" ? "selected" : ""}>Hanya di Jejak Kinerja</option>
           </select>
         </label>
-        ${perluDetail.length ? `<button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="ambil-detail-realisasi" ${keadaan.sedangAmbilDetail ? "disabled" : ""}>${keadaan.sedangAmbilDetail ? `Mengambil ${keadaan.progresDetail.selesai}/${keadaan.progresDetail.total}…` : `Ambil teks utuh OSDM (${perluDetail.length})`}</button>` : ""}
-        ${belumAdaDb.length ? `<button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="tambah-rhk-gabung" ${keadaan.sedangImpor ? "disabled" : ""}>Tambah ${belumAdaDb.length} RHK baru</button>` : ""}
-        ${tabelRhk.length ? `<button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="impor-rhk">Impor RHK dari tabel OSDM</button>` : ""}
+        ${perluDetail.length ? `<button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="ambil-detail-realisasi" ${tipAttr("Baca narasi realisasi lengkap dan tautan bukti dari tiap modal RHK OSDM", keadaan.sedangAmbilDetail)} ${keadaan.sedangAmbilDetail ? "disabled" : ""}>${keadaan.sedangAmbilDetail ? `Mengambil ${keadaan.progresDetail.selesai}/${keadaan.progresDetail.total}…` : `Ambil teks utuh OSDM (${perluDetail.length})`}</button>` : ""}
+        ${belumAdaDb.length ? `<button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="tambah-rhk-gabung" ${tipAttr("Tambahkan RHK OSDM yang belum tercatat ke Rencana SKP Jejak Kinerja", keadaan.sedangImpor)} ${keadaan.sedangImpor ? "disabled" : ""}>Tambah ${belumAdaDb.length} RHK baru</button>` : ""}
+        ${tabelRhk.length ? `<button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="impor-rhk" ${tipAttr("Ganti Rencana SKP aktif dengan daftar RHK yang terbaca di tabel OSDM")}>Impor RHK dari tabel OSDM</button>` : ""}
       </div>
-      <button type="button" class="jk-btn jk-btn-blue jk-btn-xs" data-aksi="impor-realisasi-tabel" ${!tabelRhk.length ? "disabled" : ""}>Impor Realisasi ${esc(d.tw)} dari OSDM</button>
+      <button type="button" class="jk-btn jk-btn-blue jk-btn-xs" data-aksi="impor-realisasi-tabel" ${tipAttr("Salin narasi realisasi dan tautan bukti triwulan aktif dari tabel OSDM ke Jejak Kinerja", !tabelRhk.length)} ${!tabelRhk.length ? "disabled" : ""}>Impor Realisasi ${esc(d.tw)} dari OSDM</button>
     </div>
     ${!tabelRhk.length ? `<div class="jk-callout jk-callout-yellow"><div class="jk-callout-isi">Buka halaman Evaluasi Periodik (<code>/skp/pegawai/evalperiodik/...</code>) agar tabel RHK &amp; Realisasi OSDM terbaca untuk dibandingkan.</div></div>` : ""}
     ${barisHtml}`;
@@ -1128,6 +1241,7 @@
     ].join("");
     const baru = p.entri.filter((e) => !e.sudahAda).length;
     const terpilih = p.entri.filter((e) => e.terpilih).length;
+    const semuaTerpilih = p.entri.length > 0 && terpilih === p.entri.length;
     const daftarHtml = p.entri.length
       ? `<div class="daftar-impor">${p.entri
           .map(
@@ -1158,12 +1272,13 @@
       <div class="baris antara">
         <p class="teks-redup">${p.entri.length} ditemukan · ${baru} baru · ${p.entri.length - baru} sudah ada</p>
         <div class="baris-ketat">
-          <button type="button" class="jk-btn jk-btn-hint jk-btn-xs" data-aksi="impor-pilih-baru">Pilih baru</button>
-          <button type="button" class="jk-btn jk-btn-hint jk-btn-xs" data-aksi="impor-kosongkan">Kosongkan</button>
+          <button type="button" class="jk-btn ${baru > 0 ? "jk-btn-white" : "jk-btn-hint"} jk-btn-xs" data-aksi="impor-pilih-baru" ${tipAttr("Centang hanya log kalender yang belum tersimpan di Jejak Kinerja", baru === 0)} ${baru === 0 ? "disabled" : ""}>Pilih baru</button>
+          <button type="button" class="jk-btn ${p.entri.length > 0 && !semuaTerpilih ? "jk-btn-white" : "jk-btn-hint"} jk-btn-xs" data-aksi="impor-pilih-semua" ${tipAttr("Centang seluruh log pada daftar bulan ini", p.entri.length === 0 || semuaTerpilih)} ${p.entri.length === 0 || semuaTerpilih ? "disabled" : ""}>Pilih semua</button>
+          <button type="button" class="jk-btn ${terpilih > 0 ? "jk-btn-white" : "jk-btn-hint"} jk-btn-xs" data-aksi="impor-kosongkan" ${tipAttr("Batalkan semua centangan log", terpilih === 0)} ${terpilih === 0 ? "disabled" : ""}>Batal pilih semua</button>
         </div>
       </div>
       ${daftarHtml}
-      <button type="button" class="jk-btn jk-btn-blue jk-btn-sm jk-btn-full" data-aksi="simpan-impor-kalender" ${terpilih === 0 || keadaan.sedangImpor ? "disabled" : ""}>
+      <button type="button" class="jk-btn jk-btn-blue jk-btn-sm jk-btn-full" data-aksi="simpan-impor-kalender" ${tipAttr("Simpan seluruh log yang dicentang ke database Jejak Kinerja", terpilih === 0 || keadaan.sedangImpor)} ${terpilih === 0 || keadaan.sedangImpor ? "disabled" : ""}>
         ${keadaan.sedangImpor ? "Mengimpor…" : `Impor ${terpilih} log terpilih`}
       </button>
     </div>`;
@@ -1242,8 +1357,8 @@
       ${ringkasHari ? `<p class="teks-redup">${esc(ringkasHari)}</p>` : ""}
       <p class="teks-redup">Ambil catatan langsung dari kalender OSDM ke Jejak Kinerja.</p>
       <div class="baris">
-        <button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="pindai-kalender">Pindai kalender OSDM → Impor</button>
-        <button type="button" class="jk-btn jk-btn-hint jk-btn-xs" data-aksi="toggle-besar">Bandingkan detail</button>
+        <button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="pindai-kalender" ${tipAttr("Pilih banyak catatan dari kalender OSDM sekaligus untuk disimpan ke Jejak Kinerja")}>Pindai kalender OSDM → Impor</button>
+        <button type="button" class="jk-btn jk-btn-hint jk-btn-xs" data-aksi="toggle-besar" ${tipAttr("Buka Jendela Besar untuk membandingkan data OSDM dan Jejak Kinerja")}>Bandingkan detail</button>
       </div>
     </div>`;
   }
@@ -1299,9 +1414,9 @@
           <p class="teks-sekunder potong">${esc(l.deskripsi)}</p>
         </div>
         <div class="kontrol-isi">
-          <button type="button" class="jk-btn jk-btn-white" data-aksi="sebelum" aria-label="Log sebelumnya" title="Log sebelumnya (Alt+←)">${IKON_KIRI}</button>
-          <button type="button" class="jk-btn jk-btn-blue" data-aksi="isi">Isi formulir</button>
-          <button type="button" class="jk-btn jk-btn-white" data-aksi="sesudah" aria-label="Log berikutnya" title="Log berikutnya (Alt+→)">${IKON_KANAN}</button>
+          <button type="button" class="jk-btn jk-btn-white" data-aksi="sebelum" aria-label="Log sebelumnya" ${tipAttr("Log sebelumnya (Alt+←)")}>${IKON_KIRI}</button>
+          <button type="button" class="jk-btn jk-btn-blue" data-aksi="isi" ${tipAttr("Isi formulir log OSDM yang terbuka dari catatan Jejak Kinerja tanpa menekan Simpan")}>Isi formulir</button>
+          <button type="button" class="jk-btn jk-btn-white" data-aksi="sesudah" aria-label="Log berikutnya" ${tipAttr("Log berikutnya (Alt+→)")}>${IKON_KANAN}</button>
         </div>
         <div class="pintasan-baris">
           <span class="pintasan-item"><kbd>Alt+F</kbd> isi</span>
@@ -1341,9 +1456,9 @@
         <div class="strip-sel"><span class="strip-label">Hanya tersimpan</span><strong class="strip-nilai">${ringkas.hanyaDb}</strong></div>
       </div>
       <div class="baris">
-        ${bisaImporRealisasi ? `<button type="button" class="jk-btn jk-btn-blue jk-btn-xs" data-aksi="impor-realisasi-tabel">Impor Realisasi ${esc(d.tw)} dari OSDM</button>` : ""}
-        ${belumAdaDb.length ? `<button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="tambah-rhk-gabung" ${keadaan.sedangImpor ? "disabled" : ""}>Tambah ${belumAdaDb.length} RHK baru</button>` : ""}
-        <button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="impor-rhk">Impor RHK dari tabel OSDM</button>
+        ${bisaImporRealisasi ? `<button type="button" class="jk-btn jk-btn-blue jk-btn-xs" data-aksi="impor-realisasi-tabel" ${tipAttr("Salin narasi realisasi dan tautan bukti triwulan aktif dari tabel OSDM ke Jejak Kinerja")}>Impor Realisasi ${esc(d.tw)} dari OSDM</button>` : ""}
+        ${belumAdaDb.length ? `<button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="tambah-rhk-gabung" ${tipAttr("Tambahkan RHK OSDM yang belum tercatat ke Rencana SKP Jejak Kinerja", keadaan.sedangImpor)} ${keadaan.sedangImpor ? "disabled" : ""}>Tambah ${belumAdaDb.length} RHK baru</button>` : ""}
+        <button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="impor-rhk" ${tipAttr("Ganti Rencana SKP aktif dengan daftar RHK yang terbaca di tabel OSDM")}>Impor RHK dari tabel OSDM</button>
       </div>
     </div>`;
   }
@@ -1466,9 +1581,9 @@
         : `<span class="jk-tag jk-tag-yellow">Perlu sinkron</span>`;
 
     const tombolUtama = !d.rencanaAktif
-      ? `<button type="button" class="jk-btn jk-btn-blue jk-btn-xs" data-aksi="rencana-impor-penuh" ${keadaan.sedangImpor ? "disabled" : ""}>Impor ${portalRencana.rhk.length} RHK ke ${esc(portalRencana.tahun)}</button>`
+      ? `<button type="button" class="jk-btn jk-btn-blue jk-btn-xs" data-aksi="rencana-impor-penuh" ${tipAttr("Simpan seluruh RHK, indikator, BerAKHLAK, dan lampiran dari OSDM sebagai Rencana SKP aktif", keadaan.sedangImpor)} ${keadaan.sedangImpor ? "disabled" : ""}>Impor ${portalRencana.rhk.length} RHK ke ${esc(portalRencana.tahun)}</button>`
       : jumlahPerlu > 0 || ringkas.bedaMetadata > 0
-        ? `<button type="button" class="jk-btn jk-btn-blue jk-btn-xs" data-aksi="rencana-sinkron-terpilih" ${keadaan.sedangImpor ? "disabled" : ""}>Sinkronkan Perubahan (${jumlahPerlu} RHK${ringkas.bedaMetadata ? `, ${ringkas.bedaMetadata} meta` : ""})</button>`
+        ? `<button type="button" class="jk-btn jk-btn-blue jk-btn-xs" data-aksi="rencana-sinkron-terpilih" ${tipAttr("Perbarui hanya RHK dan metadata yang berbeda atau baru tanpa mengarsipkan versi lama", keadaan.sedangImpor)} ${keadaan.sedangImpor ? "disabled" : ""}>Sinkronkan Perubahan (${jumlahPerlu} RHK${ringkas.bedaMetadata ? `, ${ringkas.bedaMetadata} meta` : ""})</button>`
         : "";
 
     const daftarRingkas = items.length
@@ -1510,7 +1625,7 @@
       </div>
       <div class="baris">
         ${tombolUtama}
-        <button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="toggle-besar">Bandingkan &amp; Pilih</button>
+        <button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="toggle-besar" ${tipAttr("Buka Jendela Besar untuk memilih RHK, indikator, dan metadata satu per satu")}>Bandingkan &amp; Pilih</button>
       </div>
     </div>
     ${portalRencana.dariEvalPeriodik ? `<div class="jk-callout jk-callout-yellow"><div class="jk-callout-isi">Terbaca dari Evaluasi Periodik (mungkin hanya memuat sebagian RHK triwulan tanpa BerAKHLAK &amp; Lampiran). Buka <strong>Rencana SKP</strong> di OSDM untuk impor paling lengkap.</div></div>` : ""}
@@ -1527,6 +1642,13 @@
     const terpilihRhk = items.filter((it, i) => rhkTerpilih(it, i));
     const terpilihMeta = metadata.filter((m) => metaTerpilih(m));
 
+    const metadataTersaring = metadata.filter((m) => {
+      if (keadaan.rencanaFilter === "perlu") return Boolean(m.berbeda);
+      if (keadaan.rencanaFilter === "hanyaPortal") return Boolean(m.osdm && !m.jk);
+      if (keadaan.rencanaFilter === "hanyaDb") return Boolean(!m.osdm && m.jk);
+      return true;
+    });
+
     const tersaring = items.filter((it) => {
       if (keadaan.rencanaFilter === "perlu") return it.status === "beda" || it.status === "hanyaPortal";
       if (keadaan.rencanaFilter === "hanyaPortal") return it.status === "hanyaPortal";
@@ -1534,7 +1656,7 @@
       return true;
     });
 
-    const metaRows = metadata
+    const metaRows = metadataTersaring
       .map(
         (m) => `<tr class="${m.berbeda ? "baris-beda" : ""}">
           <td class="kol-pilih">
@@ -1549,7 +1671,8 @@
       )
       .join("");
 
-    const kartuMeta = `<div class="real-kartu-besar">
+    const kartuMeta = metadataTersaring.length
+      ? `<div class="real-kartu-besar">
       <div class="baris antara">
         <div class="baris-ketat">
           <strong>Identitas, Perilaku BerAKHLAK &amp; Lampiran</strong>
@@ -1568,7 +1691,8 @@
           <tbody>${metaRows}</tbody>
         </table>
       </div>
-    </div>`;
+    </div>`
+      : "";
 
     const kartuRhk = tersaring.length
       ? tersaring
@@ -1625,15 +1749,19 @@
             </div>`;
           })
           .join("")
-      : `<div class="kartu-tanpa-isi"><p class="teks-redup">Tidak ada RHK yang cocok dengan filter ini.</p></div>`;
+      : !metadataTersaring.length
+        ? `<div class="kartu-tanpa-isi"><p class="teks-redup">${keadaan.rencanaFilter === "perlu" ? "Semua data Rencana SKP sudah sama antara Portal OSDM dan Jejak Kinerja." : "Tidak ada data Rencana SKP yang cocok dengan filter ini."}</p></div>`
+        : "";
 
-    const bisaSinkron = terpilihRhk.length > 0 || terpilihMeta.length > 0;
+    const adaTerpilih = terpilihRhk.length > 0 || terpilihMeta.length > 0;
+    const adaPerlu = items.some((it) => it.status === "beda" || it.status === "hanyaPortal") || metadata.some((m) => m.berbeda);
+    const bisaSinkron = adaTerpilih;
     const tombolAksi = d.rencanaAktif
       ? `<div class="baris-ketat">
-          <button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="rencana-impor-penuh" ${keadaan.sedangImpor ? "disabled" : ""}>Impor Ulang Penuh</button>
-          <button type="button" class="jk-btn jk-btn-blue jk-btn-xs" data-aksi="rencana-sinkron-terpilih" ${!bisaSinkron || keadaan.sedangImpor ? "disabled" : ""}>Sinkronkan Terpilih (${terpilihRhk.length} RHK${terpilihMeta.length ? `, ${terpilihMeta.length} meta` : ""})</button>
+          <button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="rencana-impor-penuh" ${tipAttr("Ganti seluruh Rencana SKP tahun ini dengan data dari OSDM (versi lama diarsipkan)", keadaan.sedangImpor)} ${keadaan.sedangImpor ? "disabled" : ""}>Impor Semua</button>
+          <button type="button" class="jk-btn jk-btn-blue jk-btn-xs" data-aksi="rencana-sinkron-terpilih" ${tipAttr("Perbarui hanya RHK dan metadata yang dicentang tanpa mengarsipkan versi lama", !bisaSinkron || keadaan.sedangImpor)} ${!bisaSinkron || keadaan.sedangImpor ? "disabled" : ""}>Impor Terpilih</button>
         </div>`
-      : `<button type="button" class="jk-btn jk-btn-blue jk-btn-xs" data-aksi="rencana-impor-penuh" ${keadaan.sedangImpor ? "disabled" : ""}>Impor ${portalRencana.rhk.length} RHK ke ${esc(portalRencana.tahun)}</button>`;
+      : `<button type="button" class="jk-btn jk-btn-blue jk-btn-xs" data-aksi="rencana-impor-penuh" ${tipAttr("Simpan seluruh RHK, indikator, BerAKHLAK, dan lampiran dari OSDM sebagai Rencana SKP aktif", keadaan.sedangImpor)} ${keadaan.sedangImpor ? "disabled" : ""}>Impor ${portalRencana.rhk.length} RHK ke ${esc(portalRencana.tahun)}</button>`;
 
     return `<div class="toolbar-besar">
       <div class="baris-ketat">
@@ -1645,8 +1773,8 @@
             <option value="hanyaDb" ${keadaan.rencanaFilter === "hanyaDb" ? "selected" : ""}>Hanya di Jejak Kinerja</option>
           </select>
         </label>
-        <button type="button" class="jk-btn jk-btn-hint jk-btn-xs" data-aksi="rencana-pilih-perlu">Pilih beda/baru</button>
-        <button type="button" class="jk-btn jk-btn-hint jk-btn-xs" data-aksi="rencana-kosongkan">Kosongkan</button>
+        <button type="button" class="jk-btn ${adaPerlu ? "jk-btn-white" : "jk-btn-hint"} jk-btn-xs" data-aksi="rencana-pilih-perlu" ${tipAttr("Centang semua bagian yang berbeda atau baru dari OSDM", !adaPerlu)} ${!adaPerlu ? "disabled" : ""}>Pilih beda/baru</button>
+        <button type="button" class="jk-btn ${adaTerpilih ? "jk-btn-white" : "jk-btn-hint"} jk-btn-xs" data-aksi="rencana-kosongkan" ${tipAttr("Hapus semua centangan", !adaTerpilih)} ${!adaTerpilih ? "disabled" : ""}>Kosongkan</button>
       </div>
       ${tombolAksi}
     </div>
@@ -1670,6 +1798,7 @@
       await p.jalankan();
     } finally {
       keadaan.sedangImpor = false;
+      keadaan.progresImpor = null;
       keadaan.peringatanImpor = null;
       gambar();
     }
@@ -1686,8 +1815,7 @@
     const qtyRaw = String(form.kuantitas ?? "").trim();
     const kuantitas = !isHoliday && qtyRaw !== "" && !Number.isNaN(Number(qtyRaw)) ? Number(qtyRaw) : null;
     const satuan = !isHoliday && form.satuan ? form.satuan.slice(0, 50) : null;
-    const linkRaw = !isHoliday && form.linkBukti ? form.linkBukti.trim() : "";
-    const linkBukti = /^https:\/\//i.test(linkRaw) ? linkRaw.slice(0, 500) : null;
+    const linkBukti = !isHoliday ? tautanSah(form.linkBukti) : null;
     return {
       baris: {
         tanggal,
@@ -1766,8 +1894,7 @@
     const qtyNum = det && det.kuantitas !== undefined && det.kuantitas !== null && String(det.kuantitas).trim() !== "" && !Number.isNaN(Number(det.kuantitas)) ? Number(det.kuantitas) : null;
     const kuantitas = isHoliday ? null : det ? qtyNum : 1;
     const satuan = isHoliday ? null : det ? (det.satuan ? det.satuan.slice(0, 50) : null) : "Kegiatan";
-    const linkRaw = !isHoliday && det?.linkBukti ? det.linkBukti.trim() : "";
-    const linkBukti = /^https:\/\//i.test(linkRaw) ? linkRaw.slice(0, 500) : null;
+    const linkBukti = !isHoliday ? tautanSah(det?.linkBukti) : null;
     return {
       tanggal: det?.tanggal || e.tanggal,
       rhkId: rhkTerpilih,
@@ -1787,32 +1914,107 @@
     const dipilih = entri.filter((e) => e.terpilih);
     if (!dipilih.length) return info("Pilih minimal satu log untuk diimpor.");
 
+    const entriBaru = dipilih.filter((e) => !e.sudahAda || !e.duplikatId);
+    const entriPerbarui = dipilih.filter((e) => e.sudahAda && e.duplikatId);
     const barisSiap = dipilih.map((e) => ambilBarisKalenderLengkap(e, defaultRhkId));
     const kerjaTanpaRhk = barisSiap.filter((b) => !b.isHoliday && !b.rhkId).length;
-    const masihTerpotong = dipilih.filter((e) => !keadaan.detailPortalCache[e.portalId] && L.idLogKerjaDariEvent(e.portalId) && (L.indikasiTerpotongKalender(e.deskripsi) || /\.\.\.$|…$/.test(e.namaAktivitas))).length;
-    const detail = [
-      `Jumlah log terpilih: ${dipilih.length} entri`,
-      "Log duplikat di database dilewati otomatis.",
-    ];
+    const masihTerpotong = dipilih.filter(
+      (e) =>
+        !keadaan.detailPortalCache[e.portalId] &&
+        L.idLogKerjaDariEvent(e.portalId) &&
+        (L.indikasiTerpotongKalender(e.deskripsi) || /\.\.\.$|…$/.test(e.namaAktivitas)),
+    ).length;
+    const perbaruiTanpaDetail = entriPerbarui.some(
+      (e) => !e.isHoliday && (!e.portalId || !keadaan.detailPortalCache[e.portalId]),
+    );
+    const detail = [`Jumlah log terpilih: ${dipilih.length} entri`];
+    if (entriBaru.length > 0) detail.push(`Log baru (ditambahkan): ${entriBaru.length} log`);
+    if (entriPerbarui.length > 0) detail.push(`Log sudah ada (diperbarui dari OSDM): ${entriPerbarui.length} log`);
     if (kerjaTanpaRhk > 0) detail.push(`${kerjaTanpaRhk} log kerja akan berstatus Menunggu RHK (petakan di /log/petakan).`);
     if (masihTerpotong > 0) {
-      detail.push(`${masihTerpotong} entri belum diambil detail penuhnya (masih cuplikan kalender OSDM); Anda dapat menekan "Ambil detail utuh" sebelum mengimpor.`);
+      detail.push(
+        `${masihTerpotong} entri belum diambil detail penuhnya (masih cuplikan kalender OSDM); klik "Ambil detail utuh" sebelum mengimpor agar RHK, Output SKP, kuantitas, satuan, dan tautan bukti ikut terbawa.`,
+      );
     }
+    if (perbaruiTanpaDetail) {
+      detail.push(
+        "Untuk log yang sudah ada tetapi belum diambil detail utuhnya, hanya tanggal, aktivitas, deskripsi, dan RHK (bila dipilih) yang diperbarui agar kuantitas, satuan, dan tautan lama tidak kosong.",
+      );
+    }
+
+    const pesan =
+      entriPerbarui.length > 0 && entriBaru.length > 0
+        ? "Log baru akan disimpan dan log yang sudah ada akan diperbarui sesuai data OSDM, lalu ditandai sudah di portal."
+        : entriPerbarui.length > 0
+          ? "Data log terpilih yang sudah ada di Jejak Kinerja akan diperbarui sesuai data OSDM dan ditandai sudah di portal."
+          : "Data log terpilih dari kalender OSDM akan disimpan ke database Jejak Kinerja dan ditandai sudah di portal.";
 
     mintaKonfirmasiImpor({
       judul: "Impor Massal Log Kalender",
-      pesan: "Data log terpilih dari kalender OSDM akan disimpan ke database Jejak Kinerja dan ditandai sudah di portal.",
+      pesan,
       detail,
       labelYa: `Ya, Impor ${dipilih.length} Log`,
       jalankan: async () => {
-        const r = await kirim({ aksi: "imporLog", sumber: "kalender", baris: barisSiap });
-        if (!r.ok) return info(r.data?.galat || "Gagal mengimpor log kalender.");
+        let tersimpan = 0;
+        let diperbarui = 0;
+        let dilewatiDuplikat = 0;
+        let menungguRhk = 0;
+        let gagal = 0;
+        let galatPertama = "";
+
+        if (entriBaru.length > 0) {
+          const barisBaru = entriBaru.map((e) => ambilBarisKalenderLengkap(e, defaultRhkId));
+          const r = await kirim({ aksi: "imporLog", sumber: "kalender", baris: barisBaru });
+          if (!r.ok) {
+            gagal += entriBaru.length;
+            galatPertama = r.data?.galat || "Gagal mengimpor log baru.";
+          } else {
+            tersimpan += r.data?.tersimpan ?? 0;
+            dilewatiDuplikat += r.data?.dilewatiDuplikat ?? 0;
+            menungguRhk += r.data?.menungguRhk ?? 0;
+          }
+        }
+
+        if (entriPerbarui.length > 0) {
+          keadaan.progresImpor = { selesai: 0, total: entriPerbarui.length };
+          gambar();
+          for (const e of entriPerbarui) {
+            const baris = ambilBarisKalenderLengkap(e, defaultRhkId);
+            const adaDetail = Boolean(e.portalId && keadaan.detailPortalCache[e.portalId]);
+            const payload = {
+              aksi: "imporLog",
+              sumber: "kalender",
+              perbaruiId: e.duplikatId,
+              baris: [baris],
+            };
+            if (!adaDetail && !baris.isHoliday) {
+              payload.kolom = ["tanggal", "namaAktivitas", "deskripsi", ...(baris.rhkId ? ["rhkId"] : [])];
+            }
+            const r = await kirim(payload);
+            if (!r.ok) {
+              gagal++;
+              if (!galatPertama) galatPertama = r.data?.galat || "Gagal memperbarui log.";
+            } else {
+              diperbarui += r.data?.diperbarui ?? 1;
+              menungguRhk += r.data?.menungguRhk ?? 0;
+            }
+            keadaan.progresImpor.selesai++;
+            gambar();
+          }
+        }
+
+        if (tersimpan === 0 && diperbarui === 0 && gagal > 0) {
+          return info(galatPertama || "Gagal mengimpor log kalender.");
+        }
+
         keadaan.imporKalender = null;
         await muat(true);
-        const d = r.data || {};
-        const bagian = [`${d.tersimpan ?? 0} log diimpor`];
-        if (d.dilewatiDuplikat) bagian.push(`${d.dilewatiDuplikat} duplikat dilewati`);
-        if (d.menungguRhk) bagian.push(`${d.menungguRhk} Menunggu RHK (/log/petakan)`);
+        const bagian = [];
+        if (tersimpan > 0 || (!diperbarui && !gagal)) bagian.push(`${tersimpan} log diimpor`);
+        if (diperbarui > 0) bagian.push(`${diperbarui} log diperbarui`);
+        if (dilewatiDuplikat > 0) bagian.push(`${dilewatiDuplikat} duplikat dilewati`);
+        if (menungguRhk > 0) bagian.push(`${menungguRhk} Menunggu RHK (/log/petakan)`);
+        if (gagal > 0) bagian.push(`${gagal} gagal (${galatPertama})`);
         info(bagian.join(" · ") + ".");
       },
     });
@@ -2198,7 +2400,7 @@
     const jmlBaru = itemDipilih.filter((x) => x.status === "hanyaPortal").length;
 
     mintaKonfirmasiImpor({
-      judul: `Sinkronkan Rencana SKP ${tahun}`,
+      judul: `Impor Terpilih Rencana SKP ${tahun}`,
       pesan:
         "Perubahan RHK dan metadata terpilih akan disimpan in-place ke Rencana SKP aktif tanpa mengarsipkan versi lama (log harian & realisasi tetap terhubung).",
       detail: [
@@ -2208,7 +2410,7 @@
         ...(labelMeta.length ? [`Perbarui metadata: ${labelMeta.join(", ")}`] : []),
         ...(analisis.ringkas.hanyaDb ? [`${analisis.ringkas.hanyaDb} RHK hanya di Jejak Kinerja tidak akan dihapus.`] : []),
       ],
-      labelYa: "Ya, Sinkronkan",
+      labelYa: "Ya, Impor Terpilih",
       jalankan: async () => {
         const r = await kirim({
           aksi: "imporRhk",
@@ -2254,7 +2456,7 @@
       detail.push("Catatan: halaman Evaluasi Periodik triwulan mungkin hanya memuat sebagian RHK tahunan.");
     }
     mintaKonfirmasiImpor({
-      judul: "Impor Ulang Penuh Rencana SKP",
+      judul: "Impor Semua Rencana SKP",
       pesan: `Seluruh daftar RHK, indikator, pejabat penilai, perilaku kerja, dan lampiran dari OSDM akan disimpan sebagai Rencana SKP aktif tahun ${tahun}.`,
       detail,
       labelYa: `Ya, Impor ${portalRencana.rhk.length} RHK`,
@@ -2415,8 +2617,7 @@
     const a = el.dataset.aksi;
     if (a === "tutup") setPanel(false);
     else if (a === "tutup-info") {
-      keadaan.info = "";
-      gambar();
+      info("");
     } else if (a === "toggle-sinkron") {
       keadaan.sinkronBuka = !keadaan.sinkronBuka;
       gambar();
@@ -2493,6 +2694,11 @@
     } else if (a === "impor-pilih-baru" && keadaan.imporKalender) {
       keadaan.imporKalender.entri.forEach((x) => {
         x.terpilih = !x.sudahAda;
+      });
+      gambar();
+    } else if (a === "impor-pilih-semua" && keadaan.imporKalender) {
+      keadaan.imporKalender.entri.forEach((x) => {
+        x.terpilih = true;
       });
       gambar();
     } else if (a === "impor-kosongkan" && keadaan.imporKalender) {
@@ -2576,6 +2782,9 @@
     } else if (el.dataset.aksi === "rhk-impor-baris" && keadaan.imporKalender) {
       const target = keadaan.imporKalender.entri.find((x) => x.portalId === el.dataset.portalId);
       if (target) target.customRhkId = el.value;
+    } else if (el.dataset.aksi === "log-filter") {
+      keadaan.logFilter = el.value;
+      gambar();
     } else if (el.dataset.aksi === "real-filter") {
       keadaan.realFilter = el.value;
       gambar();
@@ -2607,9 +2816,39 @@
     }
   });
 
+  panel.addEventListener("mouseover", (e) => {
+    const el = e.target?.closest?.("[data-tip]");
+    if (el) jadwalkanTooltip(el, false);
+    else if (targetTooltip) sembunyikanTooltip();
+  });
+  panel.addEventListener("mouseout", (e) => {
+    if (!targetTooltip) return;
+    if (e.relatedTarget?.closest?.("[data-tip]") !== targetTooltip) sembunyikanTooltip();
+  });
+  panel.addEventListener("focusin", (e) => {
+    const el = e.target?.closest?.("[data-tip]");
+    if (el && el.matches(":focus-visible")) jadwalkanTooltip(el, true);
+  });
+  panel.addEventListener("focusout", sembunyikanTooltip);
+  panel.addEventListener("pointerdown", sembunyikanTooltip);
+  panel.addEventListener("scroll", sembunyikanTooltip, true);
+
   function info(teks) {
+    if (timerInfo) {
+      clearTimeout(timerInfo);
+      timerInfo = null;
+    }
     keadaan.info = teks;
     gambar();
+    if (teks) {
+      timerInfo = setTimeout(() => {
+        timerInfo = null;
+        if (keadaan.info === teks) {
+          keadaan.info = "";
+          gambar();
+        }
+      }, 6000);
+    }
   }
 
   function pindah(arah) {

@@ -77,14 +77,20 @@ export async function siapkanKonteksRealisasi(opsi: {
 
   // Bila tidak ada log pada periode ini, tidak perlu memanggil model (langsung dikosongkan).
   if (logRhk.length === 0) {
+    const periodeAkhir = periode === "TW4" || periode === "Tahunan";
     const itemKosong: ItemRealisasi = {
       rhkCode: targetRhk.code,
       narasi: "",
       kondisi: "dikosongkan",
       jejak: "Tidak ada log pada periode ini",
-      peringatan: [],
+      peringatan:
+        targetRhk.jenis === "Utama" && !periodeAkhir
+          ? [
+              `informatif: RHK Utama ${targetRhk.code} tidak memiliki log pada ${LABEL_PERIODE[periode]}. Jika memang tidak dijadwalkan pada periode ini, biarkan kosong atau tandai tidak aktif di Pohon Kinerja.`,
+            ]
+          : [],
       kekurangan:
-        targetRhk.jenis === "Utama"
+        targetRhk.jenis === "Utama" && periodeAkhir
           ? [`RHK Utama ${targetRhk.code} belum memiliki log di periode ini`]
           : [],
     };

@@ -459,6 +459,48 @@ describe("deteksi log harian dan penyaringan kalender", () => {
     expect(stat).toMatchObject({ totalPortalTw: 3, adaDiDbPortal: 1, belumDiDbPortal: 2, sinkron: false });
   });
 
+  it("membedakan kode kelas dan pertemuan pendek pada tanggal sama di samaAktivitas dan saringEventKalender", () => {
+    expect(
+      L.samaAktivitas(
+        "Melaksanakan perkuliahan tatap muka mata kuliah Pemrograman Komputer (Kelas A) (Pertemuan ke-5)",
+        "Melaksanakan perkuliahan tatap muka mata kuliah Pemrograman Komputer (Kelas D) (Pertemuan ke-5)",
+      ),
+    ).toBe(false);
+    expect(
+      L.samaAktivitas(
+        "Melaksanakan perkuliahan tatap muka mata kuliah Pemrograman Komputer (Kelas A) (Pertemuan ke-4)",
+        "Melaksanakan perkuliahan tatap muka mata kuliah Pemrograman Komputer (Kelas A) (Pertemuan ke-5)",
+      ),
+    ).toBe(false);
+    expect(L.samaAktivitas("Mengajar Statistika kelas B", "Mengajar Statistika kelas C")).toBe(false);
+
+    const events = [
+      {
+        id: "kerja_1",
+        name: "Melaksanakan perkuliahan tatap muka mata kuliah Pemrograman Komputer (Kelas A) (Pertemuan ke-5)",
+        date: "2026-09-08",
+        type: "event",
+      },
+      {
+        id: "kerja_2",
+        name: "Melaksanakan perkuliahan tatap muka mata kuliah Pemrograman Komputer (Kelas D) (Pertemuan ke-5)",
+        date: "2026-09-08",
+        type: "event",
+      },
+    ];
+    const db = [
+      {
+        id: "db-1",
+        tanggal: "2026-09-08",
+        namaAktivitas: "Melaksanakan perkuliahan tatap muka mata kuliah Pemrograman Komputer (Kelas A) (Pertemuan ke-5)",
+        diinputPortalAt: "2026-09-08",
+      },
+    ];
+    const saring = L.saringEventKalender(events, db);
+    expect(saring.find((e) => e.portalId === "kerja_1")).toMatchObject({ sudahAda: true, duplikatId: "db-1" });
+    expect(saring.find((e) => e.portalId === "kerja_2")).toMatchObject({ sudahAda: false, duplikatId: null });
+  });
+
   it("memprioritaskan label optgroup saat mencocokkan indikator generik antar RHK berbeda", () => {
     const daftarRhk = [
       { id: "r-rps", code: "T-1", title: "Tim Penyusun Rencana Pembelajaran Semester (RPS) PS Sarjana", indikator: ["Laporan Kegiatan"] },

@@ -236,23 +236,29 @@ const STOPWORDS_AKTIVITAS = new Set([
   "oleh", "bagi", "atas", "tentang", "melalui", "secara", "para", "ini", "itu",
 ]);
 
+const STOPWORDS_PEMBEDA = new Set([
+  ...STOPWORDS_AKTIVITAS,
+  "di", "ke", "se", "nya",
+]);
+
 function kata(s: string): Set<string> {
   return new Set(s.toLowerCase().split(/[^a-z0-9]+/).filter((k) => k.length >= 3));
 }
 
-function kataBermakna(setKata: Set<string>): Set<string> {
+function tokenPembeda(s: string): Set<string> {
+  const semua = s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
   const saring = new Set<string>();
-  for (const k of setKata) {
-    if (!STOPWORDS_AKTIVITAS.has(k)) saring.add(k);
+  for (const k of semua) {
+    if (!STOPWORDS_PEMBEDA.has(k)) saring.add(k);
   }
-  return saring.size ? saring : setKata;
+  return saring.size ? saring : new Set(semua);
 }
 
 /** Duplikat: tanggal sama dan aktivitas sama, atau ≥ 70% kata sama tanpa kata pembeda unik di kedua pihak. */
 export function adaDuplikat(e: { tanggal: string | null; namaAktivitas: string }, ada: { tanggal: string; nama_aktivitas: string }[]): boolean {
   if (!e.tanggal) return false;
   const a = kata(e.namaAktivitas);
-  const aBermakna = kataBermakna(a);
+  const aPembeda = tokenPembeda(e.namaAktivitas);
   return ada.some((l) => {
     if (l.tanggal !== e.tanggal) return false;
     if (l.nama_aktivitas.trim().toLowerCase() === e.namaAktivitas.trim().toLowerCase()) return true;
@@ -261,11 +267,11 @@ export function adaDuplikat(e: { tanggal: string | null; namaAktivitas: string }
     let sama = 0;
     for (const k of a) if (b.has(k)) sama++;
     if (sama / Math.max(a.size, b.size) < 0.7) return false;
-    const bBermakna = kataBermakna(b);
+    const bPembeda = tokenPembeda(l.nama_aktivitas);
     let hanyaA = 0;
     let hanyaB = 0;
-    for (const k of aBermakna) if (!bBermakna.has(k)) hanyaA++;
-    for (const k of bBermakna) if (!aBermakna.has(k)) hanyaB++;
+    for (const k of aPembeda) if (!bPembeda.has(k)) hanyaA++;
+    for (const k of bPembeda) if (!aPembeda.has(k)) hanyaB++;
     return !(hanyaA > 0 && hanyaB > 0);
   });
 }

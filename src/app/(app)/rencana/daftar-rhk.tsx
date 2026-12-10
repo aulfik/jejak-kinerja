@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Pencil, Search } from "lucide-react";
 import { Tag, inputClass } from "@/components/notion/ui";
 import { IsianFolder } from "@/components/isian-folder";
-import { saringRhk, type FilterJenisRhk } from "@/lib/rencana";
+import { adalahPotonganJudul, judulTampilRhk, saringRhk, type FilterJenisRhk } from "@/lib/rencana";
 
 export interface ItemRhkDaftar {
   id: string;
@@ -46,16 +47,74 @@ export function DaftarRhk({
   cariAwal?: string;
   jenisAwal?: FilterJenisRhk;
 }) {
+  const router = useRouter();
   const [cari, setCari] = useState(cariAwal);
   const [jenis, setJenis] = useState<FilterJenisRhk>(jenisAwal);
+  const [judulLokal, setJudulLokal] = useState<Record<string, string>>({});
+  const [editId, setEditId] = useState<string | null>(null);
+  const [nilaiJudul, setNilaiJudul] = useState("");
+  const [menyimpanJudul, setMenyimpanJudul] = useState(false);
+  const [galatJudul, setGalatJudul] = useState<string | null>(null);
+
+  const daftarDenganLokal = useMemo(
+    () =>
+      daftarRhk.map((r) =>
+        judulLokal[r.id] !== undefined ? { ...r, short_title: judulLokal[r.id] } : r,
+      ),
+    [daftarRhk, judulLokal],
+  );
 
   const hitungan = useMemo(() => {
-    const utama = daftarRhk.filter((r) => (r.jenis ?? "").toLowerCase() === "utama").length;
-    const tambahan = daftarRhk.filter((r) => (r.jenis ?? "").toLowerCase() === "tambahan").length;
-    return { semua: daftarRhk.length, Utama: utama, Tambahan: tambahan };
-  }, [daftarRhk]);
+    const utama = daftarDenganLokal.filter((r) => (r.jenis ?? "").toLowerCase() === "utama").length;
+    const tambahan = daftarDenganLokal.filter((r) => (r.jenis ?? "").toLowerCase() === "tambahan").length;
+    return { semua: daftarDenganLokal.length, Utama: utama, Tambahan: tambahan };
+  }, [daftarDenganLokal]);
 
-  const tampil = useMemo(() => saringRhk(daftarRhk, cari, jenis), [daftarRhk, cari, jenis]);
+  const tampil = useMemo(() => saringRhk(daftarDenganLokal, cari, jenis), [daftarDenganLokal, cari, jenis]);
+
+  function mulaiEditJudul(r: ItemRhkDaftar) {
+    setEditId(r.id);
+    setNilaiJudul(adalahPotonganJudul(r.title, r.short_title) ? "" : (r.short_title ?? ""));
+    setGalatJudul(null);
+  }
+
+  function batalEditJudul() {
+    setEditId(null);
+    setNilaiJudul("");
+    setGalatJudul(null);
+  }
+
+  async function simpanJudulSingkat(e: React.FormEvent, rId: string) {
+    e.preventDefault();
+    const bersih = nilaiJudul.replace(/\s+/g, " ").trim();
+    if (!bersih) {
+      setGalatJudul("Judul singkat wajib diisi.");
+      return;
+    }
+    setMenyimpanJudul(true);
+    setGalatJudul(null);
+    try {
+      const res = await fetch(`/api/rhk/${rId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ shortTitle: bersih }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setGalatJudul(data.galat ?? "Gagal menyimpan judul singkat.");
+        return;
+      }
+      const tersimpan = (data.shortTitle as string | undefined) ?? bersih;
+      setJudulLokal((prev) => ({ ...prev, [rId]: tersimpan }));
+      setEditId(null);
+      setNilaiJudul("");
+      router.refresh();
+    } catch {
+      setGalatJudul("Koneksi terputus. Coba lagi.");
+    } finally {
+      setMenyimpanJudul(false);
+    }
+  }
 
   function ubahCari(nilai: string) {
     setCari(nilai);
@@ -128,17 +187,67 @@ export function DaftarRhk({
         </div>
       ) : (
         <div className="space-y-3">
-          {tampil.map((r) => (
-            <div
-              key={r.id}
-              className="rounded-lg border border-slate-200 bg-white p-4 transition-colors hover:border-slate-300"
-            >
-              <div className="flex flex-wrap items-baseline gap-2">
-                <Tag color={r.jenis === "Tambahan" ? "orange" : "default"}>{r.code}</Tag>
-                <span className="font-semibold text-[14px] text-slate-800">{r.short_title || r.title}</span>
-              </div>
+          {tampil.map((r) => {
+            const { utama, subjudul } = judulTampilRhk(r.title, r.short_title);
+            const sedangEdit = editId === r.id;
+            return (
+              <div
+                key={r.id}
+                className="rounded-lg border border-slate-200 bg-white p-4 transition-colors hover:border-slate-300"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-2">
+                    <Tag color={r.jenis === "Tambahan" ? "orange" : "default"}>{r.code}</Tag>
+                    <span className="font-semibold text-[14px] leading-snug text-slate-800">{utama}</span>
+                  </div>
+                  {!sedangEdit && (
+                    <button
+                      type="button"
+                      onClick={() => mulaiEditJudul(r)}
+                      aria-label={`Ubah judul singkat ${r.code}`}
+                      className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-200 px-2 py-0.5 text-[11.5px] text-slate-600 hover:bg-slate-50"
+                    >
+                      <Pencil className="size-3" aria-hidden />
+                      <span>{subjudul ? "Ubah judul singkat" : "Buat judul singkat"}</span>
+                    </button>
+                  )}
+                </div>
 
-              {r.title && r.title !== r.short_title && <p className="mt-1 text-[13px] text-slate-700">{r.title}</p>}
+                {sedangEdit && (
+                  <form onSubmit={(e) => simpanJudulSingkat(e, r.id)} className="mt-2 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        value={nilaiJudul}
+                        maxLength={100}
+                        onChange={(e) => setNilaiJudul(e.target.value)}
+                        placeholder="Judul singkat, mis. Pembelajaran Mata Kuliah"
+                        aria-label={`Judul singkat ${r.code}`}
+                        disabled={menyimpanJudul}
+                        className={`${inputClass} h-8 max-w-md flex-1 text-[13px]`}
+                        autoFocus
+                      />
+                      <button
+                        type="submit"
+                        disabled={menyimpanJudul}
+                        className="rounded bg-blue-600 px-2.5 py-1 text-[12px] font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                      >
+                        {menyimpanJudul ? "Menyimpan…" : "Simpan"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={batalEditJudul}
+                        disabled={menyimpanJudul}
+                        className="rounded border border-slate-200 px-2.5 py-1 text-[12px] text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                      >
+                        Batal
+                      </button>
+                    </div>
+                    {galatJudul && <p className="text-[12px] text-red-600">{galatJudul}</p>}
+                  </form>
+                )}
+
+                {subjudul && <p className="mt-1 text-[13px] text-slate-700">{subjudul}</p>}
 
               {r.indikator && r.indikator.length > 0 && (
                 <div className="mt-2 space-y-1">
@@ -171,8 +280,9 @@ export function DaftarRhk({
                   petunjukKosong="Belum ada folder bukti. Log tanpa tautan akan memakai folder utama."
                 />
               </div>
-            </div>
-          ))}
+              </div>
+            );
+          })}
         </div>
       )}
     </>

@@ -15,6 +15,7 @@ import { Pill, Tag, inputClass } from "@/components/notion/ui";
 import { TombolSalin } from "@/components/tombol-salin";
 import { tautanBukti, teksBukti } from "@/lib/bukti";
 import { LABEL_PERIODE } from "@/lib/periode";
+import { judulTampilRhk } from "@/lib/rencana";
 import {
   DAFTAR_TW,
   susunPohon,
@@ -173,7 +174,7 @@ export function PohonKinerja({
                               {r.totalLog > 0 ? `${r.totalLog} log · ${r.totalVolume} ${r.satuan}` : "Belum ada log"}
                             </Tag>
                           </span>
-                          <span className="mt-1 block text-[14px] font-semibold leading-snug text-slate-800">{r.short_title || r.title}</span>
+                          <span className="mt-1 block text-[14px] font-semibold leading-snug text-slate-800">{judulTampilRhk(r.title, r.short_title).utama}</span>
                           {r.target_deskripsi && <span className="mt-0.5 block text-[12px] text-slate-600">Target: {r.target_deskripsi}</span>}
                         </span>
                         <ChevronDown className={`mt-1 size-4 shrink-0 text-slate-500 transition-transform ${buka ? "" : "-rotate-90"}`} aria-hidden />

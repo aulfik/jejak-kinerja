@@ -305,16 +305,22 @@
     "oleh", "bagi", "atas", "tentang", "melalui", "secara", "para", "ini", "itu",
   ]);
 
+  const STOPWORDS_PEMBEDA = new Set([
+    ...STOPWORDS_AKTIVITAS,
+    "di", "ke", "se", "nya",
+  ]);
+
   function kataPanjang(s) {
     return new Set(normal(s).split(" ").filter((k) => k.length >= 3));
   }
 
-  function kataBermakna(setKata) {
+  function tokenPembeda(s) {
+    const semua = String(s || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
     const saring = new Set();
-    setKata.forEach((k) => {
-      if (!STOPWORDS_AKTIVITAS.has(k)) saring.add(k);
+    semua.forEach((k) => {
+      if (!STOPWORDS_PEMBEDA.has(k)) saring.add(k);
     });
-    return saring.size ? saring : setKata;
+    return saring.size ? saring : new Set(semua);
   }
 
   /** Selaras dengan adaDuplikat di backend: sama persis atau ≥ 70% kata sama tanpa kata pembeda unik di kedua pihak. */
@@ -331,8 +337,8 @@
       if (kb.has(k)) sama++;
     });
     if (sama / Math.max(ka.size, kb.size) < 0.7) return false;
-    const kab = kataBermakna(ka);
-    const kbb = kataBermakna(kb);
+    const kab = tokenPembeda(a);
+    const kbb = tokenPembeda(b);
     let hanyaA = 0;
     let hanyaB = 0;
     kab.forEach((k) => {

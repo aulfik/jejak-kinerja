@@ -166,22 +166,20 @@
 }
 
 .toast-status {
-  position: sticky;
-  bottom: 0;
-  z-index: 3;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 10px;
-  margin-top: auto;
+  margin: 0 14px 8px;
+  padding: 7px 10px;
   border-radius: 6px;
   border: 1px solid var(--jk-blue-border);
   background: var(--jk-blue-bg);
   color: var(--jk-blue-text);
   font-size: 12px;
   line-height: 1.4;
-  box-shadow: var(--jk-shadow-md);
+  box-shadow: var(--jk-shadow-xs);
   animation: jk-toast-in 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
@@ -263,6 +261,8 @@
 
 /* Blok datar & kartu aktif */
 .kartu-log-aktif {
+  min-width: 0;
+  overflow: hidden;
   background: var(--jk-bg-surface);
   border: 1px solid var(--jk-border-cell);
   border-radius: 8px;
@@ -510,8 +510,18 @@ kbd {
 /* Pratinjau impor kalender (ringkas & besar) */
 .filter-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px;
+}
+
+.filter-grid > * {
+  min-width: 0;
+}
+
+.filter-grid .jk-select,
+.label-isian .jk-select {
+  width: 100%;
+  min-width: 0;
 }
 
 .filter-grid label {
@@ -823,6 +833,8 @@ kbd {
 
 /* Label isian inline */
 .label-isian {
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -848,4 +860,27 @@ code {
   padding: 1px 4px;
   border-radius: 4px;
   background: var(--jk-bg-hover);
+}
+
+/* Tooltip kustom Shadow DOM (position: fixed agar tidak terpotong overflow panel) */
+.jk-tooltip {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 2147483647;
+  max-width: 260px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: var(--jk-text-strong);
+  color: var(--jk-bg);
+  font-family: var(--jk-font-sans);
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+  word-break: break-word;
+  box-shadow: var(--jk-shadow-lg);
+  pointer-events: none;
+  animation: jk-fade-in 120ms ease-out both;
 }
