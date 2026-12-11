@@ -26,7 +26,7 @@ function perluProteksiCsrf(request: NextRequest): boolean {
   return true;
 }
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   if (perluProteksiCsrf(request) && !periksaCsrfOrigin(request)) {
     return NextResponse.json(
       { galat: "Permintaan lintas asal (CSRF) ditolak." },

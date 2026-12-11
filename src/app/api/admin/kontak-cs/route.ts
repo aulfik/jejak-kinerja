@@ -48,7 +48,7 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ galat: error.message || "Gagal menyimpan kontak CS." }, { status: 500 });
   }
 
-  revalidateTag("kontak-cs");
+  revalidateTag("kontak-cs", { expire: 0 });
   revalidatePath("/selamat-datang");
   revalidatePath("/kontak");
   revalidatePath("/admin/pengaturan");

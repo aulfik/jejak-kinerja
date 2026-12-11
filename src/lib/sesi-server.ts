@@ -24,7 +24,7 @@ export const serverSupabase = cache(createClient);
 /**
  * Ambil identitas ringkas pengguna pada Server Component.
  * Memakai getClaims() (verifikasi JWT lokal via JWKS di Supabase Cloud; jatuh ke getUser() pada HS256 lokal)
- * sehingga tidak mengulang round-trip ke server Auth setelah middleware.ts memvalidasi sesi.
+ * sehingga tidak mengulang round-trip ke server Auth setelah proxy.ts memvalidasi sesi.
  */
 export const ambilUserCached = cache(async (): Promise<IdentitasSesi | null> => {
   const supabase = await serverSupabase();

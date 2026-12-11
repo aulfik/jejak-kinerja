@@ -10,7 +10,7 @@ Dokumen ini adalah referensi teknis menyeluruh mengenai arsitektur, struktur kod
 
 | Lapisan | Teknologi | Catatan Implementasi |
 |---|---|---|
-| **Framework Web & API** | Next.js `15.5` (App Router), React `19.2`, TypeScript `5` | 120 rute statis/dinamis, Server Components, Server-Sent Events (SSE) |
+| **Framework Web & API** | Next.js `16.5` (App Router), React `19.2`, TypeScript `5` | 128 rute statis/dinamis, Server Components, Server-Sent Events (SSE) |
 | **Gaya & UI** | Tailwind CSS `4`, `lucide-react` | Tema terang & gelap (`public/tema.js`), komponen Notion-style di `src/components/notion/` |
 | **Basis Data & Auth** | Supabase (PostgreSQL, Auth OTP & Google OAuth, RLS) | `@supabase/ssr` & `@supabase/supabase-js`, 43 berkas migrasi di `supabase/migrations/` |
 | **Validasi Skema** | Zod `4.6` | Validasi masukan HTTP, skema Structured Outputs AI, skema MCP tools |
@@ -82,7 +82,7 @@ Dokumen ini adalah referensi teknis menyeluruh mengenai arsitektur, struktur kod
 | `src/lib/` | Logika bisnis murni (diuji Vitest) dan modul server (`*-server.ts`) |
 | `src/lib/ai/` | Orkestrator AI (`klien.ts`), skema prompt (`impor.ts`, `log.ts`, `realisasi.ts`, `revisi.ts`, `skill.ts`, `konversi.ts`, `palsu.ts`) |
 | `src/lib/__tests__/` | Pengujian unit modul inti & utilitas murni |
-| `src/middleware.ts` | Penyegar sesi Supabase untuk rute non-statis; mengecualikan `/api/*`, `/.well-known/*`, `/llms.txt`, dan halaman publik |
+| `src/proxy.ts` | Penyegar sesi Supabase untuk rute non-statis; mengecualikan `/api/*`, `/.well-known/*`, `/llms.txt`, dan halaman publik |
 | `prompts/` | `SOUL.md`, `skills/*/SKILL.md` (8 skill), dan `referensi/` (`aturan-permen.md`, `jf-dosen.md`, `peran-asn-umum.md`, `pola-narasi.md`, `struktur-rencana-skp.md`) |
 | `konten/bantuan/` | 10 artikel Markdown Pusat Bantuan (`/bantuan/[slug]`) |
 | `supabase/migrations/` | 43 berkas SQL migrasi skema, indeks, trigger, RLS, dan RPC `security definer` |
