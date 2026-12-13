@@ -29,7 +29,7 @@ Menghubungkan akun Google Drive memudahkan pencatatan bukti dukung tanpa mengung
 
 Bagi pengguna yang memakai asisten AI eksternal (seperti Claude Desktop, Cursor, Antigravity, atau ChatGPT MCP) maupun skrip otomasi:
 
-- **Server MCP (`/api/mcp`)**: mendukung **OAuth 2.1 + PKCE + Dynamic Client Registration** (`scope` `baca` atau `tulis`) serta **Bearer Token** statis berawalan `jk_mcp_` yang bisa dibuat dan dicabut di kartu MCP, lengkap dengan jejak log audit MCP dan konfirmasi `SOUL.md` (`konfirmasiPengguna: true`).
+- **Server MCP (`/api/mcp`)**: mendukung **OAuth 2.1 + PKCE + Dynamic Client Registration** (`scope` `baca` atau `tulis`) serta **Bearer Token** statis berawalan `jk_mcp_` yang bisa dibuat dan dicabut di kartu MCP, lengkap dengan jejak log audit MCP dan konfirmasi `SOUL.md` (`konfirmasiPengguna: true`). Lihat langkah pemasangan dan prompt siap pakai per agen AI di [Panduan Server MCP untuk Agen AI](/bantuan/18-panduan-mcp-asisten-ai).
 - **Outbound Webhook**: daftarkan URL HTTPS tujuan di kartu Webhook untuk menerima notifikasi peristiwa `log.tersimpan`, `log.diperbarui`, atau `realisasi.tersimpan` secara waktu nyata, diverifikasi menggunakan header HMAC-SHA256 `X-Jejak-Signature`.
 
 Baca juga panduan [Ekstensi pengisi portal e-Kinerja](/bantuan/07-ekstensi-portal) untuk sinkronisasi langsung dengan portal OSDM.

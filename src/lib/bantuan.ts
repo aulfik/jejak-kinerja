@@ -23,6 +23,7 @@ const KATEGORI_ARTIKEL: Record<string, KategoriBantuan> = {
   "07-ekstensi-portal": "ekstensi",
   "13-bukti-dukung-skp-google-drive": "ekstensi",
   "16-integrasi-telegram-drive-mcp": "ekstensi",
+  "18-panduan-mcp-asisten-ai": "ekstensi",
   "06-kredit-dan-paket": "akun",
   "09-privasi-data": "akun",
   "10-faq": "akun",
@@ -81,8 +82,9 @@ const PETA_TERKAIT: Record<string, readonly string[]> = {
   "13-bukti-dukung-skp-google-drive": ["16-integrasi-telegram-drive-mcp", "09-privasi-data", "/bantuan/istilah"],
   "14-pohon-kinerja-dan-arsip": ["02-impor-rencana-skp", "05-realisasi", "08-pergantian-tahun"],
   "15-impor-log-dan-petakan-rhk": ["04-log-dan-salin-berurutan", "02-impor-rencana-skp", "08-pergantian-tahun"],
-  "16-integrasi-telegram-drive-mcp": ["/fitur/telegram", "/fitur/mcp", "07-ekstensi-portal"],
+  "16-integrasi-telegram-drive-mcp": ["18-panduan-mcp-asisten-ai", "/fitur/mcp", "07-ekstensi-portal"],
   "17-pengaturan-asisten-dan-byok": ["03-mencatat-kegiatan", "06-kredit-dan-paket", "09-privasi-data"],
+  "18-panduan-mcp-asisten-ai": ["16-integrasi-telegram-drive-mcp", "/fitur/mcp", "17-pengaturan-asisten-dan-byok"],
 };
 
 const TAUTAN_STATIS: Record<string, TautanTerkait> = {

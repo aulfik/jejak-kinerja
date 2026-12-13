@@ -29,6 +29,34 @@ describe("uraiMarkdown", () => {
     });
     expect(b.filter((x) => x.t === "gambar")).toHaveLength(2);
   });
+
+  it("mengurai blok kode berpagar (prompt, bash, tanpa bahasa, serta pagar belum tertutup)", () => {
+    const b = uraiMarkdown(
+      [
+        "Pengantar.",
+        "",
+        "```prompt",
+        "Baris prompt satu",
+        "# Bukan heading",
+        "- Bukan daftar",
+        "```",
+        "",
+        "```bash",
+        "agy mcp add jejak-kinerja https://jejakkinerja.id/api/mcp",
+        "```",
+        "",
+        "```",
+        "teks polos",
+      ].join("\n"),
+    );
+
+    expect(b).toEqual([
+      { t: "paragraf", v: [{ t: "teks", v: "Pengantar." }] },
+      { t: "kode", bahasa: "prompt", isi: "Baris prompt satu\n# Bukan heading\n- Bukan daftar" },
+      { t: "kode", bahasa: "bash", isi: "agy mcp add jejak-kinerja https://jejakkinerja.id/api/mcp" },
+      { t: "kode", isi: "teks polos" },
+    ]);
+  });
 });
 
 describe("uraiInline", () => {
@@ -52,5 +80,6 @@ describe("pembantu", () => {
   it("slug dan teks polos", () => {
     expect(slug("Kredit & Paket?")).toBe("kredit-paket");
     expect(teksPolos("## Judul\n**tebal** ![Alt gambar](/bantuan/uji.webp) [tautan](/x)")).toBe("Judul tebal Alt gambar tautan");
+    expect(teksPolos("```prompt\nPasang MCP\n```\n```bash\necho ok\n```")).toBe("Pasang MCP echo ok");
   });
 });

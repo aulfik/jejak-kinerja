@@ -14,7 +14,8 @@ export type Blok =
   | { t: "paragraf"; v: Inline[] }
   | { t: "daftar"; urut: boolean; butir: Inline[][] }
   | { t: "catatan"; v: Inline[] }
-  | { t: "gambar"; alt: string; src: string; keterangan?: string };
+  | { t: "gambar"; alt: string; src: string; keterangan?: string }
+  | { t: "kode"; bahasa?: string; isi: string };
 
 export function slug(teks: string): string {
   return teks
@@ -50,6 +51,7 @@ export function uraiMarkdown(md: string): Blok[] {
   const baris = md.replace(/\r\n/g, "\n").split("\n");
   let para: string[] = [];
   let daftar: { urut: boolean; butir: string[] } | null = null;
+  let kode: { bahasa?: string; baris: string[] } | null = null;
   const tutup = () => {
     if (para.length) blok.push({ t: "paragraf", v: uraiInline(para.join(" ")) });
     para = [];
@@ -58,6 +60,21 @@ export function uraiMarkdown(md: string): Blok[] {
   };
   for (const b of baris) {
     const t = b.trim();
+    if (kode) {
+      if (/^```\s*$/.test(t)) {
+        blok.push({ t: "kode", ...(kode.bahasa ? { bahasa: kode.bahasa } : {}), isi: kode.baris.join("\n") });
+        kode = null;
+      } else {
+        kode.baris.push(b);
+      }
+      continue;
+    }
+    const pagar = /^```([a-z0-9_-]*)\s*$/i.exec(t);
+    if (pagar) {
+      tutup();
+      kode = { bahasa: pagar[1] ? pagar[1].toLowerCase() : undefined, baris: [] };
+      continue;
+    }
     const imgMatch = /^!\[([^\]]*)\]\((\/bantuan\/[a-z0-9._/-]+\.(?:png|webp|jpg|jpeg))(?:\s+"([^"]*)")?\)$/i.exec(t);
     const img = imgMatch && !imgMatch[2].includes("..") ? imgMatch : null;
     const j = /^(#{2,3})\s+(.*)$/.exec(b);
@@ -100,6 +117,10 @@ export function uraiMarkdown(md: string): Blok[] {
       para.push(b.trim());
     }
   }
+  if (kode) {
+    blok.push({ t: "kode", ...(kode.bahasa ? { bahasa: kode.bahasa } : {}), isi: kode.baris.join("\n") });
+    kode = null;
+  }
   tutup();
   return blok;
 }
@@ -107,6 +128,7 @@ export function uraiMarkdown(md: string): Blok[] {
 /** Teks polos untuk pencarian. */
 export function teksPolos(md: string): string {
   return md
+    .replace(/```[a-z0-9_-]*/gi, "")
     .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
     .replace(/[#>*`]/g, "")
     .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")

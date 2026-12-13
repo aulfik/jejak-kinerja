@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BlokKodeSalin } from "@/components/blok-kode-salin";
 import type { Blok, Inline } from "@/lib/markdown";
 
 function Isi({ v }: { v: Inline[] }) {
@@ -65,6 +66,8 @@ export function Markdown({ blok }: { blok: Blok[] }) {
               </figcaption>
             )}
           </figure>
+        ) : b.t === "kode" ? (
+          <BlokKodeSalin key={i} isi={b.isi} bahasa={b.bahasa} />
         ) : b.urut ? (
           <ol key={i} className="list-decimal space-y-1 pl-5">
             {b.butir.map((x, j) => (

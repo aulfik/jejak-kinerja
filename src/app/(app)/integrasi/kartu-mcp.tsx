@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { AlertCircle, Check, Copy, KeyRound, Plus, RefreshCw, ShieldOff, Terminal, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Tag } from "@/components/notion/ui";
@@ -460,7 +461,11 @@ export function KartuMcp({ tokensAwal, auditAwal = [], appUrl }: KartuMcpProps) 
             <code className="rounded bg-slate-200/70 px-1 py-0.5 text-slate-700">ubah_log_terverifikasi</code>, atau{" "}
             <code className="rounded bg-slate-200/70 px-1 py-0.5 text-slate-700">simpan_realisasi_terverifikasi</code>.
             Klien MCP modern juga mendukung login satu klik OAuth 2.1 + PKCE lewat{" "}
-            <code className="rounded bg-slate-200/70 px-1 py-0.5 text-slate-700">{endpointMcp}</code> (dokumentasi agen:{" "}
+            <code className="rounded bg-slate-200/70 px-1 py-0.5 text-slate-700">{endpointMcp}</code> (
+            <Link href="/bantuan/18-panduan-mcp-asisten-ai" className="text-blue-600 underline">
+              panduan pemasangan per agen AI
+            </Link>
+            {" · "}dokumentasi teknis:{" "}
             <a href="/llms.txt" target="_blank" rel="noopener noreferrer" className="text-blue-600 underline">
               /llms.txt
             </a>
