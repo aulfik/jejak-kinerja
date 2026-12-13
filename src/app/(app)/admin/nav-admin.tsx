@@ -25,12 +25,13 @@ export function NavAdmin() {
               <Link
                 href={href}
                 aria-current={aktif ? "page" : undefined}
-                className={`flex h-9 shrink-0 items-center gap-1.5 rounded-t-md px-2.5 text-[14px] whitespace-nowrap transition-colors hover:bg-slate-100 ${
+                title={label}
+                className={`flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-t-md px-3 text-[14px] whitespace-nowrap transition-colors hover:bg-slate-100 sm:justify-start sm:px-2.5 ${
                   aktif ? "font-medium text-slate-800 border-b-2 border-blue-600" : "text-slate-600"
                 }`}
               >
                 <Icon className="size-4 shrink-0" />
-                {label}
+                <span className="hidden sm:inline">{label}</span>
               </Link>
             </li>
           );
