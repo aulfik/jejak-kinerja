@@ -28,8 +28,8 @@ export function HalamanPublik({ children, lebar = "max-w-3xl" }: { children: Rea
     <div className="flex min-h-screen flex-col bg-white text-slate-800 antialiased">
       <header className="sticky top-0 z-30 border-b border-slate-100 bg-white/90 backdrop-blur-md">
         <div className="jk-wadah-publik mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-5 py-3">
-          <Link href="/" className="rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40">
-            <LogoJejakKinerja ukuran="md" />
+          <Link href="/" aria-label="Jejak Kinerja" className="rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40">
+            <LogoJejakKinerja ukuran="md" teksClassName="max-sm:hidden" />
           </Link>
           <nav aria-label="Menu utama" className="flex flex-wrap items-center gap-1 text-[13px]">
             {MENU.map((m) => (
@@ -38,8 +38,8 @@ export function HalamanPublik({ children, lebar = "max-w-3xl" }: { children: Rea
               </Link>
             ))}
             <TombolTema />
-            <TombolLebar />
-            <Link href="/masuk" className="ml-1 rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-700">
+            <TombolLebar className="max-sm:hidden" />
+            <Link href="/masuk" className="ml-1 hidden rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-700 sm:inline-block">
               Masuk
             </Link>
           </nav>
