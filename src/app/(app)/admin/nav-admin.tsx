@@ -26,7 +26,7 @@ export function NavAdmin() {
                 href={href}
                 aria-current={aktif ? "page" : undefined}
                 title={label}
-                className={`flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-t-md px-3 text-[14px] whitespace-nowrap transition-colors hover:bg-slate-100 sm:justify-start sm:px-2.5 ${
+                className={`flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-t-md px-3 text-[14px] whitespace-nowrap transition-colors hover:bg-slate-100 sm:h-9 sm:min-w-0 sm:justify-start sm:px-2.5 ${
                   aktif ? "font-medium text-slate-800 border-b-2 border-blue-600" : "text-slate-600"
                 }`}
               >
