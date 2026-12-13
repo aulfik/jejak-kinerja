@@ -63,7 +63,7 @@ export function headerCorsMcp(originDiizinkan: string | null): Record<string, st
   return {
     "Access-Control-Allow-Origin": originDiizinkan,
     Vary: "Origin",
-    "Access-Control-Allow-Methods": "POST, GET, DELETE, OPTIONS",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept, Mcp-Session-Id, Mcp-Protocol-Version",
     "Access-Control-Expose-Headers": "Mcp-Session-Id",
     "Access-Control-Max-Age": "600",

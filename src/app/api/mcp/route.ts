@@ -167,14 +167,38 @@ async function tanganiMcp(request: Request): Promise<Response> {
   }
 }
 
+function metodeTidakDidukung(request: Request, pesan: string): Response {
+  const cekOrigin = cekOriginMcp(request.headers.get("origin"));
+  if (!cekOrigin.ok) {
+    return responsJsonRpc(
+      { jsonrpc: "2.0", error: { code: -32003, message: cekOrigin.galat }, id: null },
+      403,
+    );
+  }
+  return responsJsonRpc(
+    { jsonrpc: "2.0", error: { code: -32000, message: pesan }, id: null },
+    405,
+    {
+      ...headerCorsMcp(cekOrigin.originDiizinkan),
+      Allow: "POST, OPTIONS",
+    },
+  );
+}
+
 export async function POST(request: Request) {
   return tanganiMcp(request);
 }
 
 export async function GET(request: Request) {
-  return tanganiMcp(request);
+  return metodeTidakDidukung(
+    request,
+    "Server MCP stateless tidak menyediakan stream SSE mandiri pada GET; gunakan POST.",
+  );
 }
 
 export async function DELETE(request: Request) {
-  return tanganiMcp(request);
+  return metodeTidakDidukung(
+    request,
+    "Server MCP stateless tidak menyimpan sesi persisten; DELETE tidak didukung.",
+  );
 }

@@ -39,6 +39,7 @@ describe("validasi origin & CORS server MCP", () => {
     expect(hdr["Access-Control-Allow-Origin"]).toBe("https://jejakkinerja.id");
     expect(hdr["Access-Control-Allow-Origin"]).not.toBe("*");
     expect(hdr.Vary).toBe("Origin");
+    expect(hdr["Access-Control-Allow-Methods"]).toBe("POST, OPTIONS");
     expect(hdr["Access-Control-Allow-Headers"]).toContain("Mcp-Session-Id");
   });
 });
