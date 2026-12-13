@@ -16,6 +16,7 @@ import {
 import { ContohPeranPublik } from "./contoh-peran";
 import { DemoOtomatisBeranda } from "./demo-otomatis";
 import { EkosistemFiturBeranda } from "./ekosistem-fitur";
+import { MenuMobile } from "./menu-mobile";
 
 const FAQ_BERANDA = [
   {
@@ -87,9 +88,10 @@ export default async function HalamanSelamatDatang() {
               </Link>
             </nav>
             <TombolTema />
+            <MenuMobile />
             <Link
               href="/masuk"
-              className="rounded-md border border-slate-200 px-3.5 py-1.5 text-[13px] font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+              className="hidden rounded-md border border-slate-200 px-3.5 py-1.5 text-[13px] font-medium text-slate-700 hover:bg-slate-50 transition-colors sm:inline-block"
             >
               Masuk
             </Link>
@@ -106,7 +108,7 @@ export default async function HalamanSelamatDatang() {
       <main>
       <JsonLd data={[jsonLdWebSite(), jsonLdSoftwareApplication(), jsonLdFaqPage(FAQ_BERANDA)]} />
       {/* Hero Section */}
-      <section className="px-5 pt-12 pb-10 sm:pt-16 sm:pb-12 text-center">
+      <section className="px-5 pt-10 pb-8 sm:pt-16 sm:pb-12 text-center">
         <div className="mx-auto max-w-3xl space-y-6">
           <div className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3.5 py-1 text-[12px] font-medium text-blue-800">
             <Sparkles className="size-3.5 text-blue-600" />
@@ -224,9 +226,9 @@ export default async function HalamanSelamatDatang() {
       {/* Ekosistem 4 Kanal (AI, Telegram, Ekstensi & MCP) */}
       <section
         aria-labelledby="judul-ekosistem"
-        className="overflow-x-clip border-t border-slate-100 bg-white px-5 py-14 sm:py-20"
+        className="overflow-x-clip border-t border-slate-100 bg-white px-5 py-12 sm:py-16"
       >
-        <div className="mx-auto max-w-4xl space-y-8">
+        <div className="mx-auto max-w-4xl space-y-6">
           <div className="text-center space-y-2">
             <h2
               id="judul-ekosistem"
