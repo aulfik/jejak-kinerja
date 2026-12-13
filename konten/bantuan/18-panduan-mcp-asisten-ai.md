@@ -1,8 +1,8 @@
 ---
 judul: Panduan Server MCP untuk Agen AI
-ringkasan: Pasang dan gunakan Server MCP Jejak Kinerja di Antigravity, Claude Code, Cursor, Codex, Gemini CLI, Claude, dan ChatGPT lewat prompt siap tempel.
+ringkasan: Pasang dan gunakan Server MCP Jejak Kinerja di Antigravity, Claude Code, Cursor, Codex, Gemini CLI, Hermes Agent, Claude, dan ChatGPT lewat prompt siap tempel.
 ---
-Server Model Context Protocol (MCP) menghubungkan akun Jejak Kinerja Anda langsung ke agen AI seperti Antigravity, Claude Code, Cursor, Codex CLI, Gemini CLI, Claude, dan ChatGPT melalui endpoint `https://jejakkinerja.id/api/mcp`.
+Server Model Context Protocol (MCP) menghubungkan akun Jejak Kinerja Anda langsung ke agen AI seperti Antigravity, Claude Code, Cursor, Codex CLI, Gemini CLI, Hermes Agent, Claude, dan ChatGPT melalui endpoint `https://jejakkinerja.id/api/mcp`.
 
 > Aturan keselamatan `SOUL.md` berlaku penuh: agen AI hanya membaca data atau menyusun draf terlebih dahulu, lalu wajib meminta persetujuan Anda (`konfirmasiPengguna: true`) sebelum menyimpan atau mengubah log serta realisasi.
 
@@ -131,7 +131,55 @@ Jika Anda ingin menggunakan Bearer Token statis, tambahkan flag header pada peri
 gemini mcp add --transport http -H "Authorization: Bearer <TOKEN_MCP>" jejak-kinerja https://jejakkinerja.id/api/mcp
 ```
 
-### 6. Claude Desktop, claude.ai, dan ChatGPT (Custom Connector)
+### 6. Hermes Agent (Nous Research)
+
+Hermes Agent mendukung server MCP Streamable HTTP lewat perintah CLI `hermes mcp` atau berkas konfigurasi `~/.hermes/config.yaml`. Gunakan OAuth 2.1 bila berjalan di komputer dengan browser, atau gunakan Bearer Token statis `jk_mcp_...` bila Hermes berjalan di VM/VPS headless maupun terhubung ke gateway Telegram atau WhatsApp.
+
+**Opsi A (OAuth 2.1 di perangkat dengan browser):**
+
+```prompt
+Pasang server MCP Jejak Kinerja ke konfigurasi Hermes saya dengan menjalankan:
+
+hermes mcp add jejak-kinerja --url https://jejakkinerja.id/api/mcp --auth oauth
+
+Pastikan entri `jejak-kinerja` di `~/.hermes/config.yaml` memakai URL persis `https://jejakkinerja.id/api/mcp` tanpa garis miring di akhir, lalu pandu saya menjalankan `hermes mcp login jejak-kinerja` untuk menyelesaikan otorisasi di browser. Setelah login selesai, uji koneksi dengan memanggil `cek_saldo_kredit` dan `ambil_rencana_skp`.
+```
+
+**Opsi B (Bearer Token statis untuk VM/VPS headless atau gateway chat):**
+
+Buat token terlebih dahulu di [Integrasi](/integrasi#mcp), lalu jalankan prompt berikut di Hermes:
+
+```prompt
+Tambahkan server MCP `jejak-kinerja` ke `~/.hermes/config.yaml` tanpa menghapus server MCP lain yang sudah ada:
+
+mcp_servers:
+  jejak-kinerja:
+    url: "https://jejakkinerja.id/api/mcp"
+    headers:
+      Authorization: "Bearer <TEMPEL_TOKEN_JK_MCP_ANDA>"
+    enabled: true
+    timeout: 120
+    connect_timeout: 60
+
+Setelah konfigurasi tersimpan dan dimuat ulang, uji koneksi dengan memanggil `cek_saldo_kredit` dan `ambil_rencana_skp` tanpa menyimpan atau mengubah data apa pun.
+```
+
+Contoh entri lengkap pada `~/.hermes/config.yaml` untuk mode Bearer Token:
+
+```yaml
+mcp_servers:
+  jejak-kinerja:
+    url: "https://jejakkinerja.id/api/mcp"
+    headers:
+      Authorization: "Bearer <TEMPEL_TOKEN_JK_MCP_ANDA>"
+    enabled: true
+    timeout: 120
+    connect_timeout: 60
+```
+
+> Jika Hermes dipakai lewat gateway Telegram atau WhatsApp, pastikan hanya akun Anda sendiri yang diizinkan mengirim pesan ke bot dan tetap minta Hermes menampilkan draf untuk Anda setujui sebelum menyimpan data.
+
+### 7. Claude Desktop, claude.ai, dan ChatGPT (Custom Connector)
 
 Pada aplikasi desktop dan web Claude maupun ChatGPT, pendaftaran dilakukan lewat menu pengaturan konektor menggunakan antarmuka aplikasi:
 
@@ -144,7 +192,7 @@ Setelah konektor aktif di obrolan, tempel dan jalankan prompt berikut untuk meng
 Periksa koneksi MCP Jejak Kinerja pada akun saya sekarang. Panggil `cek_saldo_kredit` dan `ambil_rencana_skp`, lalu rangkum sisa kredit serta daftar kode RHK aktif beserta jumlah log masing-masing secara singkat. Jangan menyimpan atau mengubah data apa pun.
 ```
 
-### 7. Klien MCP lain atau wrapper stdio lokal
+### 8. Klien MCP lain atau wrapper stdio lokal
 
 Jika Anda memakai klien MCP lain (seperti VS Code, Windsurf, atau klien khusus) atau klien yang baru mendukung transport `stdio` lokal, gunakan prompt berikut.
 
