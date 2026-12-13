@@ -759,11 +759,11 @@ export function DashboardToken({
                   <tr className="border-b border-slate-200">
                     <th className="px-2.5 py-1.5">Tanggal</th>
                     <th className="px-2.5 py-1.5 text-right">Panggilan</th>
-                    <th className="px-2.5 py-1.5 text-right">Input Baru</th>
-                    <th className="px-2.5 py-1.5 text-right">Cache Hit</th>
-                    <th className="px-2.5 py-1.5 text-right">Output</th>
+                    <th className="hidden px-2.5 py-1.5 text-right sm:table-cell">Input Baru</th>
+                    <th className="hidden px-2.5 py-1.5 text-right sm:table-cell">Cache Hit</th>
+                    <th className="hidden px-2.5 py-1.5 text-right sm:table-cell">Output</th>
                     <th className="px-2.5 py-1.5 text-right">Biaya USD</th>
-                    <th className="px-2.5 py-1.5 text-right">Estimasi IDR</th>
+                    <th className="hidden px-2.5 py-1.5 text-right sm:table-cell">Estimasi IDR</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 tabular-nums">
@@ -775,10 +775,10 @@ export function DashboardToken({
                         {t.overhead > 0 && <span className="text-amber-700"> (+{t.overhead})</span>}
                       </td>
                       <td className="px-2.5 py-1.5 text-right text-slate-700">{t.inputBaru.toLocaleString("id-ID")}</td>
-                      <td className="px-2.5 py-1.5 text-right text-emerald-700">{t.cacheRead.toLocaleString("id-ID")}</td>
-                      <td className="px-2.5 py-1.5 text-right text-slate-700">{t.outputTokens.toLocaleString("id-ID")}</td>
+                      <td className="hidden px-2.5 py-1.5 text-right text-emerald-700 sm:table-cell">{t.cacheRead.toLocaleString("id-ID")}</td>
+                      <td className="hidden px-2.5 py-1.5 text-right text-slate-700 sm:table-cell">{t.outputTokens.toLocaleString("id-ID")}</td>
                       <td className="px-2.5 py-1.5 text-right font-medium text-slate-900">{formatUsd(t.biayaUsd, 4)}</td>
-                      <td className="px-2.5 py-1.5 text-right text-slate-700">{rupiah(Math.round(t.biayaUsd * kurs))}</td>
+                      <td className="hidden px-2.5 py-1.5 text-right text-slate-700 sm:table-cell">{rupiah(Math.round(t.biayaUsd * kurs))}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -790,7 +790,7 @@ export function DashboardToken({
 
       {/* 5. Margin per Fitur/Model & Perbandingan Konfig Penyedia */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <section aria-labelledby="judul-per-fitur" className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">
+        <section aria-labelledby="judul-per-fitur" className="min-w-0 rounded-lg border border-slate-200 bg-white p-5 space-y-3">
           <h2 id="judul-per-fitur" className="text-[15px] font-semibold text-slate-900">
             Margin per Fitur &amp; Model
           </h2>
@@ -839,7 +839,7 @@ export function DashboardToken({
           )}
         </section>
 
-        <section aria-labelledby="judul-per-konfig" className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">
+        <section aria-labelledby="judul-per-konfig" className="min-w-0 rounded-lg border border-slate-200 bg-white p-5 space-y-3">
           <h2 id="judul-per-konfig" className="text-[15px] font-semibold text-slate-900">
             Performa Key Utama vs Cadangan
           </h2>
@@ -860,7 +860,7 @@ export function DashboardToken({
                   {data.perKonfig.map((k) => (
                     <tr key={`${k.label}-${k.peran}-${k.penyedia}`}>
                       <td className="py-1.5 pr-2">
-                        <span className="font-medium text-slate-900">{k.label}</span>
+                        <span className="break-all font-medium text-slate-900">{k.label}</span>
                         <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] uppercase text-slate-600">
                           {k.peran}
                         </span>
@@ -945,34 +945,34 @@ export function DashboardToken({
         ) : (
           <div tabIndex={0} role="region" aria-label="Log audit request AI" className="max-h-96 overflow-auto rounded border border-slate-100">
             <table className="w-full text-left text-[12px]">
-              <thead className="sticky top-0 bg-slate-50 text-slate-600">
+              <thead className="sticky top-0 bg-slate-50 text-slate-600 max-sm:hidden">
                 <tr className="border-b border-slate-200">
-                  <th className="px-2.5 py-2">Waktu</th>
-                  <th className="px-2.5 py-2">Fitur &amp; Model</th>
-                  <th className="px-2.5 py-2">Saluran</th>
+                  <th className="px-1.5 py-2 sm:px-2.5">Waktu</th>
+                  <th className="px-1.5 py-2 sm:px-2.5">Fitur &amp; Model</th>
+                  <th className="px-1.5 py-2 sm:px-2.5">Saluran</th>
                   <th className="hidden px-2.5 py-2 sm:table-cell">Penyedia</th>
                   <th className="hidden px-2.5 py-2 sm:table-cell">Request ID</th>
                   <th className="hidden px-2.5 py-2 text-right sm:table-cell">Token (In / Cache / Out)</th>
-                  <th className="px-2.5 py-2 text-right">Biaya USD</th>
+                  <th className="px-1.5 py-2 text-right sm:px-2.5">Biaya USD</th>
                   <th className="hidden px-2.5 py-2 text-right sm:table-cell">Kredit</th>
-                  <th className="px-2.5 py-2">Status</th>
+                  <th className="px-1.5 py-2 sm:px-2.5">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 tabular-nums">
                 {data.logTerbaru
                   .filter((l) => filterSaluran === "semua" || (l.saluran ?? "web") === filterSaluran)
                   .map((l) => (
-                  <tr key={l.id}>
-                    <td className="px-2.5 py-1.5 whitespace-nowrap text-slate-600">
+                  <tr key={l.id} className="max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-2">
+                    <td className="px-1.5 py-1.5 text-[11px] text-slate-600 sm:px-2.5 sm:text-[12px] sm:whitespace-nowrap max-sm:order-1">
                       {waktuSingkat(l.createdAt)}
-                      {l.durasiMs != null && <span className="block text-[10px] text-slate-400">{l.durasiMs} ms</span>}
+                      {l.durasiMs != null && <span className="hidden text-[10px] text-slate-400 sm:block">{l.durasiMs} ms</span>}
                     </td>
-                    <td className="px-2.5 py-1.5">
+                    <td className="px-1.5 py-1.5 sm:px-2.5 max-sm:order-3 max-sm:basis-full">
                       <span className="font-medium text-slate-900">{l.fitur}</span>
-                      <span className="block font-mono text-[11px] text-slate-500">{l.model}</span>
+                      <span className="line-clamp-1 break-all font-mono text-[10px] text-slate-500 sm:text-[11px]">{l.model}</span>
                     </td>
-                    <td className="px-2.5 py-1.5">
-                      <Tag color="gray">{l.saluran ?? "web"}</Tag>
+                    <td className="px-1.5 py-1.5 sm:px-2.5 max-sm:order-4">
+                      <Tag color="gray" className="max-sm:h-4 max-sm:px-1 max-sm:text-[10px]">{l.saluran ?? "web"}</Tag>
                     </td>
                     <td className="px-2.5 py-1.5 text-slate-700 hidden sm:table-cell">{l.konfigLabel || l.penyedia}</td>
                     <td className="px-2.5 py-1.5 font-mono text-[11px] text-slate-600 hidden sm:table-cell">
@@ -990,12 +990,12 @@ export function DashboardToken({
                       <span className="text-emerald-700">{l.cacheReadTokens.toLocaleString("id-ID")}</span> /{" "}
                       {l.outputTokens.toLocaleString("id-ID")}
                     </td>
-                    <td className="px-2.5 py-1.5 text-right font-medium text-slate-900">{formatUsd(l.biayaUsd, 5)}</td>
+                    <td className="px-1.5 py-1.5 text-right text-[11px] font-medium text-slate-900 sm:px-2.5 sm:text-[12px] max-sm:order-5 max-sm:ml-auto">{formatUsd(l.biayaUsd, 5)}</td>
                     <td className="px-2.5 py-1.5 text-right text-slate-700 hidden sm:table-cell">
                       {l.tagih ? l.kreditTertagih : <span className="text-slate-400">0</span>}
                     </td>
-                    <td className="px-2.5 py-1.5">
-                      <Tag color={statusWarna(l.statusPanggilan)}>{l.statusPanggilan}</Tag>
+                    <td className="px-1.5 py-1.5 sm:px-2.5 max-sm:order-2 max-sm:ml-auto">
+                      <Tag color={statusWarna(l.statusPanggilan)} className="max-sm:h-4 max-sm:px-1 max-sm:text-[10px]">{l.statusPanggilan}</Tag>
                     </td>
                   </tr>
                 ))}
@@ -1089,7 +1089,7 @@ export function DashboardToken({
               {data.tarif.map((t) => (
                 <tr key={t.id}>
                   <td className="py-1.5 pr-2">
-                    <span className="font-mono font-medium text-slate-900">{t.model}</span>
+                    <span className="break-all font-mono font-medium text-slate-900">{t.model}</span>
                     <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600">{t.penyedia}</span>
                     {t.catatan && <span className="block text-[11px] text-slate-500">{t.catatan}</span>}
                   </td>
@@ -1130,7 +1130,7 @@ export function DashboardToken({
 
       {/* 8. Ledger Top-Up & Rekonsiliasi River Console (API Exports + CSV Manual) */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <section aria-labelledby="judul-ledger" className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">
+        <section aria-labelledby="judul-ledger" className="min-w-0 rounded-lg border border-slate-200 bg-white p-5 space-y-3">
           <h2 id="judul-ledger" className="text-[15px] font-semibold text-slate-900">
             Ledger Top-Up &amp; Penyesuaian Saldo
           </h2>
@@ -1180,15 +1180,15 @@ export function DashboardToken({
           {data.ledger.length > 0 && (
             <ul className="divide-y divide-slate-100 text-[12px]">
               {data.ledger.slice(0, 10).map((l) => (
-                <li key={l.id} className="flex items-center justify-between gap-2 py-2">
-                  <div>
+                <li key={l.id} className="flex items-start justify-between gap-2 py-2">
+                  <div className="min-w-0">
                     <span className="font-medium text-slate-900">{l.jenis} · {l.penyedia}</span>
                     <span className="ml-2 text-slate-500">{l.tanggal}</span>
                     {(l.referensi || l.catatan) && (
-                      <p className="text-[11px] text-slate-500">{[l.referensi, l.catatan].filter(Boolean).join(" · ")}</p>
+                      <p className="line-clamp-1 text-[11px] text-slate-500" title={[l.referensi, l.catatan].filter(Boolean).join(" · ")}>{[l.referensi, l.catatan].filter(Boolean).join(" · ")}</p>
                     )}
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex shrink-0 items-center gap-2">
                     <span className={`font-semibold tabular-nums ${l.jumlahUsd >= 0 ? "text-emerald-700" : "text-red-700"}`}>
                       {l.jumlahUsd >= 0 ? "+" : ""}
                       {formatUsd(l.jumlahUsd, 2)}
@@ -1203,7 +1203,7 @@ export function DashboardToken({
           )}
         </section>
 
-        <section aria-labelledby="judul-rekonsiliasi-csv" className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
+        <section aria-labelledby="judul-rekonsiliasi-csv" className="min-w-0 rounded-lg border border-slate-200 bg-white p-5 space-y-4">
           <div>
             <h2 id="judul-rekonsiliasi-csv" className="text-[15px] font-semibold text-slate-900">
               Rekonsiliasi Otomatis River Console &amp; Impor CSV
