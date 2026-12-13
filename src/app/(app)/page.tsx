@@ -11,7 +11,8 @@ import { Istilah } from "@/components/onboarding";
 import { ARTI_ISTILAH } from "@/lib/onboarding";
 import { isTerjadwal, mundurHari, rentangPeriode, type Periode } from "@/lib/periode";
 import { HARI_DIPERIKSA, susunPengingat } from "@/lib/pengingat";
-import { mulaiPeriodeRencana, type HariLibur } from "@/lib/kalender";
+import { ambilHariLiburRentang } from "@/lib/libur-server";
+import { mulaiPeriodeRencana } from "@/lib/kalender";
 import { PageHeader, Callout, Tag, SectionTitle } from "@/components/notion/ui";
 import {
   Briefcase,
@@ -86,14 +87,14 @@ export default async function Beranda() {
   const awalPeriksa = mundurHari(hariIni, HARI_DIPERIKSA);
   const perluLogLintasTahun = awalPeriksa < `${tahun}-01-01`;
 
-  const [daftarMulai, { data: logsData }, { data: libur }, { data: realisasiAda }, logLintasTahun] = await Promise.all([
+  const [daftarMulai, { data: logsData }, libur, { data: realisasiAda }, logLintasTahun] = await Promise.all([
     ambilDaftarMulai(supabase, true, profile?.onboarding),
     supabase
       .from("logs")
       .select("id, rhk_id, tanggal, kuantitas, satuan, is_holiday, menunggu_rhk")
       .gte("tanggal", `${tahun}-01-01`)
       .lte("tanggal", `${tahun}-12-31`),
-    supabase.from("hari_libur").select("tanggal, nama, jenis").gte("tanggal", awalPeriksa).lte("tanggal", hariIni),
+    ambilHariLiburRentang(supabase, awalPeriksa, hariIni),
     supabase.from("realisasi").select("periode").eq("tahun", tahun).neq("teks", ""),
     perluLogLintasTahun
       ? supabase.from("logs").select("tanggal, is_holiday").gte("tanggal", awalPeriksa).lte("tanggal", hariIni)
@@ -143,7 +144,7 @@ export default async function Beranda() {
     mulaiPeriode: mulaiPeriodeRencana(rencana.periode, tahun),
     tahun,
     logs: logTerakhir,
-    libur: (libur ?? []) as HariLibur[],
+    libur,
     realisasiAda: new Set((realisasiAda ?? []).map((r) => r.periode as string)),
     jumlahRhk: rencana.rhk.length,
   });

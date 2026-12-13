@@ -1,9 +1,20 @@
 // Impor massal log harian dari CSV (tanpa AI) atau dari entri hasil AI atas PDF e-Kinerja. Fungsi murni.
+import { amankanSelCsv } from "@/lib/csv-log";
 import { tebakRhk, type RhkPilihan } from "@/lib/petakan-log";
 
 export const KOLOM_IMPOR = ["tanggal", "rhk", "aktivitas", "deskripsi", "kuantitas", "satuan", "bukti"] as const;
 export type KolomImpor = (typeof KOLOM_IMPOR)[number];
 export type Pemetaan = Record<KolomImpor, number>;
+
+export const HEADER_TEMPLATE_CSV = [
+  "Tanggal",
+  "RHK",
+  "Aktivitas",
+  "Deskripsi",
+  "Kuantitas",
+  "Satuan",
+  "Bukti",
+] as const;
 
 export const LABEL_KOLOM: Record<KolomImpor, string> = {
   tanggal: "Tanggal",
@@ -274,6 +285,55 @@ export function adaDuplikat(e: { tanggal: string | null; namaAktivitas: string }
     for (const k of bPembeda) if (!aPembeda.has(k)) hanyaB++;
     return !(hanyaA > 0 && hanyaB > 0);
   });
+}
+
+export type TemplateCsvOpsi = {
+  tahun?: number;
+  rhk?: readonly Pick<RhkPilihan, "code" | "short_title" | "title" | "default_satuan">[];
+};
+
+function labelRhkTemplate(
+  r: Pick<RhkPilihan, "code" | "short_title" | "title"> | undefined,
+  fallbackKode: string,
+): string {
+  if (!r) return fallbackKode;
+  const ringkas = (r.short_title || r.title).trim();
+  return ringkas ? `${r.code} - ${ringkas}`.slice(0, 80) : r.code;
+}
+
+/** Susun template CSV standar Impor Log (UTF-8 BOM) berisi contoh baris sesuai RHK aktif pengguna. */
+export function buatTemplateCsvImpor(opsi?: TemplateCsvOpsi): string {
+  const tahun = opsi?.tahun ?? new Date().getFullYear();
+  const rhkPertama = opsi?.rhk?.[0];
+  const rhkKedua = opsi?.rhk?.[1] ?? rhkPertama;
+
+  const contoh: readonly (readonly [string, string, string, string, string, string, string])[] = [
+    [
+      `${tahun}-01-05`,
+      labelRhkTemplate(rhkPertama, "U-1"),
+      "Menyusun bahan paparan evaluasi triwulan",
+      "Menyiapkan ringkasan capaian indikator dan kelengkapan bukti dukung sebelum rapat koordinasi.",
+      "1",
+      rhkPertama?.default_satuan?.trim() || "Dokumen",
+      "Notula Rapat; https://drive.google.com/file/d/contoh-berkas-bukti",
+    ],
+    [
+      `${tahun}-01-06`,
+      labelRhkTemplate(rhkKedua, "T-1"),
+      "Rapat koordinasi penyusunan jadwal kegiatan",
+      "Menyepakati pembagian tugas tim, tenggat pengiriman laporan, dan daftar tindak lanjut.",
+      "1",
+      rhkKedua?.default_satuan?.trim() || "Kegiatan",
+      "Daftar Hadir",
+    ],
+  ];
+
+  const baris = [
+    HEADER_TEMPLATE_CSV.join(","),
+    ...contoh.map((kolom) => kolom.map((sel) => amankanSelCsv(sel)).join(",")),
+  ];
+
+  return `\uFEFF${baris.join("\r\n")}`;
 }
 
 /** Entri bisa disimpan: tanggal sah, aktivitas ada, bukan libur, dan RHK terpilih bila Rencana SKP tahunnya ada. */

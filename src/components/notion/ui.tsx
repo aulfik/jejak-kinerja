@@ -100,8 +100,8 @@ export function PageHeader({
           {icon}
         </div>
       )}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div className="min-w-0">
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+        <div className="min-w-[min(100%,20rem)] flex-1">
           <h1 className="text-[30px] font-bold tracking-[-0.02em] leading-[1.2] text-slate-800 sm:text-[34px]">
             {title}
           </h1>
@@ -111,7 +111,7 @@ export function PageHeader({
             </p>
           )}
         </div>
-        {actions && <div className="flex shrink-0 flex-wrap items-center gap-1.5">{actions}</div>}
+        {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
       </div>
       {children}
     </header>

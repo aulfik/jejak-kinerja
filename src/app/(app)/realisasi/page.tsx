@@ -89,7 +89,7 @@ export default async function HalamanRealisasi({
         <p>Pilih periode (<Istilah arti={ARTI_ISTILAH.TW}>TW</Istilah> atau Tahunan), tinjau log harian terhubung pada setiap <Istilah arti={ARTI_ISTILAH.RHK}>RHK</Istilah>, lalu edit manual atau tekan <strong>Susun dengan AI</strong> per RHK maupun sekaligus.</p>
       </KiatHalaman>
       <Realisasi
-        key={periode}
+        key={`${rencana.tahun}-${periode}`}
         periode={periode}
         tahun={rencana.tahun}
         hariIni={hariIni}

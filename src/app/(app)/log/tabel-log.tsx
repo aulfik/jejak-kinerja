@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -31,9 +32,13 @@ import { auditKualitasLog, statusEvaluasiTriwulan } from "@/lib/audit-log";
 import { isTerjadwal, namaHari, type Periode } from "@/lib/periode";
 import { TombolSalin } from "@/components/tombol-salin";
 import { TombolHapusLog } from "./tombol-hapus";
-import { DialogEditLog, type LogItem, type RhkOption } from "./dialog-edit-log";
-import { DialogHubungkanRhk } from "./dialog-hubungkan-rhk";
-import { DialogSalinBerurutan } from "./dialog-salin-berurutan";
+import type { LogItem, RhkOption } from "./dialog-edit-log";
+
+const DialogEditLog = dynamic(() => import("./dialog-edit-log").then((m) => m.DialogEditLog));
+const DialogHubungkanRhk = dynamic(() => import("./dialog-hubungkan-rhk").then((m) => m.DialogHubungkanRhk));
+const DialogSalinBerurutan = dynamic(() => import("./dialog-salin-berurutan").then((m) => m.DialogSalinBerurutan));
+
+export const LANGKAH_TAMPIL_LOG = 30;
 import { teksBukti, tautanBukti } from "@/lib/bukti";
 import { URL_EKSTENSI } from "@/lib/portal";
 import { TombolUnduh } from "@/components/progres";
@@ -152,6 +157,37 @@ export function TabelLog({
     [logs, saringan, rhkMap, hariIni, auditKualitas],
   );
 
+  const kunciFilter = useMemo(
+    () => JSON.stringify({ currentTw, saringan, jumlah: filteredLogs.length }),
+    [currentTw, saringan, filteredLogs.length],
+  );
+  const [paginasi, setPaginasi] = useState({ kunci: "", jumlah: LANGKAH_TAMPIL_LOG });
+  const batasTampil = paginasi.kunci === kunciFilter ? paginasi.jumlah : LANGKAH_TAMPIL_LOG;
+  const logsTampil = useMemo(() => filteredLogs.slice(0, batasTampil), [filteredLogs, batasTampil]);
+  const adaLebihBanyak = logsTampil.length < filteredLogs.length;
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!adaLebihBanyak || typeof IntersectionObserver === "undefined") return;
+    const el = sentinelRef.current;
+    if (!el) return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        setPaginasi((prev) => {
+          const dasar = prev.kunci === kunciFilter ? prev.jumlah : LANGKAH_TAMPIL_LOG;
+          return {
+            kunci: kunciFilter,
+            jumlah: Math.min(filteredLogs.length, dasar + LANGKAH_TAMPIL_LOG),
+          };
+        });
+      },
+      { rootMargin: "300px" },
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [adaLebihBanyak, filteredLogs.length, kunciFilter]);
+
   const scheduledCount = useMemo(
     () => logs.filter((l) => isTerjadwal(l, hariIni) && !l.is_holiday).length,
     [logs, hariIni],
@@ -174,7 +210,7 @@ export function TabelLog({
         title={`Log Harian ${tahun}`}
         description="Daftar log kegiatan harian yang siap disalin per kolom atau secara berurutan ke formulir portal SKP."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <>
             <Link
               href="/log/impor"
               className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-slate-200 bg-white text-[13px] font-medium text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs"
@@ -224,22 +260,22 @@ export function TabelLog({
               ))}
             {filteredLogs.length > 0 && (
               <Button
-                variant="hint"
+                variant="white"
                 size="sm"
                 onClick={() => openSequentialCopy(0)}
-                className="h-8 gap-1.5 text-[13px] border border-slate-200"
+                className="h-8 rounded-md px-2.5 gap-1.5 text-[13px] font-medium shadow-2xs"
               >
                 <Layers className="size-3.5 text-slate-500" />
                 <span>Salin Berurutan ({filteredLogs.length})</span>
               </Button>
             )}
             <Link href="/catat">
-              <Button variant="blue" size="sm" className="h-8 gap-1.5 text-[13px]">
+              <Button variant="blue" size="sm" className="h-8 rounded-md gap-1.5 text-[13px]">
                 <Sparkles className="size-3.5" />
                 <span>Catat Baru</span>
               </Button>
             </Link>
-          </div>
+          </>
         }
       />
 
@@ -507,7 +543,7 @@ export function TabelLog({
         </div>
       ) : (
         <div className="space-y-3">
-          {filteredLogs.map((log, idx) => {
+          {logsTampil.map((log, idx) => {
             const rhk = log.rhk_id ? rhkMap.get(log.rhk_id) : null;
             const scheduled = isTerjadwal(log, hariIni);
 
@@ -528,7 +564,7 @@ export function TabelLog({
             return (
               <div
                 key={log.id}
-                className={`rounded-lg border bg-white p-4 transition-all hover:border-slate-300 ${
+                className={`rounded-lg border bg-white p-4 transition-all hover:border-slate-300 [content-visibility:auto] [contain-intrinsic-size:auto_240px] ${
                   log.menunggu_rhk
                     ? "border-amber-200 bg-amber-50/20"
                     : scheduled
@@ -669,39 +705,73 @@ export function TabelLog({
               </div>
             );
           })}
+
+          {adaLebihBanyak && (
+            <div ref={sentinelRef} className="flex flex-wrap items-center justify-center gap-2 pt-2">
+              <Button
+                type="button"
+                variant="white"
+                size="sm"
+                onClick={() =>
+                  setPaginasi({
+                    kunci: kunciFilter,
+                    jumlah: Math.min(filteredLogs.length, batasTampil + LANGKAH_TAMPIL_LOG),
+                  })
+                }
+                className="h-8 rounded-md px-3 text-[13px] font-medium shadow-2xs"
+              >
+                Tampilkan lebih banyak ({filteredLogs.length - logsTampil.length} tersisa)
+              </Button>
+              <Button
+                type="button"
+                variant="hint"
+                size="sm"
+                onClick={() => setPaginasi({ kunci: kunciFilter, jumlah: filteredLogs.length })}
+                className="h-8 rounded-md px-3 text-[13px]"
+              >
+                Tampilkan semua
+              </Button>
+            </div>
+          )}
         </div>
       )}
 
       {/* Edit Dialog */}
-      <DialogEditLog
-        log={editingLog}
-        rhkList={rhkList}
-        open={isEditOpen}
-        onOpenChange={setIsEditOpen}
-        onSaved={() => router.refresh()}
-      />
+      {isEditOpen && (
+        <DialogEditLog
+          log={editingLog}
+          rhkList={rhkList}
+          open={isEditOpen}
+          onOpenChange={setIsEditOpen}
+          onSaved={() => router.refresh()}
+        />
+      )}
 
       {/* Sequential Copy Dialog */}
-      <DialogSalinBerurutan
-        logs={filteredLogs}
-        rhkMap={rhkMap}
-        folderUtama={folderUtama}
-        initialIndex={sequentialStartIndex}
-        open={isSequentialCopyOpen}
-        onOpenChange={setIsSequentialCopyOpen}
-      />
+      {isSequentialCopyOpen && (
+        <DialogSalinBerurutan
+          logs={filteredLogs}
+          rhkMap={rhkMap}
+          folderUtama={folderUtama}
+          initialIndex={sequentialStartIndex}
+          open={isSequentialCopyOpen}
+          onOpenChange={setIsSequentialCopyOpen}
+        />
+      )}
 
       {/* Link to RHK Dialog (per log or active month) */}
-      <DialogHubungkanRhk
-        open={targetHubungkan !== null}
-        onOpenChange={(o) => !o && setTargetHubungkan(null)}
-        judul={targetHubungkan?.judul ?? "Hubungkan dengan RHK"}
-        keterangan={targetHubungkan?.keterangan}
-        tahun={tahun}
-        logs={targetHubungkan?.logs ?? []}
-        rhkList={rhkList}
-        onSaved={() => router.refresh()}
-      />
+      {targetHubungkan !== null && (
+        <DialogHubungkanRhk
+          open={targetHubungkan !== null}
+          onOpenChange={(o) => !o && setTargetHubungkan(null)}
+          judul={targetHubungkan?.judul ?? "Hubungkan dengan RHK"}
+          keterangan={targetHubungkan?.keterangan}
+          tahun={tahun}
+          logs={targetHubungkan?.logs ?? []}
+          rhkList={rhkList}
+          onSaved={() => router.refresh()}
+        />
+      )}
     </div>
   );
 }

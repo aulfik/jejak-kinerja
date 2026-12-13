@@ -18,6 +18,9 @@ export interface AppShellProps {
   tahun: number;
   /** Tahun yang bisa dipilih di topbar, terbaru dulu. */
   pilihanTahun: number[];
+  pilihanTahunTambahan?: number[];
+  denganRencana?: number[];
+  denganLog?: number[];
   logCount?: number;
   /** Saldo kredit; null bila gagal dibaca. */
   kredit?: number | null;
@@ -34,6 +37,9 @@ export function AppShell({
   profile,
   tahun,
   pilihanTahun,
+  pilihanTahunTambahan = [],
+  denganRencana = [],
+  denganLog = [],
   logCount,
   kredit,
   isAdmin = false,
@@ -91,6 +97,9 @@ export function AppShell({
             <Topbar
               tahun={tahun}
               pilihanTahun={pilihanTahun}
+              pilihanTahunTambahan={pilihanTahunTambahan}
+              denganRencana={denganRencana}
+              denganLog={denganLog}
               isFullWidth={isFullWidth}
               notifBelumDibaca={notifBelumDibaca}
               onToggleFullWidth={handleToggleFullWidth}

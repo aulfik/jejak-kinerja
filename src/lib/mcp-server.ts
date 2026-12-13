@@ -10,12 +10,12 @@ import { jalankanCatat } from "@/lib/catat-server";
 import { susunCsvLog, type BarisLogCsv } from "@/lib/csv-log";
 import { ambilRencanaAktif } from "@/lib/data";
 import { BATAS_BUTIR, BATAS_JUMLAH } from "@/lib/ingatan";
+import { ambilHariLiburRentang } from "@/lib/libur-server";
 import {
   mulaiPeriodeRencana,
   ringkasBulan,
   selBulan,
   statusHari,
-  type HariLibur,
   type LogKalender,
 } from "@/lib/kalender";
 import { konteksPengguna, ambilIngatan } from "@/lib/konteks-pengguna";
@@ -476,20 +476,20 @@ export function buatServerMcp(konteks: {
       const awal = sel[0];
       const akhir = sel[sel.length - 1];
 
-      const [{ data: logs }, { data: libur }, aktif] = await Promise.all([
+      const [{ data: logs }, libur, aktif] = await Promise.all([
         supabase
           .from("logs")
           .select("tanggal, is_holiday")
           .eq("user_id", userId)
           .gte("tanggal", awal)
           .lte("tanggal", akhir),
-        supabase.from("hari_libur").select("tanggal, nama, jenis").gte("tanggal", awal).lte("tanggal", akhir),
+        ambilHariLiburRentang(supabase, awal, akhir),
         ambilRencanaAktif(supabase, th, userId),
       ]);
 
       const mulaiPeriode = mulaiPeriodeRencana(aktif?.periode, th);
       const daftarLog = (logs ?? []) as LogKalender[];
-      const daftarLibur = (libur ?? []) as HariLibur[];
+      const daftarLibur = libur;
       const logPerTanggal = new Map<string, LogKalender[]>();
       for (const item of daftarLog) {
         const list = logPerTanggal.get(item.tanggal);

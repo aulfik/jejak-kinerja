@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  HEADER_TEMPLATE_CSV,
   adaDuplikat,
   barisKeMentah,
+  buatTemplateCsvImpor,
   keEntri,
   siapSimpan,
   tebakPemetaan,
@@ -159,5 +161,58 @@ describe("adaDuplikat", () => {
         [{ tanggal: "2026-09-10", nama_aktivitas: "Mengajar Statistika kelas B" }],
       ),
     ).toBe(false);
+  });
+});
+
+describe("buatTemplateCsvImpor", () => {
+  it("menghasilkan CSV UTF-8 BOM dengan 7 kolom standar dan lolos round-trip impor", () => {
+    const csv = buatTemplateCsvImpor({ tahun: 2026, rhk: RHK });
+    expect(csv.startsWith("\uFEFF")).toBe(true);
+
+    const tabel = uraiCsv(csv);
+    expect(tabel[0]).toEqual([...HEADER_TEMPLATE_CSV]);
+    expect(tabel).toHaveLength(3);
+
+    const p = tebakPemetaan(tabel[0]);
+    expect(p).toEqual({
+      tanggal: 0,
+      rhk: 1,
+      aktivitas: 2,
+      deskripsi: 3,
+      kuantitas: 4,
+      satuan: 5,
+      bukti: 6,
+    });
+
+    const entriPertama = keEntri(barisKeMentah(tabel[1], p), 1, PER_TAHUN);
+    const entriKedua = keEntri(barisKeMentah(tabel[2], p), 2, PER_TAHUN);
+
+    expect(entriPertama).toMatchObject({
+      tanggal: "2026-01-05",
+      rhkId: "a",
+      asalRhk: "kode",
+      satuan: "Pertemuan",
+      dokumenPendukung: ["Notula Rapat"],
+      linkBukti: "https://drive.google.com/file/d/contoh-berkas-bukti",
+      masalah: [],
+    });
+    expect(entriKedua).toMatchObject({
+      tanggal: "2026-01-06",
+      rhkId: "c",
+      asalRhk: "kode",
+      satuan: "Kegiatan",
+      dokumenPendukung: ["Daftar Hadir"],
+      linkBukti: null,
+      masalah: [],
+    });
+    expect(siapSimpan(entriPertama, PER_TAHUN)).toBe(true);
+    expect(siapSimpan(entriKedua, PER_TAHUN)).toBe(true);
+  });
+
+  it("memakai kode fallback U-1 dan T-1 ketika RHK aktif belum tersedia", () => {
+    const tabel = uraiCsv(buatTemplateCsvImpor({ tahun: 2027 }));
+    expect(tabel[1]?.[0]).toBe("2027-01-05");
+    expect(tabel[1]?.[1]).toBe("U-1");
+    expect(tabel[2]?.[1]).toBe("T-1");
   });
 });

@@ -28,12 +28,24 @@ const HALAMAN_TAMBAHAN = [
 export interface TopbarProps {
   tahun: number;
   pilihanTahun: number[];
+  pilihanTahunTambahan?: number[];
+  denganRencana?: number[];
+  denganLog?: number[];
   isFullWidth: boolean;
   notifBelumDibaca?: number;
   onToggleFullWidth: () => void;
 }
 
-export function Topbar({ tahun, pilihanTahun, isFullWidth, notifBelumDibaca = 0, onToggleFullWidth }: TopbarProps) {
+export function Topbar({
+  tahun,
+  pilihanTahun,
+  pilihanTahunTambahan = [],
+  denganRencana = [],
+  denganLog = [],
+  isFullWidth,
+  notifBelumDibaca = 0,
+  onToggleFullWidth,
+}: TopbarProps) {
   const { state, isMobile, toggleSidebar } = useSidebar();
   const pathname = usePathname();
   const showOpen = isMobile || state === "collapsed";
@@ -69,7 +81,13 @@ export function Topbar({ tahun, pilihanTahun, isFullWidth, notifBelumDibaca = 0,
       </nav>
 
       <div className="ml-auto flex items-center gap-1.5">
-        <PilihTahun tahun={tahun} pilihan={pilihanTahun} />
+        <PilihTahun
+          tahun={tahun}
+          pilihan={pilihanTahun}
+          pilihanTambahan={pilihanTahunTambahan}
+          denganRencana={denganRencana}
+          denganLog={denganLog}
+        />
         <a
           href={URL_PORTAL}
           target="_blank"

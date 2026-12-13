@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { PageHeader } from "@/components/notion/ui";
 import { ambilStatusDrive } from "@/lib/drive-server";
 import { ambilKontakAdmin } from "@/lib/kontak-server";
@@ -19,49 +20,19 @@ import type {
 
 export const metadata = { title: "Integrasi · Jejak Kinerja" };
 
-export default async function HalamanIntegrasi({
-  searchParams,
-}: {
-  searchParams: Promise<{ drive?: string; drive_galat?: string }>;
-}) {
-  const [params, supabase, user, profile, { tahun, pilihan }] = await Promise.all([
-    searchParams,
-    serverSupabase(),
-    ambilUserCached(),
-    ambilProfilCached(),
-    konteksTahun(),
-  ]);
+function KerangkaKartuIntegrasi({ label }: { label: string }) {
+  return (
+    <div role="status" aria-label={label} className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">
+      <div className="jk-shimmer h-5 w-48 rounded" />
+      <div className="jk-shimmer h-4 w-full rounded" />
+      <div className="jk-shimmer h-20 w-full rounded-md" />
+    </div>
+  );
+}
 
-  const sekarangIso = new Date().toISOString();
-  const [
-    kredit,
-    { count: jumlahLogTahun },
-    { count: jumlahLogPortal },
-    { data: tautanTelegram },
-    { data: kodeTelegram },
-    { data: mcpTokensRaw },
-    { data: mcpAuditRaw },
-    { data: webhookEndpointsRaw },
-    { data: webhookDeliveriesRaw },
-    driveAwal,
-    kontakAdmin,
-  ] = await Promise.all([
-    ambilKredit(supabase),
-    supabase
-      .from("logs")
-      .select("id", { count: "exact", head: true })
-      .gte("tanggal", `${tahun}-01-01`)
-      .lte("tanggal", `${tahun}-12-31`),
-    supabase.from("logs").select("id", { count: "exact", head: true }).not("diinput_portal_at", "is", null),
-    supabase.from("telegram_tautan").select("username, aktif").maybeSingle(),
-    supabase
-      .from("telegram_kode_tautan")
-      .select("kode, berlaku_sampai")
-      .is("dipakai_at", null)
-      .gt("berlaku_sampai", sekarangIso)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
+async function BagianMcp({ appUrl }: { appUrl: string }) {
+  const supabase = await serverSupabase();
+  const [{ data: mcpTokensRaw }, { data: mcpAuditRaw }] = await Promise.all([
     supabase
       .from("mcp_token")
       .select("id, nama, prefix, scope, berlaku_sampai, terakhir_dipakai_at, revoked_at, created_at")
@@ -71,19 +42,6 @@ export default async function HalamanIntegrasi({
       .select("id, token_id, token_nama, tool, status, durasi_ms, ringkasan, created_at")
       .order("created_at", { ascending: false })
       .limit(25),
-    supabase
-      .from("webhook_endpoint")
-      .select(
-        "id, nama, url, events, secret_hint, aktif, terakhir_kirim_at, status_terakhir, galat_terakhir, gagal_beruntun, created_at, updated_at",
-      )
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("webhook_delivery")
-      .select("id, endpoint_id, event, delivery_id, status_http, berhasil, percobaan, durasi_ms, galat, ringkasan, created_at")
-      .order("created_at", { ascending: false })
-      .limit(20),
-    user ? ambilStatusDrive(supabase, user.id) : null,
-    ambilKontakAdmin(),
   ]);
 
   const mcpTokensAwal: BarisTokenMcp[] = (mcpTokensRaw ?? []).map((row) => ({
@@ -96,6 +54,7 @@ export default async function HalamanIntegrasi({
     revokedAt: (row.revoked_at as string | null) ?? null,
     createdAt: row.created_at as string,
   }));
+
   const mcpAuditAwal: BarisAuditMcp[] = (mcpAuditRaw ?? []).map((row) => {
     const s = row.status as string;
     const status: StatusAuditMcp =
@@ -111,6 +70,26 @@ export default async function HalamanIntegrasi({
       createdAt: row.created_at as string,
     };
   });
+
+  return <KartuMcp tokensAwal={mcpTokensAwal} auditAwal={mcpAuditAwal} appUrl={appUrl} />;
+}
+
+async function BagianWebhook() {
+  const supabase = await serverSupabase();
+  const [{ data: webhookEndpointsRaw }, { data: webhookDeliveriesRaw }] = await Promise.all([
+    supabase
+      .from("webhook_endpoint")
+      .select(
+        "id, nama, url, events, secret_hint, aktif, terakhir_kirim_at, status_terakhir, galat_terakhir, gagal_beruntun, created_at, updated_at",
+      )
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("webhook_delivery")
+      .select("id, endpoint_id, event, delivery_id, status_http, berhasil, percobaan, durasi_ms, galat, ringkasan, created_at")
+      .order("created_at", { ascending: false })
+      .limit(20),
+  ]);
+
   const webhookEndpointsAwal: BarisWebhookEndpoint[] = (webhookEndpointsRaw ?? []).map((row) => {
     const eventsRaw = Array.isArray(row.events) ? row.events : [];
     const events = eventsRaw.filter(
@@ -131,6 +110,7 @@ export default async function HalamanIntegrasi({
       updatedAt: row.updated_at as string,
     };
   });
+
   const webhookDeliveriesAwal: BarisWebhookDelivery[] = (webhookDeliveriesRaw ?? []).map((row) => {
     const ev = row.event as string;
     const event: EventWebhookAtauUji =
@@ -152,6 +132,52 @@ export default async function HalamanIntegrasi({
     };
   });
 
+  return <KartuWebhook endpointsAwal={webhookEndpointsAwal} deliveriesAwal={webhookDeliveriesAwal} />;
+}
+
+export default async function HalamanIntegrasi({
+  searchParams,
+}: {
+  searchParams: Promise<{ drive?: string; drive_galat?: string }>;
+}) {
+  const [params, supabase, user, profile, { tahun, pilihan }] = await Promise.all([
+    searchParams,
+    serverSupabase(),
+    ambilUserCached(),
+    ambilProfilCached(),
+    konteksTahun(),
+  ]);
+
+  const sekarangIso = new Date().toISOString();
+  const [
+    kredit,
+    { count: jumlahLogTahun },
+    { count: jumlahLogPortal },
+    { data: tautanTelegram },
+    { data: kodeTelegram },
+    driveAwal,
+    kontakAdmin,
+  ] = await Promise.all([
+    ambilKredit(supabase),
+    supabase
+      .from("logs")
+      .select("id", { count: "exact", head: true })
+      .gte("tanggal", `${tahun}-01-01`)
+      .lte("tanggal", `${tahun}-12-31`),
+    supabase.from("logs").select("id", { count: "exact", head: true }).not("diinput_portal_at", "is", null),
+    supabase.from("telegram_tautan").select("username, aktif").maybeSingle(),
+    supabase
+      .from("telegram_kode_tautan")
+      .select("kode, berlaku_sampai")
+      .is("dipakai_at", null)
+      .gt("berlaku_sampai", sekarangIso)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    user ? ambilStatusDrive(supabase, user.id) : null,
+    ambilKontakAdmin(),
+  ]);
+
   const appUrl =
     process.env.APP_URL?.trim() || process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://jejakkinerja.id";
 
@@ -170,11 +196,12 @@ export default async function HalamanIntegrasi({
         description="Pusat tautan Google Drive, kalender iCal (.ics), ekstensi portal e-Kinerja, Bot Telegram, Server MCP, dan Outbound Webhook."
       />
       <KartuIntegrasi
+        key={tahun}
         folderAwal={profile?.folder_drive_utama ?? ""}
         driveAwal={driveAwal ?? undefined}
         pesanDriveAwal={pesanDriveAwal}
         tahunAktif={tahun}
-        pilihanTahun={pilihan}
+        pilihanTahun={[...new Set([...pilihan, tahun])].sort((a, b) => b - a)}
         jumlahLogTahun={jumlahLogTahun ?? 0}
         jumlahLogPortal={jumlahLogPortal ?? 0}
         pernahBeli={Boolean(kredit?.pernahBeli)}
@@ -188,8 +215,12 @@ export default async function HalamanIntegrasi({
           berlakuSampai: (kodeTelegram?.berlaku_sampai as string | null) ?? null,
         }}
       />
-      <KartuMcp tokensAwal={mcpTokensAwal} auditAwal={mcpAuditAwal} appUrl={appUrl} />
-      <KartuWebhook endpointsAwal={webhookEndpointsAwal} deliveriesAwal={webhookDeliveriesAwal} />
+      <Suspense fallback={<KerangkaKartuIntegrasi label="Memuat integrasi Server MCP" />}>
+        <BagianMcp appUrl={appUrl} />
+      </Suspense>
+      <Suspense fallback={<KerangkaKartuIntegrasi label="Memuat Outbound Webhook" />}>
+        <BagianWebhook />
+      </Suspense>
     </div>
   );
 }

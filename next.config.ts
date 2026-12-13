@@ -54,6 +54,9 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Tombol dev tools Next menutupi tombol Kirim di layar ponsel saat uji E2E di mode dev.
   devIndicators: false,
+  experimental: {
+    optimizePackageImports: ["lucide-react"],
+  },
   async headers() {
     return [
       {

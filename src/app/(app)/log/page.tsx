@@ -6,7 +6,8 @@ import { konteksTahun } from "@/lib/tahun-server";
 import { tahunDari } from "@/lib/tahun";
 import Link from "next/link";
 import { Callout } from "@/components/notion/ui";
-import { bacaBulan, mulaiPeriodeRencana, rentangBulan, type HariLibur } from "@/lib/kalender";
+import { ambilHariLiburRentang } from "@/lib/libur-server";
+import { bacaBulan, mulaiPeriodeRencana, rentangBulan } from "@/lib/kalender";
 import { TabelLog } from "./tabel-log";
 import { KalenderLog } from "./kalender-log";
 import { TabTampilan } from "./tab-tampilan";
@@ -43,9 +44,10 @@ export default async function HalamanLog({
   const tanggalAcuan = tahun === tahunIni ? hariIni : tahun < tahunIni ? `${tahun}-12-31` : `${tahun}-01-01`;
 
   if (tampilan === "kalender") {
-    const b = bacaBulan(bulanParam) ?? { tahun, bulan: Number(tanggalAcuan.slice(5, 7)) };
+    const bParam = bacaBulan(bulanParam);
+    const b = bParam && bParam.tahun === tahun ? bParam : { tahun, bulan: Number(tanggalAcuan.slice(5, 7)) };
     const { mulai, akhir } = rentangBulan(b.tahun, b.bulan);
-    const [profil, { data: logs }, { data: libur }] = await Promise.all([
+    const [profil, { data: logs }, libur] = await Promise.all([
       ambilProfilCached(),
       supabase
         .from("logs")
@@ -53,16 +55,17 @@ export default async function HalamanLog({
         .gte("tanggal", mulai)
         .lte("tanggal", akhir)
         .order("created_at"),
-      supabase.from("hari_libur").select("tanggal, nama, jenis").gte("tanggal", mulai).lte("tanggal", akhir),
+      ambilHariLiburRentang(supabase, mulai, akhir),
     ]);
     return (
       <>
         {KIAT_LOG}
         <KalenderLog
+          key={`${b.tahun}-${b.bulan}`}
           tahun={b.tahun}
           bulan={b.bulan}
           logs={logs ?? []}
-          libur={(libur ?? []) as HariLibur[]}
+          libur={libur}
           rhkList={rencana?.rhk ?? []}
           hariIni={hariIni}
           mulaiPeriode={mulaiPeriodeRencana(rencana?.periode, tahun)}
@@ -127,6 +130,7 @@ export default async function HalamanLog({
     <>
       {KIAT_LOG}
       <TabelLog
+        key={`${tahun}-${tw}`}
         logs={logs ?? []}
         rhkList={rencana?.rhk ?? []}
         currentTw={tw}
@@ -140,7 +144,7 @@ export default async function HalamanLog({
             {infoTahun}
           </>
         }
-        panelChat={<ChatLog key={tw} mulai={mulai} akhir={akhir} labelRentang={tw === "ALL" ? `tahun ${tahun}` : `${tw} ${tahun}`} />}
+        panelChat={<ChatLog key={`${tahun}-${tw}`} mulai={mulai} akhir={akhir} labelRentang={tw === "ALL" ? `tahun ${tahun}` : `${tw} ${tahun}`} />}
       />
     </>
   );

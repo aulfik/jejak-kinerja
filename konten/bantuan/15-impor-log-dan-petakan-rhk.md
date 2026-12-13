@@ -8,7 +8,7 @@ Jika Anda baru memakai Jejak Kinerja di tengah tahun atau memiliki log awal tahu
 
 Buka **Log Harian → Impor** (`/log/impor`) dan pilih sumber berkas yang ingin diimpor (maksimal 500 baris per satu kali simpan):
 
-- **CSV atau Excel (gratis, tanpa kredit)**: ekspor tabel kegiatan dari Excel ke format `.csv` (*Simpan Sebagai → CSV UTF-8*), atau gunakan berkas CSV hasil **Ekspor CSV** dari Jejak Kinerja sendiri. Minimal harus memiliki kolom **Tanggal** dan **Aktivitas**; sistem menebak pemetaan kolom otomatis (`Tanggal`, `RHK`, `Output SKP`, `Aktivitas`, `Deskripsi`, `Kuantitas`, `Satuan`, `Bukti`) dan masih bisa Anda sesuaikan sebelum disimpan.
+- **CSV atau Excel (gratis, tanpa kredit)**: klik **Unduh template CSV** di `/log/impor` untuk mendapatkan format standar 7 kolom (`Tanggal`, `RHK`, `Aktivitas`, `Deskripsi`, `Kuantitas`, `Satuan`, `Bukti`) lengkap dengan contoh pengisian, ekspor dari Excel ke `.csv` (*Simpan Sebagai → CSV UTF-8*), atau unggah ulang berkas hasil **Ekspor CSV** dari Jejak Kinerja. Minimal harus memiliki kolom **Tanggal** dan **Aktivitas**; pemetaan kolom ditebak otomatis dan tetap bisa disesuaikan sebelum disimpan.
 - **PDF cetakan e-Kinerja (memakai kredit AI, sekitar 30 kredit per berkas)**: unggah dokumen ekspor log harian berbentuk PDF teks (bukan PDF hasil pemindai/foto). AI akan mengekstrak daftar tanggal dan uraian kegiatan ke tabel pratinjau.
 
 ### Memeriksa pratinjau sebelum menyimpan

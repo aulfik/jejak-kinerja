@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { buatKontenIcal } from "@/lib/ical";
 import { PERIODE, rentangPeriode, hariIniJakarta, type Periode } from "@/lib/periode";
 import { tahunDari } from "@/lib/tahun";
+import { ambilHariLiburRentang } from "@/lib/libur-server";
 import type { HariLibur } from "@/lib/kalender";
 
 const PERIODE_TW = PERIODE.filter((p) => p !== "Tahunan") as Exclude<Periode, "Tahunan">[];
@@ -32,7 +33,7 @@ export async function GET(request: Request) {
     ? rentangPeriode(tw, tahunNum)
     : { mulai: `${tahunNum}-01-01`, akhir: `${tahunNum}-12-31` };
 
-  const [{ data: logs }, { data: rhkList }, { data: liburList }] = await Promise.all([
+  const [{ data: logs }, { data: rhkList }, liburList] = await Promise.all([
     supabase
       .from("logs")
       .select("id, tanggal, nama_aktivitas, kuantitas, satuan, rhk_id, is_holiday")
@@ -41,13 +42,8 @@ export async function GET(request: Request) {
       .order("tanggal", { ascending: true }),
     supabase.from("rhk").select("id, code, short_title, title"),
     sertakanLibur
-      ? supabase
-          .from("hari_libur")
-          .select("tanggal, nama, jenis")
-          .gte("tanggal", rentang.mulai)
-          .lte("tanggal", rentang.akhir)
-          .order("tanggal", { ascending: true })
-      : Promise.resolve({ data: [] as HariLibur[] }),
+      ? ambilHariLiburRentang(supabase, rentang.mulai, rentang.akhir)
+      : Promise.resolve([] as HariLibur[]),
   ]);
 
   const rhkMap = new Map(

@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FileSpreadsheet, FileText, Upload } from "lucide-react";
+import { Download, FileSpreadsheet, FileText, Upload } from "lucide-react";
 import { Button, Callout, selectClass } from "@/components/notion/ui";
 import { Progres } from "@/components/progres";
 import { bacaResponSseAtauJson } from "@/lib/sse-klien";
@@ -16,6 +16,7 @@ import {
   LABEL_KOLOM,
   adaDuplikat,
   barisKeMentah,
+  buatTemplateCsvImpor,
   keEntri,
   siapSimpan,
   tebakPemetaan,
@@ -82,6 +83,30 @@ export function ImporLog({
       bermasalah: semua.filter((b) => !siapSimpan(b, rhkPerTahun)).length,
     };
   }, [baris, rhkPerTahun]);
+
+  const tahunTemplate = useMemo(() => {
+    const daftarTahun = Object.keys(rhkPerTahun)
+      .map(Number)
+      .filter((t) => Number.isFinite(t) && (rhkPerTahun[t]?.length ?? 0) > 0)
+      .sort((a, b) => b - a);
+    return daftarTahun[0] ?? new Date().getFullYear();
+  }, [rhkPerTahun]);
+
+  function unduhTemplateCsv() {
+    const isi = buatTemplateCsvImpor({
+      tahun: tahunTemplate,
+      rhk: rhkPerTahun[tahunTemplate],
+    });
+    const blob = new Blob([isi], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const tautan = document.createElement("a");
+    tautan.href = url;
+    tautan.download = `template-impor-log-${tahunTemplate}.csv`;
+    document.body.appendChild(tautan);
+    tautan.click();
+    tautan.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 
   function ulang() {
     setNamaBerkas(null);
@@ -292,27 +317,39 @@ export function ImporLog({
       </div>
 
       <div className="rounded-lg border border-dashed border-slate-300 bg-white p-4">
-        <label className="flex cursor-pointer flex-wrap items-center gap-3">
-          <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-[13px] font-medium text-slate-800 hover:bg-slate-100">
-            <Upload className="size-3.5" aria-hidden />
-            Pilih berkas {mode === "csv" ? "CSV" : "PDF"}
-          </span>
-          <span className="text-[13px] text-slate-600">{namaBerkas ?? "Belum ada berkas"}</span>
-          <input
-            type="file"
-            accept={mode === "csv" ? ".csv,text/csv" : "application/pdf"}
-            className="sr-only"
-            aria-label={`Berkas ${mode === "csv" ? "CSV" : "PDF"}`}
-            disabled={membacaPdf || menyimpan}
-            onChange={(e) => {
-              pilihBerkas(e.target.files?.[0]);
-              e.target.value = "";
-            }}
-          />
-        </label>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <label className="flex cursor-pointer flex-wrap items-center gap-3">
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-[13px] font-medium text-slate-800 hover:bg-slate-100">
+              <Upload className="size-3.5" aria-hidden />
+              Pilih berkas {mode === "csv" ? "CSV" : "PDF"}
+            </span>
+            <span className="text-[13px] text-slate-600">{namaBerkas ?? "Belum ada berkas"}</span>
+            <input
+              type="file"
+              accept={mode === "csv" ? ".csv,text/csv" : "application/pdf"}
+              className="sr-only"
+              aria-label={`Berkas ${mode === "csv" ? "CSV" : "PDF"}`}
+              disabled={membacaPdf || menyimpan}
+              onChange={(e) => {
+                pilihBerkas(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          {mode === "csv" && (
+            <button
+              type="button"
+              onClick={unduhTemplateCsv}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-[13px] font-medium text-slate-700 shadow-2xs transition-colors hover:bg-slate-50"
+            >
+              <Download className="size-3.5 text-slate-500" aria-hidden />
+              <span>Unduh template CSV</span>
+            </button>
+          )}
+        </div>
         <p className="mt-2 text-[12px] text-slate-600">
           {mode === "csv"
-            ? "Kolom minimal: Tanggal dan Aktivitas. Dari Excel: Simpan Sebagai → CSV. Ekspor CSV dari halaman Log aplikasi ini bisa langsung diimpor ulang."
+            ? "Gunakan Unduh template CSV untuk format 7 kolom standar (Tanggal, RHK, Aktivitas, Deskripsi, Kuantitas, Satuan, Bukti) lalu ganti baris contoh dengan data Anda. Kolom minimal: Tanggal dan Aktivitas; ekspor CSV dari halaman Log juga bisa langsung diimpor ulang."
             : "PDF cetakan log harian e-Kinerja atau rekap kegiatan (bukan hasil pindaian), maksimal 4 MB. Perkiraan ±30 kredit per berkas."}
         </p>
       </div>

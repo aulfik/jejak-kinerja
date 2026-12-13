@@ -48,6 +48,7 @@ export default async function HalamanPohon() {
         description="Hubungan RHK, log harian, dan narasi realisasi periodik sepanjang tahun."
       />
       <PohonKinerja
+        key={rencana.tahun}
         tahun={rencana.tahun}
         rhk={daftarRhk as RhkPohon[]}
         logs={(logs ?? []) as LogPohon[]}

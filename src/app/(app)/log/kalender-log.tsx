@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Link2, Sparkles } from "lucide-react";
@@ -17,10 +18,12 @@ import {
   type StatusHari,
 } from "@/lib/kalender";
 import { TombolHapusLog } from "./tombol-hapus";
-import { DialogEditLog, type LogItem, type RhkOption } from "./dialog-edit-log";
-import { DialogHubungkanRhk } from "./dialog-hubungkan-rhk";
+import type { LogItem, RhkOption } from "./dialog-edit-log";
 import { TabTampilan } from "./tab-tampilan";
 import { teksBukti } from "@/lib/bukti";
+
+const DialogEditLog = dynamic(() => import("./dialog-edit-log").then((m) => m.DialogEditLog));
+const DialogHubungkanRhk = dynamic(() => import("./dialog-hubungkan-rhk").then((m) => m.DialogHubungkanRhk));
 
 const GAYA: Record<StatusHari, { sel: string; titik: string; label: string }> = {
   terisi: { sel: "bg-green-50", titik: "bg-green-600", label: "Terisi" },
@@ -463,27 +466,31 @@ export function KalenderLog({
         </section>
       </div>
 
-      <DialogEditLog
-        log={editLog}
-        rhkList={rhkList}
-        open={editLog !== null}
-        onOpenChange={(o) => !o && setEditLog(null)}
-        onSaved={() => {
-          setEditLog(null);
-          router.refresh();
-        }}
-      />
+      {editLog !== null && (
+        <DialogEditLog
+          log={editLog}
+          rhkList={rhkList}
+          open={editLog !== null}
+          onOpenChange={(o) => !o && setEditLog(null)}
+          onSaved={() => {
+            setEditLog(null);
+            router.refresh();
+          }}
+        />
+      )}
 
-      <DialogHubungkanRhk
-        open={targetHubungkan !== null}
-        onOpenChange={(o) => !o && setTargetHubungkan(null)}
-        judul={targetHubungkan?.judul ?? "Hubungkan dengan RHK"}
-        keterangan={targetHubungkan?.keterangan}
-        tahun={tahun}
-        logs={targetHubungkan?.logs ?? []}
-        rhkList={rhkList}
-        onSaved={() => router.refresh()}
-      />
+      {targetHubungkan !== null && (
+        <DialogHubungkanRhk
+          open={targetHubungkan !== null}
+          onOpenChange={(o) => !o && setTargetHubungkan(null)}
+          judul={targetHubungkan?.judul ?? "Hubungkan dengan RHK"}
+          keterangan={targetHubungkan?.keterangan}
+          tahun={tahun}
+          logs={targetHubungkan?.logs ?? []}
+          rhkList={rhkList}
+          onSaved={() => router.refresh()}
+        />
+      )}
     </div>
   );
 }

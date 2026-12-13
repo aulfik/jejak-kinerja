@@ -28,6 +28,27 @@ describe("Notion UI components", () => {
     expect(screen.getByText("📋")).toBeDefined();
   });
 
+  it("PageHeader menjaga lebar minimal judul dan mengizinkan actions turun baris saat ruang sempit", () => {
+    render(
+      <PageHeader
+        title="Log Harian 2026"
+        description="Daftar log kegiatan harian."
+        actions={<button type="button">Catat Baru</button>}
+      />,
+    );
+
+    const heading = screen.getByRole("heading", { name: "Log Harian 2026" });
+    const titleContainer = heading.parentElement;
+    const row = titleContainer?.parentElement;
+    const actionsWrapper = screen.getByRole("button", { name: "Catat Baru" }).parentElement;
+
+    expect(titleContainer?.className).toContain("min-w-[min(100%,20rem)]");
+    expect(titleContainer?.className).toContain("flex-1");
+    expect(row?.className).toContain("flex-wrap");
+    expect(actionsWrapper?.className).toContain("flex-wrap");
+    expect(actionsWrapper?.className).not.toContain("shrink-0");
+  });
+
   it("Callout menampilkan konten dan icon dengan tepat", () => {
     render(
       <Callout icon="💡" tone="blue">

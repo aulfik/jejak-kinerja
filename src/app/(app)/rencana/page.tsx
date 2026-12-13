@@ -99,7 +99,7 @@ export default async function HalamanRencana({
         </Callout>
       )}
 
-      <DaftarRhk daftarRhk={daftarRhk} cariAwal={cari} jenisAwal={jenis} />
+      <DaftarRhk key={rencana.tahun} daftarRhk={daftarRhk} cariAwal={cari} jenisAwal={jenis} />
     </div>
   );
 }

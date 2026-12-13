@@ -1,3 +1,4 @@
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight, Sparkles, CheckCircle2, ShieldCheck, HelpCircle, MessageSquare, Compass } from "lucide-react";
 import { bacaEmailKontak, buatTombolKontakHero, daftarLabelKanalAktif, tautanTelegram, tautanWa } from "@/lib/kontak";
@@ -14,9 +15,21 @@ import {
   jsonLdWebSite,
 } from "@/lib/seo";
 import { ContohPeranPublik } from "./contoh-peran";
-import { DemoOtomatisBeranda } from "./demo-otomatis";
 import { EkosistemFiturBeranda } from "./ekosistem-fitur";
 import { MenuMobile } from "./menu-mobile";
+
+const DemoOtomatisBeranda = dynamic(
+  () => import("./demo-otomatis").then((m) => m.DemoOtomatisBeranda),
+  {
+    loading: () => (
+      <div
+        role="status"
+        aria-label="Memuat simulasi interaktif"
+        className="jk-shimmer h-[420px] w-full rounded-xl border border-slate-200"
+      />
+    ),
+  },
+);
 
 const FAQ_BERANDA = [
   {

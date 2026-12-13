@@ -8,6 +8,7 @@ import { hariIniJakarta } from "@/lib/periode";
 import { deteksiRumpunPeran } from "@/lib/peran-pengguna";
 import { ambilPersona } from "@/lib/persona-server";
 import { tahunDari } from "@/lib/tahun";
+import { konteksTahun } from "@/lib/tahun-server";
 import { ambilKontakAdmin } from "@/lib/kontak-server";
 import { RencanaBelumAda } from "@/components/rencana-belum-ada";
 import { KiatHalaman } from "@/components/onboarding";
@@ -30,20 +31,19 @@ export default async function HalamanCatat({
       : undefined);
   const tahunIni = tahunDari(hariIni);
 
-  const [supabase, user, semuaRencana] = await Promise.all([
+  const [supabase, user, semuaRencana, konteks] = await Promise.all([
     serverSupabase(),
     ambilUserCached(),
     ambilSemuaRencanaAktifCached(),
+    konteksTahun(),
   ]);
+  void konteks;
 
   const terbaru = semuaRencana[0] ?? null;
   // Pengguna baru tanpa Rencana SKP sama sekali: impor dulu.
   if (!terbaru) {
     return <RencanaBelumAda icon="✨" judul="Catat Kegiatan" tahun={tahunIni} tahunLain={[]} />;
   }
-
-  const rencanaIni = semuaRencana.find((r) => r.tahun === tahunIni) ?? null;
-  const rencanaLalu = semuaRencana.find((r) => r.tahun === tahunIni - 1) ?? null;
 
   const keRhkPilihan = (r: (typeof terbaru)["rhk"][number]) => ({
     id: r.id,
@@ -52,7 +52,7 @@ export default async function HalamanCatat({
     defaultSatuan: r.default_satuan,
   });
   const rhkPerTahun: Record<number, ReturnType<typeof keRhkPilihan>[]> = {};
-  for (const r of [rencanaLalu, rencanaIni]) if (r) rhkPerTahun[r.tahun] = r.rhk.map(keRhkPilihan);
+  for (const r of semuaRencana) rhkPerTahun[r.tahun] = r.rhk.map(keRhkPilihan);
 
   const [{ data }, kredit, profil, persona, statusDrive, kontakAdmin] = await Promise.all([
     supabase

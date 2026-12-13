@@ -2,7 +2,8 @@ import "server-only";
 import { cache } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ambilRencanaAktifCached } from "@/lib/data";
-import { mulaiPeriodeRencana, rentangBulan, type HariLibur } from "@/lib/kalender";
+import { ambilHariLiburRentang } from "@/lib/libur-server";
+import { mulaiPeriodeRencana, rentangBulan } from "@/lib/kalender";
 import { ambilKredit } from "@/lib/kredit-server";
 import { hitungPengingatOtomatis, type NotifikasiBaris } from "@/lib/notifikasi";
 import { hariIniJakarta, triwulanDari } from "@/lib/periode";
@@ -43,11 +44,11 @@ export async function sinkronkanNotifikasiPengguna(
     const { mulai, akhir } = rentangBulan(yr, mo);
     const tw = triwulanDari(hariIni);
 
-    const [rencana, { data: logsBulan }, { data: liburBulan }, { data: realisasiTw }, { data: ingatanList }, kredit] =
+    const [rencana, { data: logsBulan }, liburBulan, { data: realisasiTw }, { data: ingatanList }, kredit] =
       await Promise.all([
         ambilRencanaAktifCached(tahun),
         supabase.from("logs").select("tanggal, is_holiday").gte("tanggal", mulai).lte("tanggal", akhir),
-        supabase.from("hari_libur").select("tanggal, nama, jenis").gte("tanggal", mulai).lte("tanggal", akhir),
+        ambilHariLiburRentang(supabase, mulai, akhir),
         supabase.from("realisasi").select("rhk_id").eq("tahun", tahun).eq("periode", tw),
         supabase.from("ingatan").select("id, aktif, berlaku_sampai"),
         ambilKredit(supabase),
@@ -67,7 +68,7 @@ export async function sinkronkanNotifikasiPengguna(
       mulaiPeriode: mulaiPeriodeRencana(rencana?.periode, tahun),
       punyaRencana: Boolean(rencana),
       logsBulanIni: (logsBulan ?? []) as { tanggal: string; is_holiday: boolean }[],
-      liburBulanIni: (liburBulan ?? []) as HariLibur[],
+      liburBulanIni: liburBulan,
       rhkAktifTanpaRealisasiTw,
       saldoKredit: kredit?.saldo ?? null,
       jumlahIngatanKedaluwarsa,

@@ -39,7 +39,7 @@ async function bacaKontakDariDb(): Promise<{ telegram: string | null; wa: string
 
 const ambilKontakAdminCached = unstable_cache(bacaKontakDariDb, ["kontak-cs"], {
   tags: ["kontak-cs"],
-  revalidate: 60,
+  revalidate: 300,
 });
 
 /** Mengambil kontak CS dari tabel kontak_dukungan dengan fallback ke env dan cache 60 detik. */
