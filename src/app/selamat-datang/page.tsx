@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight, Sparkles, CheckCircle2, ShieldCheck, HelpCircle, MessageSquare, Compass } from "lucide-react";
-import { bacaEmailKontak, daftarLabelKanalAktif, tautanTelegram, tautanWa } from "@/lib/kontak";
+import { bacaEmailKontak, buatTombolKontakHero, daftarLabelKanalAktif, tautanTelegram, tautanWa } from "@/lib/kontak";
 import { ambilKontakAdmin } from "@/lib/kontak-server";
 import { adaTautanBayarLangsung, KREDIT_AWAL, PAKET_KREDIT, rupiah, tautanBayarPaket } from "@/lib/kredit";
 import { TombolTema } from "@/components/pilih-tema";
@@ -58,6 +58,7 @@ export default async function HalamanSelamatDatang() {
   const pesanTanya = "Halo Pengelola Jejak Kinerja, saya ingin bertanya tentang aplikasi ini:";
   const linkTelegram = tautanTelegram(telegramAdmin, pesanTanya);
   const linkWa = tautanWa(waAdmin, pesanTanya);
+  const tombolKontak = buatTombolKontakHero({ linkTelegram, linkWa });
 
   return (
     <div className="min-h-screen bg-white text-slate-800 antialiased selection:bg-blue-100">
@@ -136,28 +137,26 @@ export default async function HalamanSelamatDatang() {
               <Compass className="size-4 text-blue-600" />
               <span>Lihat demo interaktif</span>
             </Link>
-            {linkTelegram && (
-              <a
-                href={linkTelegram}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-5 py-3.5 text-[15px] font-medium text-slate-700 hover:bg-slate-50 transition-colors sm:w-auto"
-              >
-                <MessageSquare className="size-4 text-sky-600" />
-                <span>CS Telegram</span>
-              </a>
-            )}
-            {linkWa && (
-              <a
-                href={linkWa}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-5 py-3.5 text-[15px] font-medium text-slate-700 hover:bg-slate-50 transition-colors sm:w-auto"
-              >
-                <MessageSquare className="size-4 text-emerald-600" />
-                <span>CS WhatsApp Bisnis</span>
-              </a>
-            )}
+            {tombolKontak.map((t) => {
+              const ikonClass =
+                t.ikon === "telegram" ? "text-sky-600" : t.ikon === "wa" ? "text-emerald-600" : "text-blue-600";
+              const cls =
+                "inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-5 py-3.5 text-[15px] font-medium text-slate-700 hover:bg-slate-50 transition-colors sm:w-auto";
+              if (t.eksternal) {
+                return (
+                  <a key={t.href} href={t.href} target="_blank" rel="noopener noreferrer" className={cls}>
+                    <MessageSquare className={`size-4 ${ikonClass}`} />
+                    <span>{t.label}</span>
+                  </a>
+                );
+              }
+              return (
+                <Link key={t.href} href={t.href} className={cls}>
+                  <MessageSquare className={`size-4 ${ikonClass}`} />
+                  <span>{t.label}</span>
+                </Link>
+              );
+            })}
           </div>
 
           <p className="text-[12px] text-slate-600">
@@ -166,7 +165,7 @@ export default async function HalamanSelamatDatang() {
 
           <nav
             aria-label="Kanal utama Jejak Kinerja"
-            className="flex flex-wrap items-center justify-center gap-2 pt-1 text-[12px]"
+            className="hidden flex-wrap items-center justify-center gap-2 pt-1 text-[12px] sm:flex"
           >
             <a
               href="#ekosistem-ai"

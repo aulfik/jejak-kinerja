@@ -86,3 +86,36 @@ export function bacaKontakAdmin(): { telegram: string | null; wa: string | null 
     wa: bersihkanNomorWa(process.env.NEXT_PUBLIC_WA_ADMIN ?? null),
   };
 }
+
+/**
+ * Tentukan daftar tombol CTA kontak untuk hero landing page.
+ * Jika Telegram dan WhatsApp keduanya tidak tersedia, kembalikan fallback ke /kontak.
+ */
+export type TombolKontak = {
+  label: string;
+  href: string;
+  eksternal: boolean;
+  ikon: "telegram" | "wa" | "kontak";
+};
+
+export function buatTombolKontakHero(opts: {
+  linkTelegram: string | null;
+  linkWa: string | null;
+}): TombolKontak[] {
+  const { linkTelegram, linkWa } = opts;
+  const tombol: TombolKontak[] = [];
+
+  if (linkTelegram) {
+    tombol.push({ label: "CS Telegram", href: linkTelegram, eksternal: true, ikon: "telegram" });
+  }
+  if (linkWa) {
+    tombol.push({ label: "CS WhatsApp Bisnis", href: linkWa, eksternal: true, ikon: "wa" });
+  }
+
+  // Fallback: jika tidak ada kanal langsung, tampilkan tombol ke halaman Kontak
+  if (tombol.length === 0) {
+    tombol.push({ label: "Hubungi kami", href: "/kontak", eksternal: false, ikon: "kontak" });
+  }
+
+  return tombol;
+}

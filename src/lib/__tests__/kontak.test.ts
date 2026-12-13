@@ -5,6 +5,7 @@ import {
   bersihkanEmailKontak,
   bersihkanHandleTelegram,
   bersihkanNomorWa,
+  buatTombolKontakHero,
   daftarLabelKanalAktif,
   EMAIL_KONTAK_BAWAAN,
   tautanBeliEmail,
@@ -85,5 +86,65 @@ describe("kontak admin", () => {
       "WhatsApp Bisnis",
       "email resmi (halo@jejakkinerja.id)",
     ]);
+  });
+});
+
+describe("buatTombolKontakHero", () => {
+  it("mengembalikan fallback ke /kontak saat telegram dan wa keduanya null", () => {
+    const hasil = buatTombolKontakHero({ linkTelegram: null, linkWa: null });
+    expect(hasil).toHaveLength(1);
+    expect(hasil[0]).toEqual({
+      label: "Hubungi kami",
+      href: "/kontak",
+      eksternal: false,
+      ikon: "kontak",
+    });
+  });
+
+  it("mengembalikan hanya telegram saat hanya telegram tersedia", () => {
+    const hasil = buatTombolKontakHero({
+      linkTelegram: "https://t.me/jejakkinerja",
+      linkWa: null,
+    });
+    expect(hasil).toHaveLength(1);
+    expect(hasil[0]).toEqual({
+      label: "CS Telegram",
+      href: "https://t.me/jejakkinerja",
+      eksternal: true,
+      ikon: "telegram",
+    });
+  });
+
+  it("mengembalikan hanya wa saat hanya wa tersedia", () => {
+    const hasil = buatTombolKontakHero({
+      linkTelegram: null,
+      linkWa: "https://wa.me/6281234567890",
+    });
+    expect(hasil).toHaveLength(1);
+    expect(hasil[0]).toEqual({
+      label: "CS WhatsApp Bisnis",
+      href: "https://wa.me/6281234567890",
+      eksternal: true,
+      ikon: "wa",
+    });
+  });
+
+  it("mengembalikan telegram dan wa saat keduanya tersedia", () => {
+    const hasil = buatTombolKontakHero({
+      linkTelegram: "https://t.me/jejakkinerja",
+      linkWa: "https://wa.me/6281234567890",
+    });
+    expect(hasil).toHaveLength(2);
+    expect(hasil[0].ikon).toBe("telegram");
+    expect(hasil[1].ikon).toBe("wa");
+    expect(hasil.find((t) => t.ikon === "kontak")).toBeUndefined();
+  });
+
+  it("tidak menambahkan fallback jika minimal satu kanal ada", () => {
+    const hasil = buatTombolKontakHero({
+      linkTelegram: "https://t.me/jejakkinerja",
+      linkWa: null,
+    });
+    expect(hasil.find((t) => t.ikon === "kontak")).toBeUndefined();
   });
 });
