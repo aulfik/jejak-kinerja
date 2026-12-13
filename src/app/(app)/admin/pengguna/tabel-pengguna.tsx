@@ -133,9 +133,9 @@ export function TabelPenggunaAdmin({ pengguna }: { pengguna: BarisPenggunaAdmin[
                 <th className="px-3.5 py-2.5">Akun</th>
                 <th className="px-3.5 py-2.5">Status</th>
                 <th className="px-3.5 py-2.5 text-right">Saldo Kredit</th>
-                <th className="px-3.5 py-2.5 text-right">Total Bayar</th>
-                <th className="px-3.5 py-2.5 text-right">Log</th>
-                <th className="px-3.5 py-2.5">Terakhir Masuk</th>
+                <th className="hidden px-3.5 py-2.5 text-right sm:table-cell">Total Bayar</th>
+                <th className="hidden px-3.5 py-2.5 text-right sm:table-cell">Log</th>
+                <th className="hidden px-3.5 py-2.5 sm:table-cell">Terakhir Masuk</th>
                 <th className="px-3.5 py-2.5 text-right">Aksi</th>
               </tr>
             </thead>
@@ -156,11 +156,11 @@ export function TabelPenggunaAdmin({ pengguna }: { pengguna: BarisPenggunaAdmin[
                   <td className="px-3.5 py-2.5 text-right tabular-nums font-semibold text-slate-900">
                     {u.saldo.toLocaleString("id-ID")}
                   </td>
-                  <td className="px-3.5 py-2.5 text-right tabular-nums text-slate-700">{rupiah(u.totalBayar)}</td>
-                  <td className="px-3.5 py-2.5 text-right tabular-nums text-slate-700">
+                  <td className="px-3.5 py-2.5 text-right tabular-nums text-slate-700 hidden sm:table-cell">{rupiah(u.totalBayar)}</td>
+                  <td className="px-3.5 py-2.5 text-right tabular-nums text-slate-700 hidden sm:table-cell">
                     {u.jumlahLog.toLocaleString("id-ID")}
                   </td>
-                  <td className="px-3.5 py-2.5 text-[12px] text-slate-600">{tanggalSingkat(u.lastSignInAt)}</td>
+                  <td className="px-3.5 py-2.5 text-[12px] text-slate-600 hidden sm:table-cell">{tanggalSingkat(u.lastSignInAt)}</td>
                   <td className="px-3.5 py-2.5 text-right">
                     <Button
                       type="button"

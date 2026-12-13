@@ -802,9 +802,9 @@ export function DashboardToken({
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-600">
                     <th className="py-1.5 pr-2">Fitur / Model</th>
-                    <th className="py-1.5 pr-2 text-right">Panggilan</th>
+                    <th className="hidden py-1.5 pr-2 text-right sm:table-cell">Panggilan</th>
                     <th className="py-1.5 pr-2 text-right">Biaya</th>
-                    <th className="py-1.5 pr-2 text-right">Kredit</th>
+                    <th className="hidden py-1.5 pr-2 text-right sm:table-cell">Kredit</th>
                     <th className="py-1.5 text-right">Margin</th>
                   </tr>
                 </thead>
@@ -821,12 +821,12 @@ export function DashboardToken({
                             {f.penyedia} · {f.model}
                           </span>
                         </td>
-                        <td className="py-1.5 pr-2 text-right text-slate-700">
+                        <td className="py-1.5 pr-2 text-right text-slate-700 hidden sm:table-cell">
                           {f.sukses}
                           {f.overhead > 0 && <span className="text-amber-700"> (+{f.overhead})</span>}
                         </td>
                         <td className="py-1.5 pr-2 text-right text-slate-700">{formatUsd(f.biayaUsd, 4)}</td>
-                        <td className="py-1.5 pr-2 text-right text-slate-700">{f.kreditTertagih}</td>
+                        <td className="py-1.5 pr-2 text-right text-slate-700 hidden sm:table-cell">{f.kreditTertagih}</td>
                         <td className={`py-1.5 text-right font-medium ${margin >= 0 ? "text-emerald-700" : "text-red-700"}`}>
                           {rupiah(margin)}
                         </td>
@@ -852,7 +852,7 @@ export function DashboardToken({
                   <tr className="border-b border-slate-200 text-slate-600">
                     <th className="py-1.5 pr-2">Konfigurasi</th>
                     <th className="py-1.5 pr-2 text-right">Sukses / Gagal</th>
-                    <th className="py-1.5 pr-2 text-right">Rata Durasi</th>
+                    <th className="hidden py-1.5 pr-2 text-right sm:table-cell">Rata Durasi</th>
                     <th className="py-1.5 text-right">Biaya USD</th>
                   </tr>
                 </thead>
@@ -869,7 +869,7 @@ export function DashboardToken({
                         <span className="text-emerald-700">{k.sukses}</span> /{" "}
                         <span className={k.gagal > 0 ? "text-red-700" : "text-slate-500"}>{k.gagal}</span>
                       </td>
-                      <td className="py-1.5 pr-2 text-right text-slate-700">{k.rataDurasiMs} ms</td>
+                      <td className="py-1.5 pr-2 text-right text-slate-700 hidden sm:table-cell">{k.rataDurasiMs} ms</td>
                       <td className="py-1.5 text-right font-medium text-slate-900">{formatUsd(k.biayaUsd, 4)}</td>
                     </tr>
                   ))}
@@ -950,11 +950,11 @@ export function DashboardToken({
                   <th className="px-2.5 py-2">Waktu</th>
                   <th className="px-2.5 py-2">Fitur &amp; Model</th>
                   <th className="px-2.5 py-2">Saluran</th>
-                  <th className="px-2.5 py-2">Penyedia</th>
-                  <th className="px-2.5 py-2">Request ID</th>
-                  <th className="px-2.5 py-2 text-right">Token (In / Cache / Out)</th>
+                  <th className="hidden px-2.5 py-2 sm:table-cell">Penyedia</th>
+                  <th className="hidden px-2.5 py-2 sm:table-cell">Request ID</th>
+                  <th className="hidden px-2.5 py-2 text-right sm:table-cell">Token (In / Cache / Out)</th>
                   <th className="px-2.5 py-2 text-right">Biaya USD</th>
-                  <th className="px-2.5 py-2 text-right">Kredit</th>
+                  <th className="hidden px-2.5 py-2 text-right sm:table-cell">Kredit</th>
                   <th className="px-2.5 py-2">Status</th>
                 </tr>
               </thead>
@@ -974,8 +974,8 @@ export function DashboardToken({
                     <td className="px-2.5 py-1.5">
                       <Tag color="gray">{l.saluran ?? "web"}</Tag>
                     </td>
-                    <td className="px-2.5 py-1.5 text-slate-700">{l.konfigLabel || l.penyedia}</td>
-                    <td className="px-2.5 py-1.5 font-mono text-[11px] text-slate-600">
+                    <td className="px-2.5 py-1.5 text-slate-700 hidden sm:table-cell">{l.konfigLabel || l.penyedia}</td>
+                    <td className="px-2.5 py-1.5 font-mono text-[11px] text-slate-600 hidden sm:table-cell">
                       {l.providerRequestId ? (
                         <span title={l.providerRequestId}>
                           {l.providerRequestId.slice(0, 22)}
@@ -985,13 +985,13 @@ export function DashboardToken({
                         <span className="text-slate-400">—</span>
                       )}
                     </td>
-                    <td className="px-2.5 py-1.5 text-right text-slate-700 whitespace-nowrap">
+                    <td className="px-2.5 py-1.5 text-right text-slate-700 whitespace-nowrap hidden sm:table-cell">
                       {l.inputTokens.toLocaleString("id-ID")} /{" "}
                       <span className="text-emerald-700">{l.cacheReadTokens.toLocaleString("id-ID")}</span> /{" "}
                       {l.outputTokens.toLocaleString("id-ID")}
                     </td>
                     <td className="px-2.5 py-1.5 text-right font-medium text-slate-900">{formatUsd(l.biayaUsd, 5)}</td>
-                    <td className="px-2.5 py-1.5 text-right text-slate-700">
+                    <td className="px-2.5 py-1.5 text-right text-slate-700 hidden sm:table-cell">
                       {l.tagih ? l.kreditTertagih : <span className="text-slate-400">0</span>}
                     </td>
                     <td className="px-2.5 py-1.5">
@@ -1080,7 +1080,7 @@ export function DashboardToken({
               <tr className="border-b border-slate-200 text-slate-600">
                 <th className="py-1.5 pr-2">Penyedia &amp; Model</th>
                 <th className="py-1.5 pr-2 text-right">Input / 1M</th>
-                <th className="py-1.5 pr-2 text-right">Cache / 1M</th>
+                <th className="hidden py-1.5 pr-2 text-right sm:table-cell">Cache / 1M</th>
                 <th className="py-1.5 pr-2 text-right">Output / 1M</th>
                 <th className="py-1.5 text-right">Aksi</th>
               </tr>
@@ -1094,7 +1094,7 @@ export function DashboardToken({
                     {t.catatan && <span className="block text-[11px] text-slate-500">{t.catatan}</span>}
                   </td>
                   <td className="py-1.5 pr-2 text-right text-slate-700">${Number(t.hargaInput1m).toFixed(4)}</td>
-                  <td className="py-1.5 pr-2 text-right text-slate-700">${Number(t.hargaCache1m).toFixed(4)}</td>
+                  <td className="py-1.5 pr-2 text-right text-slate-700 hidden sm:table-cell">${Number(t.hargaCache1m).toFixed(4)}</td>
                   <td className="py-1.5 pr-2 text-right text-slate-700">${Number(t.hargaOutput1m).toFixed(4)}</td>
                   <td className="py-1.5 text-right space-x-1.5">
                     <button

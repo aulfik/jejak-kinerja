@@ -66,8 +66,8 @@ export default async function HalamanAdminPembayaran() {
                   <th className="py-2 pr-3">Paket</th>
                   <th className="py-2 pr-3 text-right">Kredit</th>
                   <th className="py-2 pr-3 text-right">Nominal</th>
-                  <th className="py-2 pr-3">Metode</th>
-                  <th className="py-2">Tanggal</th>
+                  <th className="hidden py-2 pr-3 sm:table-cell">Metode</th>
+                  <th className="hidden py-2 sm:table-cell">Tanggal</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -85,11 +85,11 @@ export default async function HalamanAdminPembayaran() {
                       +{b.kredit.toLocaleString("id-ID")}
                     </td>
                     <td className="py-2 pr-3 text-right tabular-nums text-slate-900">{rupiah(b.nominal)}</td>
-                    <td className="py-2 pr-3 text-[12px] text-slate-600">
+                    <td className="py-2 pr-3 text-[12px] text-slate-600 hidden sm:table-cell">
                       {LABEL_METODE_BAYAR[b.metode as MetodeBayar] ?? b.metode}
                       {b.referensi ? ` · ${b.referensi}` : ""}
                     </td>
-                    <td className="py-2 text-[12px] text-slate-600">{waktuLengkap(b.createdAt)}</td>
+                    <td className="py-2 text-[12px] text-slate-600 hidden sm:table-cell">{waktuLengkap(b.createdAt)}</td>
                   </tr>
                 ))}
               </tbody>
