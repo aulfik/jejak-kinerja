@@ -5,7 +5,8 @@ import { buatMetadataPublik, jsonLdBreadcrumb } from "@/lib/seo";
 
 export const metadata = buatMetadataPublik({
   judul: "Syarat Layanan · Jejak Kinerja",
-  deskripsi: "Syarat dan ketentuan penggunaan aplikasi open-source Jejak Kinerja serta layanan cloud dan kredit.",
+  deskripsi:
+    "Syarat dan ketentuan penggunaan aplikasi open-source Jejak Kinerja, layanan cloud, paket kredit, dan ekstensi browser portal OSDM.",
   jalur: "/syarat",
 });
 
@@ -19,7 +20,7 @@ export default function HalamanSyarat() {
         ])}
       />
       <h1 className="text-3xl font-bold tracking-tight text-slate-900 mb-2">Syarat dan Ketentuan Layanan</h1>
-      <p className="text-sm text-slate-600 mb-8">Terakhir diperbarui: 7 Desember 2026</p>
+      <p className="text-sm text-slate-600 mb-8">Terakhir diperbarui: 15 Desember 2026</p>
 
       <div className="space-y-6 text-[14px] leading-relaxed text-slate-700">
         <section className="space-y-2">
@@ -63,7 +64,8 @@ export default function HalamanSyarat() {
             </li>
             <li>
               <strong>Cakupan paket berbayar:</strong> Pembelian paket kredit ditujukan untuk membiayai pemakaian AI,
-              infrastruktur cloud terkelola, serta membuka akses ekstensi browser pengisi portal e-Kinerja.
+              infrastruktur cloud terkelola, serta membuka akses ekstensi browser pengisi portal e-Kinerja (lihat
+              ketentuan khusus ekstensi pada butir 4).
             </li>
             <li>
               <strong>Pemotongan sesuai pemakaian:</strong> Kredit dipotong sesuai token AI yang terpakai pada setiap
@@ -94,8 +96,48 @@ export default function HalamanSyarat() {
           </ul>
         </section>
 
+        <section id="ekstensi" className="scroll-mt-20 space-y-2">
+          <h2 className="text-lg font-semibold text-slate-900">4. Ketentuan Khusus Penggunaan Ekstensi Browser</h2>
+          <p>
+            Ekstensi browser Jejak Kinerja bekerja dengan membaca dan mengisi struktur halaman situs pihak ketiga,
+            yakni portal OSDM (<code>osdm.kemdiktisaintek.go.id/skp</code>) atau portal e-Kinerja terkait yang tidak
+            berada di bawah kendali pengelola Jejak Kinerja. Dengan memasang dan menggunakan ekstensi ini, Anda memahami
+            dan menyetujui ketentuan berikut:
+          </p>
+          <ul className="list-disc pl-5 space-y-1">
+            <li>
+              <strong>Ketergantungan pada situs OSDM:</strong> Fungsi ekstensi (termasuk pengisian formulir otomatis,
+              pembacaan Rencana SKP, perbandingan data, dan impor dua arah) bergantung sepenuhnya pada struktur halaman,
+              nama kolom, alur autentikasi, dan kebijakan akses situs OSDM. Apabila pengelola situs OSDM melakukan
+              pembaruan tampilan, perubahan sistem, pembatasan akses, atau penghentian layanan web, sebagian atau seluruh
+              fungsi ekstensi dapat berubah, terganggu sementara, atau tidak lagi bekerja.
+            </li>
+            <li>
+              <strong>Pemeliharaan wajar tanpa jaminan permanen:</strong> Pengelola berupaya menyesuaikan ekstensi secara
+              wajar (<em>best effort</em>) mengikuti perubahan situs OSDM, tetapi tidak menjamin kompatibilitas
+              berkelanjutan atau waktu pemulihan tertentu. Pengelola berhak mengubah, membatasi, menangguhkan, atau
+              menghentikan fitur tertentu pada ekstensi apabila perubahan teknis maupun kebijakan di pihak OSDM membuat
+              fitur tersebut tidak lagi dapat dijalankan secara aman.
+            </li>
+            <li>
+              <strong>Data dan alternatif manual tetap tersedia:</strong> Perubahan atau terganggunya fungsi ekstensi
+              akibat pembaruan situs OSDM tidak memengaruhi data Anda di aplikasi web Jejak Kinerja. Fitur{" "}
+              <strong>Salin Berurutan</strong> dan <strong>Ekspor CSV</strong> tetap tersedia gratis untuk memindahkan
+              catatan dan realisasi ke portal secara manual. Gangguan atau keterbatasan ekstensi akibat perubahan situs
+              pihak ketiga tidak otomatis menimbulkan hak pengembalian dana di luar ketentuan pengembalian dana 7 hari
+              kalender pada butir 3.
+            </li>
+            <li>
+              <strong>Kendali penuh di tangan Anda:</strong> Ekstensi tidak pernah meminta atau menyimpan kata sandi
+              portal OSDM Anda, serta tidak menekan tombol <strong>Simpan</strong> atau <strong>Hapus</strong> di
+              portal secara otomatis. Anda wajib memeriksa ulang seluruh kolom hasil pengisian sebelum menyimpannya di
+              portal resmi.
+            </li>
+          </ul>
+        </section>
+
         <section className="space-y-2">
-          <h2 className="text-lg font-semibold text-slate-900">4. Tanggung Jawab Keakuratan Data</h2>
+          <h2 className="text-lg font-semibold text-slate-900">5. Tanggung Jawab Keakuratan Data</h2>
           <p>
             AI hanya bertindak sebagai asisten penyusun draf berdasarkan catatan dan dokumen Anda.{" "}
             <strong>Anda sebagai pegawai ASN dan pemilik SKP bertanggung jawab penuh</strong> untuk:
@@ -113,7 +155,7 @@ export default function HalamanSyarat() {
         </section>
 
         <section className="space-y-2">
-          <h2 className="text-lg font-semibold text-slate-900">5. Akun, Penghentian Layanan, &amp; Batas Jaminan</h2>
+          <h2 className="text-lg font-semibold text-slate-900">6. Akun, Penghentian Layanan, &amp; Batas Jaminan</h2>
           <p>
             Akses layanan cloud menggunakan tautan/kode OTP 6 digit lewat email atau akun Google. Anda dapat
             menghentikan penggunaan dan menghapus akun beserta seluruh data kapan saja melalui{" "}
@@ -123,7 +165,7 @@ export default function HalamanSyarat() {
         </section>
 
         <section className="space-y-2">
-          <h2 className="text-lg font-semibold text-slate-900">6. Kontak</h2>
+          <h2 className="text-lg font-semibold text-slate-900">7. Kontak</h2>
           <p>
             Untuk pertanyaan terkait layanan cloud, paket kredit, atau laporan masalah, silakan hubungi pengelola melalui{" "}
             <Link href="/kontak" className="font-medium text-blue-700 underline hover:text-blue-900">

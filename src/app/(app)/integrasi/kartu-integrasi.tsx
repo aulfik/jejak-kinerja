@@ -590,6 +590,13 @@ export function KartuIntegrasi({
             </Link>
           )}
         </div>
+        <p className="text-[12px] text-slate-600">
+          Ketersediaan fungsi ekstensi bergantung pada struktur situs portal OSDM dan dapat berubah sewaktu-waktu. Lihat{" "}
+          <Link href="/syarat#ekstensi" className="font-medium text-blue-700 underline underline-offset-2 hover:text-blue-900">
+            Syarat Penggunaan Ekstensi
+          </Link>
+          .
+        </p>
       </section>
 
       {/* 4. Bot Telegram */}

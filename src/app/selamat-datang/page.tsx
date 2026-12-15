@@ -17,6 +17,7 @@ import {
 import { ContohPeranPublik } from "./contoh-peran";
 import { EkosistemFiturBeranda } from "./ekosistem-fitur";
 import { MenuMobile } from "./menu-mobile";
+import { BannerKeluhan } from "./banner-keluhan";
 
 const DemoOtomatisBeranda = dynamic(
   () => import("./demo-otomatis").then((m) => m.DemoOtomatisBeranda),
@@ -209,6 +210,8 @@ export default async function HalamanSelamatDatang() {
           </nav>
         </div>
       </section>
+
+      <BannerKeluhan />
 
       {/* Video demo 5 tahap */}
       <section
