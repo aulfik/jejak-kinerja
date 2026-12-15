@@ -1,8 +1,21 @@
 import { NextResponse } from "next/server";
 import { asalPublik } from "@/lib/asal";
 import { jalankanCatat } from "@/lib/catat-server";
+import {
+  daftarHariKerjaKosongRentang,
+  mulaiPeriodeRencana,
+  rentangBulan,
+  rentangMingguIni,
+  ringkasHariKerjaMingguIni,
+  tanggalPanjang,
+  type LogKalender,
+} from "@/lib/kalender";
+import { ambilHariLiburRentang } from "@/lib/libur-server";
+import { pengingatTelegramAktif, rapikanOnboarding } from "@/lib/onboarding";
+import { hariIniJakarta } from "@/lib/periode";
 import { ambilSlotRateLimit, BATAS_AI_PENGGUNA } from "@/lib/rate-limit";
 import { serviceSupabase } from "@/lib/supabase/service";
+import { tahunDari } from "@/lib/tahun";
 import {
   formatBalasanCatatTelegram,
   SkemaWebhookTelegram,
@@ -317,10 +330,134 @@ export async function POST(request: Request) {
         `Panduan Bot Jejak Kinerja:\n` +
         `• Kirim cerita kegiatan atau voice note → AI menyusun draf log & Anda cukup tekan "✅ Setujui".\n` +
         `• Kirim "ingat: ..." → menyimpan fakta ke Ingatan Asisten (gratis tanpa kredit).\n` +
+        `• /kosong → cek hari kerja minggu ini yang belum ada log.\n` +
+        `• /pengingat [on|off] → atur pengingat harian hari kerja kosong.\n` +
         `• /status → cek saldo kredit & Rencana SKP aktif.\n` +
         `• Web: ${asalUrl}/catat`,
     });
     return NextResponse.json({ ok: true, aksi: "bantuan" });
+  }
+
+  if (perintah.jenis === "kosong") {
+    const hariIni = hariIniJakarta();
+    const tahunIni = tahunDari(hariIni);
+    const minggu = rentangMingguIni(hariIni);
+    const bulan = rentangBulan(Number(hariIni.slice(0, 4)), Number(hariIni.slice(5, 7)));
+    const awalRentang = minggu.mulai < bulan.mulai ? minggu.mulai : bulan.mulai;
+    const akhirRentang = minggu.akhir > bulan.akhir ? minggu.akhir : bulan.akhir;
+
+    const [{ data: rencana }, { data: logs }, libur] = await Promise.all([
+      supabase
+        .from("rencana_skp")
+        .select("periode")
+        .eq("user_id", userId)
+        .eq("tahun", tahunIni)
+        .eq("status", "aktif")
+        .limit(1)
+        .maybeSingle(),
+      supabase
+        .from("logs")
+        .select("tanggal, is_holiday")
+        .eq("user_id", userId)
+        .gte("tanggal", awalRentang)
+        .lte("tanggal", hariIni),
+      ambilHariLiburRentang(supabase, awalRentang, akhirRentang),
+    ]);
+
+    const mulaiPeriode = mulaiPeriodeRencana((rencana as { periode?: string | null } | null)?.periode, tahunIni);
+    const daftarLog = (logs ?? []) as LogKalender[];
+    const ringkasMinggu = ringkasHariKerjaMingguIni({
+      hariIni,
+      mulaiPeriode,
+      logs: daftarLog,
+      libur,
+    });
+    const kosongBulanIni = daftarHariKerjaKosongRentang({
+      mulai: bulan.mulai,
+      akhir: hariIni,
+      hariIni,
+      mulaiPeriode,
+      logs: daftarLog,
+      libur,
+    }).length;
+
+    if (ringkasMinggu.kosong.length === 0) {
+      const detailTambahan = [
+        ringkasMinggu.terisi > 0 ? `${ringkasMinggu.terisi} hari terisi` : null,
+        ringkasMinggu.cuti > 0 ? `${ringkasMinggu.cuti} cuti` : null,
+        ringkasMinggu.libur > 0 ? `${ringkasMinggu.libur} libur` : null,
+      ]
+        .filter(Boolean)
+        .join(", ");
+      const catatanBulan =
+        kosongBulanIni > 0
+          ? `\n\nMasih ada ${kosongBulanIni} hari kerja kosong pada minggu sebelumnya di bulan ini.`
+          : "";
+      await kirimPesanTelegram({
+        chatId,
+        text:
+          `✅ Minggu ini seluruh hari kerja sudah tercatat` +
+          (detailTambahan ? ` (${detailTambahan}).` : ".") +
+          catatanBulan,
+        keyboard: [[{ text: "Buka Kalender", url: `${asalUrl}/log?tampilan=kalender` }]],
+      });
+    } else {
+      const barisKosong = ringkasMinggu.kosong.map((t) => `• ${tanggalPanjang(t)}`).join("\n");
+      const catatanBulan =
+        kosongBulanIni > ringkasMinggu.kosong.length
+          ? `\nTotal bulan ini: ${kosongBulanIni} hari kerja kosong.`
+          : "";
+      const tglTerbaru = ringkasMinggu.kosong[ringkasMinggu.kosong.length - 1];
+      await kirimPesanTelegram({
+        chatId,
+        text:
+          `📅 Deteksi Hari Kerja Kosong\n` +
+          `Minggu ini ${ringkasMinggu.kosong.length} hari kerja belum ada log:\n` +
+          `${barisKosong}${catatanBulan}\n\n` +
+          `Ceritakan kegiatan atau kirim voice note di sini untuk langsung menyusun draf lognya.`,
+        keyboard: [
+          [
+            { text: "Buka Kalender", url: `${asalUrl}/log?tampilan=kalender&tanggal=${ringkasMinggu.kosong[0]}` },
+            { text: "Catat di Web", url: `${asalUrl}/catat?tanggal=${tglTerbaru}` },
+          ],
+        ],
+      });
+    }
+
+    return NextResponse.json({ ok: true, aksi: "kosong" });
+  }
+
+  if (perintah.jenis === "pengingat") {
+    const { data: profil } = await supabase
+      .from("profiles")
+      .select("onboarding")
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (perintah.mode === "status") {
+      const aktif = pengingatTelegramAktif(profil?.onboarding);
+      await kirimPesanTelegram({
+        chatId,
+        text:
+          `🔔 Pengingat harian hari kerja kosong saat ini ${aktif ? "AKTIF" : "NONAKTIF"}.\n\n` +
+          `Kirim /pengingat ${aktif ? "off" : "on"} untuk ${aktif ? "mematikannya" : "mengaktifkannya"}.`,
+      });
+      return NextResponse.json({ ok: true, aksi: "pengingat_status" });
+    }
+
+    const status: Record<string, boolean> = rapikanOnboarding(profil?.onboarding);
+    if (perintah.mode === "off") status.pengingat_telegram_nonaktif = true;
+    else delete status.pengingat_telegram_nonaktif;
+
+    await supabase.from("profiles").update({ onboarding: status }).eq("id", userId);
+    await kirimPesanTelegram({
+      chatId,
+      text:
+        perintah.mode === "off"
+          ? "🔕 Pengingat harian lewat Telegram dimatikan. Anda dapat menyalakannya lagi kapan saja dengan /pengingat on."
+          : "🔔 Pengingat harian lewat Telegram diaktifkan. Bot hanya mengirim pengingat pada hari kerja jika masih ada hari kosong minggu berjalan.",
+    });
+    return NextResponse.json({ ok: true, aksi: `pengingat_${perintah.mode}` });
   }
 
   if (perintah.jenis === "status") {

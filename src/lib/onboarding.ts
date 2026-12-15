@@ -1,6 +1,14 @@
 // Onboarding: tur aplikasi, kiat per halaman, dan daftar periksa "Mulai memakai". Fungsi murni.
 
-export const KUNCI_ONBOARDING = ["tur", "kiat:catat", "kiat:log", "kiat:realisasi", "salin", "daftar_tutup"] as const;
+export const KUNCI_ONBOARDING = [
+  "tur",
+  "kiat:catat",
+  "kiat:log",
+  "kiat:realisasi",
+  "salin",
+  "daftar_tutup",
+  "pengingat_telegram_nonaktif",
+] as const;
 export type KunciOnboarding = (typeof KUNCI_ONBOARDING)[number];
 export type StatusOnboarding = Partial<Record<KunciOnboarding, boolean>>;
 
@@ -10,6 +18,10 @@ export function rapikanOnboarding(nilai: unknown): StatusOnboarding {
     for (const k of KUNCI_ONBOARDING) if ((nilai as Record<string, unknown>)[k] === true) hasil[k] = true;
   }
   return hasil;
+}
+
+export function pengingatTelegramAktif(onboarding: unknown): boolean {
+  return !rapikanOnboarding(onboarding).pengingat_telegram_nonaktif;
 }
 
 export type LangkahMulai = { kunci: string; judul: string; keterangan: string; selesai: boolean; tautan: string; label: string };

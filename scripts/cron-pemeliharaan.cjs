@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Memanggil endpoint pemeliharaan harian (pembersihan OAuth/kode kedaluwarsa & rekonsiliasi saldo River).
+// Memanggil endpoint pemeliharaan harian (pembersihan OAuth/kode kedaluwarsa, rekonsiliasi saldo River, & pengingat hari kosong).
 // Pakai:
-//   CRON_TARGET_URL=http://127.0.0.1:3000 node scripts/cron-pemeliharaan.cjs [semua|bersihkan|rekonsiliasi_river]
+//   CRON_TARGET_URL=http://127.0.0.1:3000 node scripts/cron-pemeliharaan.cjs [semua|bersihkan|rekonsiliasi_river|pengingat_harian]
 
 const fs = require("node:fs");
 const path = require("node:path");

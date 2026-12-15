@@ -47,8 +47,8 @@ describe("pilihTahun", () => {
 });
 
 describe("tujuanSetelahPindahTahun", () => {
-  it("menghapus parameter bulan di kalender /log tetapi mempertahankan tampilan=kalender", () => {
-    expect(tujuanSetelahPindahTahun("/log", "?tampilan=kalender&bulan=2026-12", 2025)).toEqual({
+  it("menghapus parameter bulan dan tanggal di kalender /log tetapi mempertahankan tampilan=kalender", () => {
+    expect(tujuanSetelahPindahTahun("/log", "?tampilan=kalender&bulan=2026-12&tanggal=2026-12-14", 2025)).toEqual({
       tujuan: "/log?tampilan=kalender",
       perluReplace: true,
     });

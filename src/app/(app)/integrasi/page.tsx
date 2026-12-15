@@ -3,6 +3,7 @@ import { PageHeader } from "@/components/notion/ui";
 import { ambilStatusDrive } from "@/lib/drive-server";
 import { ambilKontakAdmin } from "@/lib/kontak-server";
 import { ambilKredit } from "@/lib/kredit-server";
+import { pengingatTelegramAktif } from "@/lib/onboarding";
 import { URL_EKSTENSI } from "@/lib/portal";
 import { ambilProfilCached, ambilUserCached, serverSupabase } from "@/lib/sesi-server";
 import { konteksTahun } from "@/lib/tahun-server";
@@ -213,6 +214,7 @@ export default async function HalamanIntegrasi({
           username: (tautanTelegram?.username as string | null) ?? null,
           kodeAktif: (kodeTelegram?.kode as string | null) ?? null,
           berlakuSampai: (kodeTelegram?.berlaku_sampai as string | null) ?? null,
+          pengingatHarianAktif: pengingatTelegramAktif(profile?.onboarding),
         }}
       />
       <Suspense fallback={<KerangkaKartuIntegrasi label="Memuat integrasi Server MCP" />}>

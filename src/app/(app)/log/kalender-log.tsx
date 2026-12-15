@@ -45,6 +45,8 @@ export function KalenderLog({
   rhkList,
   hariIni,
   mulaiPeriode,
+  tanggalAwal,
+  bannerMinggu = null,
   folderUtama = null,
   panelChat,
 }: {
@@ -55,6 +57,8 @@ export function KalenderLog({
   rhkList: RhkOption[];
   hariIni: string;
   mulaiPeriode: string;
+  tanggalAwal?: string;
+  bannerMinggu?: React.ReactNode;
   folderUtama?: string | null;
   panelChat?: React.ReactNode;
 }) {
@@ -77,9 +81,19 @@ export function KalenderLog({
     return m;
   }, [sel, hariIni, mulaiPeriode, logPerTanggal, liburMap]);
   const ringkas = useMemo(() => ringkasBulan([...status.values()]), [status]);
+  const daftarKosongBulan = useMemo(
+    () => sel.filter((t): t is string => t !== null && status.get(t) === "belum_diisi"),
+    [sel, status],
+  );
 
   const awalBulan = `${tahun}-${String(bulan).padStart(2, "0")}`;
-  const [dipilih, setDipilih] = useState<string>(hariIni.startsWith(awalBulan) ? hariIni : `${awalBulan}-01`);
+  const [dipilih, setDipilih] = useState<string>(
+    tanggalAwal && tanggalAwal.startsWith(awalBulan)
+      ? tanggalAwal
+      : hariIni.startsWith(awalBulan)
+        ? hariIni
+        : `${awalBulan}-01`,
+  );
   const [editLog, setEditLog] = useState<LogItem | null>(null);
   const [targetHubungkan, setTargetHubungkan] = useState<{
     judul: string;
@@ -160,6 +174,7 @@ export function KalenderLog({
         }
       />
       <TabTampilan aktif="kalender" />
+      {bannerMinggu}
       {panelChat}
 
       <div className="flex flex-wrap items-center gap-2">
@@ -270,6 +285,24 @@ export function KalenderLog({
           >
             Bulan ini
           </Link>
+        )}
+
+        {daftarKosongBulan.length > 0 && (
+          <Button
+            type="button"
+            variant="white"
+            size="sm"
+            onClick={() => {
+              const idx = daftarKosongBulan.indexOf(dipilih);
+              const berikutnya = daftarKosongBulan[(idx + 1) % daftarKosongBulan.length];
+              setDipilih(berikutnya);
+            }}
+            className="h-8 gap-1.5 border-amber-200 bg-amber-50/70 text-[12px] text-amber-900 hover:bg-amber-100"
+            title="Lompat ke tanggal hari kerja yang belum memiliki log di bulan ini"
+          >
+            <span className="size-2 rounded-full bg-red-600" aria-hidden="true" />
+            <span>Hari kosong ({daftarKosongBulan.length})</span>
+          </Button>
         )}
 
         {rhkList.length > 0 && logKerjaBulan.length > 0 && (

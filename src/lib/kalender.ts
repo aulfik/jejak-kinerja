@@ -116,3 +116,159 @@ export function tanggalPanjang(tanggal: string): string {
   const HARI = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
   return `${HARI[d.getUTCDay()]}, ${d.getUTCDate()} ${BULAN[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
+
+const HARI_SINGKAT = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+const BULAN_SINGKAT = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+
+/** "Sen 14 Des" untuk label chip ringkas. */
+export function tanggalSingkat(tanggal: string): string {
+  const d = new Date(`${tanggal}T00:00:00Z`);
+  return `${HARI_SINGKAT[d.getUTCDay()]} ${d.getUTCDate()} ${BULAN_SINGKAT[d.getUTCMonth()]}`;
+}
+
+/** Validasi tanggal ISO "YYYY-MM-DD" terhadap kalender nyata, atau null. */
+export function bacaTanggal(s: string | null | undefined): string | null {
+  const bersih = s?.trim() ?? "";
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(bersih);
+  if (!m) return null;
+  const tahun = Number(m[1]);
+  const bulan = Number(m[2]);
+  const hari = Number(m[3]);
+  if (tahun < 2000 || tahun > 2100 || bulan < 1 || bulan > 12 || hari < 1 || hari > 31) {
+    return null;
+  }
+  const d = new Date(Date.UTC(tahun, bulan - 1, hari));
+  if (d.getUTCFullYear() !== tahun || d.getUTCMonth() !== bulan - 1 || d.getUTCDate() !== hari) {
+    return null;
+  }
+  return bersih;
+}
+
+function geserTanggalIso(tanggal: string, deltaHari: number): string {
+  const d = new Date(`${tanggal}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + deltaHari);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Senin–Minggu (ISO week) yang memuat `hariIni`. */
+export function rentangMingguIni(hariIni: string): { mulai: string; akhir: string; tanggal: string[] } {
+  const d = new Date(`${hariIni}T00:00:00Z`);
+  const geser = (d.getUTCDay() + 6) % 7; // Senin = 0
+  const tanggal: string[] = [];
+  for (let i = 0; i < 7; i++) {
+    tanggal.push(geserTanggalIso(hariIni, i - geser));
+  }
+  return { mulai: tanggal[0], akhir: tanggal[6], tanggal };
+}
+
+function kelompokkanKalender(logs: LogKalender[], libur: HariLibur[]) {
+  const logPer = new Map<string, LogKalender[]>();
+  for (const l of logs) {
+    const arr = logPer.get(l.tanggal);
+    if (arr) arr.push(l);
+    else logPer.set(l.tanggal, [l]);
+  }
+  const liburPer = new Map(libur.map((l) => [l.tanggal, l]));
+  return { logPer, liburPer };
+}
+
+/** Daftar tanggal hari kerja berstatus "belum_diisi" pada rentang [mulai, akhir] inklusif (maks 370 hari). */
+export function daftarHariKerjaKosongRentang(o: {
+  mulai: string;
+  akhir: string;
+  hariIni: string;
+  mulaiPeriode: string;
+  logs: LogKalender[];
+  libur: HariLibur[];
+}): string[] {
+  if (!o.mulai || !o.akhir || o.mulai > o.akhir) return [];
+  const { logPer, liburPer } = kelompokkanKalender(o.logs, o.libur);
+  const kosong: string[] = [];
+  let cursor = o.mulai;
+  for (let i = 0; i < 370 && cursor <= o.akhir; i++) {
+    const st = statusHari(cursor, {
+      hariIni: o.hariIni,
+      mulaiPeriode: o.mulaiPeriode,
+      logs: logPer.get(cursor) ?? [],
+      libur: liburPer.get(cursor) ?? null,
+    });
+    if (st === "belum_diisi") kosong.push(cursor);
+    cursor = geserTanggalIso(cursor, 1);
+  }
+  return kosong;
+}
+
+export interface HariMinggu {
+  tanggal: string;
+  status: StatusHari;
+  jumlahLog: number;
+  namaLibur: string | null;
+}
+
+export interface RingkasanMingguIni {
+  mulai: string;
+  akhir: string;
+  hari: HariMinggu[];
+  kosong: string[];
+  terisi: number;
+  libur: number;
+  cuti: number;
+  totalHariKerjaSampaiHariIni: number;
+}
+
+/** Ringkasan kelengkapan hari kerja Senin–Minggu yang memuat `hariIni`. */
+export function ringkasHariKerjaMingguIni(o: {
+  hariIni: string;
+  mulaiPeriode: string;
+  logs: LogKalender[];
+  libur: HariLibur[];
+  sertakanHariIni?: boolean;
+}): RingkasanMingguIni {
+  const minggu = rentangMingguIni(o.hariIni);
+  const batasHariIni = o.sertakanHariIni === false ? geserTanggalIso(o.hariIni, -1) : o.hariIni;
+  const { logPer, liburPer } = kelompokkanKalender(o.logs, o.libur);
+
+  const hari: HariMinggu[] = [];
+  const kosong: string[] = [];
+  let terisi = 0;
+  let libur = 0;
+  let cuti = 0;
+
+  for (const t of minggu.tanggal) {
+    const logsT = logPer.get(t) ?? [];
+    const liburT = liburPer.get(t) ?? null;
+    const st = statusHari(t, {
+      hariIni: batasHariIni,
+      mulaiPeriode: o.mulaiPeriode,
+      logs: logsT,
+      libur: liburT,
+    });
+    const jumlahLog = logsT.filter((l) => !l.is_holiday).length;
+    hari.push({
+      tanggal: t,
+      status: st,
+      jumlahLog,
+      namaLibur: liburT?.nama ?? null,
+    });
+    if (st === "belum_diisi") kosong.push(t);
+    else if (st === "terisi") terisi += 1;
+    else if (st === "libur") libur += 1;
+    else if (st === "cuti") cuti += 1;
+  }
+
+  return {
+    mulai: minggu.mulai,
+    akhir: minggu.akhir,
+    hari,
+    kosong,
+    terisi,
+    libur,
+    cuti,
+    totalHariKerjaSampaiHariIni: terisi + kosong.length,
+  };
+}
+
+export function pesanBannerMingguKosong(kosong: string[]): string | null {
+  if (kosong.length === 0) return null;
+  return `Minggu ini ${kosong.length} hari kerja belum ada log`;
+}

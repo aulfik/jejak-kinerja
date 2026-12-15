@@ -1,6 +1,15 @@
 import { z } from "zod";
-import { selBulan, statusHari, type HariLibur, type LogKalender } from "@/lib/kalender";
+import {
+  selBulan,
+  statusHari,
+  tanggalPanjang,
+  tanggalSingkat,
+  type HariLibur,
+  type LogKalender,
+  type StatusHari,
+} from "@/lib/kalender";
 import { rentangPeriode, triwulanDari } from "@/lib/periode";
+import type { TombolInlineTelegram } from "@/lib/telegram";
 
 export const JENIS_NOTIFIKASI = [
   "log_kosong",
@@ -172,4 +181,74 @@ export function hitungPengingatOtomatis(m: MasukanPengingatOtomatis): KandidatNo
   }
 
   return hasil;
+}
+
+export function kunciPengingatHarian(hariIni: string): string {
+  return `pengingat_harian:${hariIni}`;
+}
+
+/** Kandidat notifikasi in-app harian ketika masih ada hari kerja kosong pada minggu berjalan. */
+export function buatKandidatPengingatHarian(o: {
+  hariIni: string;
+  kosongMingguIni: string[];
+  kosongBulanIni: number;
+}): KandidatNotifikasi | null {
+  if (o.kosongMingguIni.length === 0) return null;
+  const daftar = o.kosongMingguIni.map(tanggalSingkat).join(", ");
+  const catatanBulan =
+    o.kosongBulanIni > o.kosongMingguIni.length
+      ? ` Total bulan ini ${o.kosongBulanIni} hari kerja kosong.`
+      : "";
+  return {
+    kunci: kunciPengingatHarian(o.hariIni),
+    jenis: "log_kosong",
+    judul: `Minggu ini ${o.kosongMingguIni.length} hari kerja belum ada log`,
+    isi: `Belum tercatat: ${daftar}.${catatanBulan}`,
+    tautan: `/log?tampilan=kalender&tanggal=${o.kosongMingguIni[0]}`,
+  };
+}
+
+/** Pesan Telegram pengingat harian hari kerja kosong (null bila libur, akhir pekan, cuti, atau tidak ada hari kosong). */
+export function susunPesanPengingatHarianTelegram(o: {
+  hariIni: string;
+  statusHariIni: StatusHari;
+  kosongMingguIni: string[];
+  kosongBulanIni: number;
+  asalUrl: string;
+}): { teks: string; keyboard: TombolInlineTelegram[][] } | null {
+  if (
+    o.statusHariIni === "akhir_pekan" ||
+    o.statusHariIni === "libur" ||
+    o.statusHariIni === "cuti" ||
+    o.kosongMingguIni.length === 0
+  ) {
+    return null;
+  }
+
+  const asal = o.asalUrl.replace(/\/+$/, "");
+  const baris: string[] = [
+    "📅 Pengingat Log SKP",
+    `Minggu ini ${o.kosongMingguIni.length} hari kerja belum ada log:`,
+    ...o.kosongMingguIni.map((t) => `• ${tanggalPanjang(t)}`),
+  ];
+
+  if (o.kosongBulanIni > o.kosongMingguIni.length) {
+    baris.push(`Total bulan ini: ${o.kosongBulanIni} hari kerja belum terisi.`);
+  }
+
+  baris.push(
+    "",
+    "Balas pesan ini dengan cerita kegiatan atau voice note agar AI langsung menyusun draf lognya. Kirim /pengingat off untuk mematikan pengingat ini.",
+  );
+
+  const tanggalTerbaru = o.kosongMingguIni[o.kosongMingguIni.length - 1];
+  return {
+    teks: baris.join("\n"),
+    keyboard: [
+      [
+        { text: "Buka Kalender", url: `${asal}/log?tampilan=kalender&tanggal=${o.kosongMingguIni[0]}` },
+        { text: "Catat di Web", url: `${asal}/catat?tanggal=${tanggalTerbaru}` },
+      ],
+    ],
+  };
 }

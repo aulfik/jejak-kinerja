@@ -7,9 +7,28 @@ import {
   type BarisCronRiwayat,
   type TugasCron,
 } from "@/lib/cron";
+import {
+  akhirPekan,
+  daftarHariKerjaKosongRentang,
+  mulaiPeriodeRencana,
+  rentangBulan,
+  rentangMingguIni,
+  ringkasHariKerjaMingguIni,
+  statusHari,
+  type LogKalender,
+} from "@/lib/kalender";
+import { ambilHariLiburRentang } from "@/lib/libur-server";
+import {
+  buatKandidatPengingatHarian,
+  kunciPengingatHarian,
+  susunPesanPengingatHarianTelegram,
+} from "@/lib/notifikasi";
+import { pengingatTelegramAktif } from "@/lib/onboarding";
 import { hariIniJakarta } from "@/lib/periode";
 import { tarikSaldoRiver, tarikTarifPublikRiver } from "@/lib/river-console-server";
 import { serviceSupabase } from "@/lib/supabase/service";
+import { tahunDari } from "@/lib/tahun";
+import { kirimPesanTelegram } from "@/lib/telegram-server";
 
 export interface HasilPembersihanCron {
   mcpOauthCodeKadaluarsa: number;
@@ -35,6 +54,21 @@ export interface HasilRekonsiliasiCron {
   referensi?: string;
   tarifTersinkron?: number;
   saldoKritis?: boolean;
+}
+
+export interface HasilPengingatHarianCron {
+  ok: boolean;
+  dilewati?: boolean;
+  alasan?: string;
+  tanggalWib: string;
+  penggunaDiperiksa: number;
+  penggunaKosong: number;
+  notifikasiDibuat: number;
+  telegramTerkirim: number;
+  telegramDilewatiOptOut: number;
+  telegramGagal: number;
+  sudahTerkirimSebelumnya: number;
+  galat?: string;
 }
 
 export async function bersihkanArtefakKedaluwarsa(
@@ -202,6 +236,210 @@ export async function rekonsiliasiSaldoRiverHarian(
   };
 }
 
+/**
+ * Memeriksa hari kerja kosong pada minggu & bulan berjalan untuk pengguna aktif,
+ * lalu menyisipkan notifikasi in-app dan mengirim pengingat Telegram (opt-out dihormati, idempoten per hari).
+ */
+export async function kirimPengingatHarianKosong(
+  supabase: SupabaseClient,
+  opsi?: {
+    hariIni?: string;
+    asalUrl?: string;
+    kirimTelegram?: typeof kirimPesanTelegram;
+  },
+): Promise<HasilPengingatHarianCron> {
+  const hariIni = opsi?.hariIni ?? hariIniJakarta();
+  const asalUrl = (
+    opsi?.asalUrl ||
+    process.env.APP_URL ||
+    process.env.NEXT_PUBLIC_APP_URL ||
+    "https://jejakkinerja.id"
+  ).replace(/\/+$/, "");
+  const kirimTg = opsi?.kirimTelegram ?? kirimPesanTelegram;
+
+  const hasilDasar = (): HasilPengingatHarianCron => ({
+    ok: true,
+    tanggalWib: hariIni,
+    penggunaDiperiksa: 0,
+    penggunaKosong: 0,
+    notifikasiDibuat: 0,
+    telegramTerkirim: 0,
+    telegramDilewatiOptOut: 0,
+    telegramGagal: 0,
+    sudahTerkirimSebelumnya: 0,
+  });
+
+  if (akhirPekan(hariIni)) {
+    return { ...hasilDasar(), dilewati: true, alasan: "Akhir pekan" };
+  }
+
+  const tahunIni = tahunDari(hariIni);
+  const minggu = rentangMingguIni(hariIni);
+  const bulan = rentangBulan(Number(hariIni.slice(0, 4)), Number(hariIni.slice(5, 7)));
+  const awalRentang = minggu.mulai < bulan.mulai ? minggu.mulai : bulan.mulai;
+  const akhirRentang = minggu.akhir > bulan.akhir ? minggu.akhir : bulan.akhir;
+
+  const liburRentang = await ambilHariLiburRentang(supabase, awalRentang, akhirRentang);
+  const liburHariIni = liburRentang.find((l) => l.tanggal === hariIni);
+  if (liburHariIni) {
+    return { ...hasilDasar(), dilewati: true, alasan: `Hari libur: ${liburHariIni.nama}` };
+  }
+
+  const { data: rencanaRows, error: errRencana } = await supabase
+    .from("rencana_skp")
+    .select("user_id, periode")
+    .eq("tahun", tahunIni)
+    .eq("status", "aktif");
+
+  if (errRencana) {
+    return { ...hasilDasar(), ok: false, galat: errRencana.message };
+  }
+  if (!rencanaRows || rencanaRows.length === 0) {
+    return hasilDasar();
+  }
+
+  const rencanaPerUser = new Map<string, string | null>();
+  for (const row of rencanaRows as { user_id: string; periode?: string | null }[]) {
+    if (!rencanaPerUser.has(row.user_id)) {
+      rencanaPerUser.set(row.user_id, row.periode ?? null);
+    }
+  }
+  const userIds = [...rencanaPerUser.keys()];
+  const kunciHari = kunciPengingatHarian(hariIni);
+
+  const [resLogs, resTelegram, resProfiles, resNotifAda] = await Promise.all([
+    supabase
+      .from("logs")
+      .select("user_id, tanggal, is_holiday")
+      .in("user_id", userIds)
+      .gte("tanggal", awalRentang)
+      .lte("tanggal", hariIni),
+    supabase
+      .from("telegram_tautan")
+      .select("user_id, chat_id, aktif")
+      .in("user_id", userIds)
+      .eq("aktif", true),
+    supabase.from("profiles").select("id, onboarding").in("id", userIds),
+    supabase
+      .from("notifikasi")
+      .select("user_id")
+      .in("user_id", userIds)
+      .eq("kunci", kunciHari),
+  ]);
+
+  const logsPerUser = new Map<string, LogKalender[]>();
+  for (const row of (resLogs.data ?? []) as { user_id: string; tanggal: string; is_holiday: boolean }[]) {
+    const arr = logsPerUser.get(row.user_id);
+    const entri: LogKalender = { tanggal: row.tanggal, is_holiday: Boolean(row.is_holiday) };
+    if (arr) arr.push(entri);
+    else logsPerUser.set(row.user_id, [entri]);
+  }
+
+  const telegramPerUser = new Map<string, { chat_id: number; aktif: boolean }>();
+  for (const row of (resTelegram.data ?? []) as { user_id: string; chat_id: number; aktif: boolean }[]) {
+    telegramPerUser.set(row.user_id, { chat_id: Number(row.chat_id), aktif: Boolean(row.aktif) });
+  }
+
+  const profilPerUser = new Map<string, unknown>();
+  for (const row of (resProfiles.data ?? []) as { id: string; onboarding: unknown }[]) {
+    profilPerUser.set(row.id, row.onboarding);
+  }
+
+  const sudahAdaSet = new Set(
+    ((resNotifAda.data ?? []) as { user_id: string }[]).map((r) => r.user_id),
+  );
+
+  const hasil = {
+    ...hasilDasar(),
+    penggunaDiperiksa: userIds.length,
+  };
+  const bolehKirimTelegram = Boolean(opsi?.kirimTelegram || process.env.TELEGRAM_BOT_TOKEN?.trim());
+
+  for (const userId of userIds) {
+    const mulaiPeriode = mulaiPeriodeRencana(rencanaPerUser.get(userId), tahunIni);
+    const logUser = logsPerUser.get(userId) ?? [];
+    const logUserHariIni = logUser.filter((l) => l.tanggal === hariIni);
+    const statusHariIni = statusHari(hariIni, {
+      hariIni,
+      mulaiPeriode,
+      logs: logUserHariIni,
+      libur: null,
+    });
+    if (statusHariIni === "cuti") continue;
+
+    const ringkasMinggu = ringkasHariKerjaMingguIni({
+      hariIni,
+      mulaiPeriode,
+      logs: logUser,
+      libur: liburRentang,
+    });
+    if (ringkasMinggu.kosong.length === 0) continue;
+
+    hasil.penggunaKosong += 1;
+    if (sudahAdaSet.has(userId)) {
+      hasil.sudahTerkirimSebelumnya += 1;
+      continue;
+    }
+
+    const kosongBulanIni = daftarHariKerjaKosongRentang({
+      mulai: bulan.mulai,
+      akhir: hariIni,
+      hariIni,
+      mulaiPeriode,
+      logs: logUser,
+      libur: liburRentang,
+    }).length;
+
+    const kandidat = buatKandidatPengingatHarian({
+      hariIni,
+      kosongMingguIni: ringkasMinggu.kosong,
+      kosongBulanIni,
+    });
+    if (kandidat) {
+      const { error: errNotif } = await supabase.from("notifikasi").upsert(
+        {
+          user_id: userId,
+          kunci: kandidat.kunci,
+          jenis: kandidat.jenis,
+          judul: kandidat.judul,
+          isi: kandidat.isi,
+          tautan: kandidat.tautan,
+        },
+        { onConflict: "user_id,kunci", ignoreDuplicates: true },
+      );
+      if (!errNotif) {
+        hasil.notifikasiDibuat += 1;
+      }
+    }
+
+    const tg = telegramPerUser.get(userId);
+    if (tg && tg.aktif && tg.chat_id > 0) {
+      if (!pengingatTelegramAktif(profilPerUser.get(userId))) {
+        hasil.telegramDilewatiOptOut += 1;
+      } else if (bolehKirimTelegram) {
+        const pesan = susunPesanPengingatHarianTelegram({
+          hariIni,
+          statusHariIni,
+          kosongMingguIni: ringkasMinggu.kosong,
+          kosongBulanIni,
+          asalUrl,
+        });
+        if (pesan) {
+          const terkirim = await kirimTg({
+            chatId: tg.chat_id,
+            text: pesan.teks,
+            keyboard: pesan.keyboard,
+          });
+          if (terkirim) hasil.telegramTerkirim += 1;
+          else hasil.telegramGagal += 1;
+        }
+      }
+    }
+  }
+
+  return hasil;
+}
+
 export async function jalankanPemeliharaanHarian(opsi?: {
   tugas?: TugasCron;
   pemicu?: string;
@@ -256,8 +494,25 @@ export async function jalankanPemeliharaanHarian(opsi?: {
     }
   }
 
+  if (tugas === "semua" || tugas === "pengingat_harian") {
+    try {
+      const pengingat = await kirimPengingatHarianKosong(supabase);
+      ringkasan.pengingatHarian = pengingat;
+      if (!pengingat.ok && pengingat.galat) {
+        daftarGalat.push(`Pengingat Harian: ${pengingat.galat}`);
+      }
+    } catch (e) {
+      daftarGalat.push(
+        e instanceof Error ? `Pengingat Harian: ${e.message}` : "Pengingat harian gagal.",
+      );
+    }
+  }
+
   const durasiMs = Date.now() - mulai;
-  const adaHasilSukses = Boolean(ringkasan.pembersihan) || Boolean((ringkasan.rekonsiliasiRiver as { ok?: boolean } | undefined)?.ok);
+  const adaHasilSukses =
+    Boolean(ringkasan.pembersihan) ||
+    Boolean((ringkasan.rekonsiliasiRiver as { ok?: boolean } | undefined)?.ok) ||
+    Boolean((ringkasan.pengingatHarian as { ok?: boolean } | undefined)?.ok);
   const status: "sukses" | "sebagian" | "gagal" =
     daftarGalat.length === 0 ? "sukses" : adaHasilSukses ? "sebagian" : "gagal";
   const galat = daftarGalat.length > 0 ? daftarGalat.join(" | ").slice(0, 500) : null;

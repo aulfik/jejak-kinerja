@@ -65,6 +65,23 @@ function ringkasTeksCron(ringkasan: Record<string, unknown>): string {
       }
     }
   }
+  const pengingat = ringkasan.pengingatHarian as
+    | {
+        dilewati?: boolean;
+        alasan?: string;
+        notifikasiDibuat?: number;
+        telegramTerkirim?: number;
+      }
+    | undefined;
+  if (pengingat) {
+    if (pengingat.dilewati) {
+      bagian.push(`Pengingat dilewati (${pengingat.alasan ?? "libur"})`);
+    } else {
+      bagian.push(
+        `Pengingat: ${pengingat.notifikasiDibuat ?? 0} notif, ${pengingat.telegramTerkirim ?? 0} Telegram`,
+      );
+    }
+  }
   return bagian.join(" · ") || "Selesai";
 }
 
@@ -154,6 +171,15 @@ export function KartuCronAdmin({ cronSecretTerpasang, riwayatAwal }: KartuCronAd
         >
           <Play className="h-3.5 w-3.5" />
           {sibuk ? "Menjalankan…" : "Jalankan pemeliharaan & rekonsiliasi sekarang"}
+        </button>
+        <button
+          type="button"
+          disabled={sibuk}
+          onClick={() => void jalankan("pengingat_harian")}
+          className="inline-flex items-center gap-1.5 rounded-[4px] border border-[var(--line)] px-3 py-1.5 text-[12.5px] font-medium hover:bg-[var(--paper-soft)] disabled:opacity-50"
+        >
+          <Clock className="h-3.5 w-3.5" />
+          Kirim pengingat harian
         </button>
         <button
           type="button"

@@ -20,6 +20,7 @@ export interface StatusTelegramIntegrasi {
   username: string | null;
   kodeAktif: string | null;
   berlakuSampai: string | null;
+  pengingatHarianAktif?: boolean;
 }
 
 export interface KartuIntegrasiProps {
@@ -124,8 +125,41 @@ export function KartuIntegrasi({
 
   const [telegram, setTelegram] = useState<StatusTelegramIntegrasi>(telegramAwal);
   const [sibukTelegram, setSibukTelegram] = useState(false);
+  const [sibukPengingatTelegram, setSibukPengingatTelegram] = useState(false);
   const [galatTelegram, setGalatTelegram] = useState<string | null>(null);
+  const [statusTelegram, setStatusTelegram] = useState<string | null>(null);
   const [salinKode, setSalinKode] = useState(false);
+
+  async function ubahPengingatTelegram(aktif: boolean) {
+    setSibukPengingatTelegram(true);
+    setGalatTelegram(null);
+    setStatusTelegram(null);
+    try {
+      const res = await fetch("/api/integrasi/telegram", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pengingatHarianAktif: aktif }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.galat ?? "Gagal menyimpan pengaturan pengingat Telegram.");
+      setTelegram((prev) => ({
+        ...prev,
+        pengingatHarianAktif: Boolean(json.pengingatHarianAktif),
+      }));
+      setStatusTelegram(
+        aktif
+          ? "Pengingat harian lewat Telegram diaktifkan."
+          : "Pengingat harian lewat Telegram dimatikan.",
+      );
+      router.refresh();
+    } catch (err) {
+      setGalatTelegram(
+        err instanceof Error ? err.message : "Gagal menyimpan pengaturan pengingat Telegram.",
+      );
+    } finally {
+      setSibukPengingatTelegram(false);
+    }
+  }
 
   async function buatKodeTelegram() {
     setSibukTelegram(true);
@@ -646,6 +680,32 @@ export function KartuIntegrasi({
               </button>
             </div>
           </div>
+        )}
+
+        {telegram.terhubung && (
+          <label className="flex items-start gap-2.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-2.5 text-[12px] text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={telegram.pengingatHarianAktif !== false}
+              disabled={sibukPengingatTelegram}
+              onChange={(e) => void ubahPengingatTelegram(e.target.checked)}
+              className="mt-0.5 size-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+            />
+            <span className="leading-snug">
+              <strong className="font-medium text-slate-900 block">
+                Pengingat harian hari kerja kosong lewat Telegram (Senin–Jumat)
+              </strong>
+              <span className="text-[11px] text-slate-600">
+                Bot mengirim ringkasan saat ada hari kerja minggu ini yang belum terisi log, dan otomatis berhenti pada hari libur atau cuti.
+              </span>
+            </span>
+          </label>
+        )}
+
+        {statusTelegram && (
+          <p role="status" className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] text-emerald-900">
+            {statusTelegram}
+          </p>
         )}
 
         {galatTelegram && (

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   hitungSelisihRekonsiliasiRiver,
   referensiCronRiverHarian,
+  SkemaTugasCron,
   verifikasiRahasiaCron,
 } from "@/lib/cron";
 
@@ -29,5 +30,11 @@ describe("cron pemeliharaan & rekonsiliasi saldo River", () => {
       perluPenyesuaian: true,
     });
     expect(referensiCronRiverHarian("2026-12-02")).toBe("cron-river-2026-12-02");
+  });
+
+  it("SkemaTugasCron menerima pengingat_harian dan menolak tugas asing", () => {
+    expect(SkemaTugasCron.safeParse("pengingat_harian").success).toBe(true);
+    expect(SkemaTugasCron.safeParse("semua").success).toBe(true);
+    expect(SkemaTugasCron.safeParse("tidak_dikenal").success).toBe(false);
   });
 });

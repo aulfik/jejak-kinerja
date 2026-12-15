@@ -16,11 +16,17 @@ describe("bot telegram (T3)", () => {
     expect(kode).not.toMatch(/[0O1I]/);
   });
 
-  it("mengurai perintah /start, /status, /bantuan, dan cerita biasa", () => {
+  it("mengurai perintah /start, /status, /bantuan, /kosong, /pengingat, dan cerita biasa", () => {
     expect(uraiPerintahTelegram("/start abcd2345")).toEqual({ jenis: "start", kode: "ABCD2345" });
     expect(uraiPerintahTelegram("/start@JejakBot")).toEqual({ jenis: "start", kode: null });
     expect(uraiPerintahTelegram("/status")).toEqual({ jenis: "status" });
     expect(uraiPerintahTelegram("/bantuan")).toEqual({ jenis: "bantuan" });
+    expect(uraiPerintahTelegram("/kosong")).toEqual({ jenis: "kosong" });
+    expect(uraiPerintahTelegram("/cek@JejakBot")).toEqual({ jenis: "kosong" });
+    expect(uraiPerintahTelegram("/pengingat")).toEqual({ jenis: "pengingat", mode: "status" });
+    expect(uraiPerintahTelegram("/pengingat on")).toEqual({ jenis: "pengingat", mode: "on" });
+    expect(uraiPerintahTelegram("/pengingat off")).toEqual({ jenis: "pengingat", mode: "off" });
+    expect(uraiPerintahTelegram("/pengingat nonaktif")).toEqual({ jenis: "pengingat", mode: "off" });
     expect(uraiPerintahTelegram("Mengajar kelas B tadi pagi")).toEqual({
       jenis: "cerita",
       teks: "Mengajar kelas B tadi pagi",

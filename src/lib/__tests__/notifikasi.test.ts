@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { hitungPengingatOtomatis, SkemaTandaiNotifikasi, validasiTautanInternal } from "@/lib/notifikasi";
+import {
+  buatKandidatPengingatHarian,
+  hitungPengingatOtomatis,
+  kunciPengingatHarian,
+  SkemaTandaiNotifikasi,
+  susunPesanPengingatHarianTelegram,
+  validasiTautanInternal,
+} from "@/lib/notifikasi";
 
 describe("notifikasi & pengingat otomatis", () => {
   it("hanya menerima tautan internal aman", () => {
@@ -52,5 +59,64 @@ describe("notifikasi & pengingat otomatis", () => {
       jumlahIngatanKedaluwarsa: 0,
     });
     expect(items).toHaveLength(0);
+  });
+
+  it("menyusun kandidat notifikasi harian dan pesan Telegram hanya saat ada hari kerja kosong", () => {
+    expect(kunciPengingatHarian("2026-12-16")).toBe("pengingat_harian:2026-12-16");
+
+    expect(
+      buatKandidatPengingatHarian({
+        hariIni: "2026-12-16",
+        kosongMingguIni: [],
+        kosongBulanIni: 0,
+      }),
+    ).toBeNull();
+
+    const kandidat = buatKandidatPengingatHarian({
+      hariIni: "2026-12-16",
+      kosongMingguIni: ["2026-12-14", "2026-12-16"],
+      kosongBulanIni: 5,
+    });
+    expect(kandidat).toEqual({
+      kunci: "pengingat_harian:2026-12-16",
+      jenis: "log_kosong",
+      judul: "Minggu ini 2 hari kerja belum ada log",
+      isi: "Belum tercatat: Sen 14 Des, Rab 16 Des. Total bulan ini 5 hari kerja kosong.",
+      tautan: "/log?tampilan=kalender&tanggal=2026-12-14",
+    });
+
+    expect(
+      susunPesanPengingatHarianTelegram({
+        hariIni: "2026-12-19",
+        statusHariIni: "akhir_pekan",
+        kosongMingguIni: ["2026-12-14"],
+        kosongBulanIni: 1,
+        asalUrl: "https://jejakkinerja.id/",
+      }),
+    ).toBeNull();
+
+    expect(
+      susunPesanPengingatHarianTelegram({
+        hariIni: "2026-12-16",
+        statusHariIni: "cuti",
+        kosongMingguIni: ["2026-12-14"],
+        kosongBulanIni: 1,
+        asalUrl: "https://jejakkinerja.id",
+      }),
+    ).toBeNull();
+
+    const tg = susunPesanPengingatHarianTelegram({
+      hariIni: "2026-12-16",
+      statusHariIni: "belum_diisi",
+      kosongMingguIni: ["2026-12-14", "2026-12-16"],
+      kosongBulanIni: 4,
+      asalUrl: "https://jejakkinerja.id/",
+    })!;
+    expect(tg.teks).toContain("Minggu ini 2 hari kerja belum ada log:");
+    expect(tg.teks).toContain("Senin, 14 Desember 2026");
+    expect(tg.teks).toContain("Total bulan ini: 4 hari kerja belum terisi.");
+    expect(tg.teks).toContain("/pengingat off");
+    expect(tg.keyboard[0][0].url).toBe("https://jejakkinerja.id/log?tampilan=kalender&tanggal=2026-12-14");
+    expect(tg.keyboard[0][1].url).toBe("https://jejakkinerja.id/catat?tanggal=2026-12-16");
   });
 });

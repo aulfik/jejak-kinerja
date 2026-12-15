@@ -54,8 +54,9 @@ export function tujuanSetelahPindahTahun(
   const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
   let perluReplace = false;
 
-  if (pathname === "/log" && params.has("bulan")) {
+  if (pathname === "/log" && (params.has("bulan") || params.has("tanggal"))) {
     params.delete("bulan");
+    params.delete("tanggal");
     perluReplace = true;
   } else if (pathname === "/log/petakan" && params.has("tahun")) {
     params.set("tahun", String(tahunBaru));

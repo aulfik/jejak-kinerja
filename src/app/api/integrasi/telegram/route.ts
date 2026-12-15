@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
+import { pengingatTelegramAktif, rapikanOnboarding } from "@/lib/onboarding";
 import { createClient } from "@/lib/supabase/server";
 import { buatKodeTautanTelegram } from "@/lib/telegram";
+
+const SkemaPengingatTelegram = z.object({
+  pengingatHarianAktif: z.boolean(),
+});
 
 export async function GET() {
   const supabase = await createClient();
@@ -10,7 +16,7 @@ export async function GET() {
   if (!user) return NextResponse.json({ galat: "Silakan masuk dulu." }, { status: 401 });
 
   const sekarangIso = new Date().toISOString();
-  const [{ data: tautan }, { data: kodeAktif }] = await Promise.all([
+  const [{ data: tautan }, { data: kodeAktif }, { data: profil }] = await Promise.all([
     supabase.from("telegram_tautan").select("chat_id, username, nama_tampilan, aktif, created_at").maybeSingle(),
     supabase
       .from("telegram_kode_tautan")
@@ -20,6 +26,7 @@ export async function GET() {
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
+    supabase.from("profiles").select("onboarding").eq("id", user.id).maybeSingle(),
   ]);
 
   return NextResponse.json({
@@ -29,6 +36,7 @@ export async function GET() {
     namaTampilan: tautan?.nama_tampilan ?? null,
     kodeAktif: kodeAktif?.kode ?? null,
     berlakuSampai: kodeAktif?.berlaku_sampai ?? null,
+    pengingatHarianAktif: pengingatTelegramAktif(profil?.onboarding),
   });
 }
 
@@ -57,6 +65,37 @@ export async function POST() {
   }
 
   return NextResponse.json({ kode, berlakuSampai });
+}
+
+export async function PATCH(request: Request) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ galat: "Silakan masuk dulu." }, { status: 401 });
+
+  const parsed = SkemaPengingatTelegram.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json({ galat: "Data pengingat tidak valid." }, { status: 400 });
+  }
+
+  const { data: profil } = await supabase.from("profiles").select("onboarding").eq("id", user.id).maybeSingle();
+  const status: Record<string, boolean> = rapikanOnboarding(profil?.onboarding);
+  if (parsed.data.pengingatHarianAktif) {
+    delete status.pengingat_telegram_nonaktif;
+  } else {
+    status.pengingat_telegram_nonaktif = true;
+  }
+
+  const { error } = await supabase.from("profiles").update({ onboarding: status }).eq("id", user.id);
+  if (error) {
+    return NextResponse.json({ galat: "Gagal menyimpan pengaturan pengingat." }, { status: 500 });
+  }
+
+  return NextResponse.json({
+    ok: true,
+    pengingatHarianAktif: parsed.data.pengingatHarianAktif,
+  });
 }
 
 export async function DELETE() {

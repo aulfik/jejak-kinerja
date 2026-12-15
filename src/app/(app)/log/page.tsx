@@ -6,8 +6,17 @@ import { konteksTahun } from "@/lib/tahun-server";
 import { tahunDari } from "@/lib/tahun";
 import Link from "next/link";
 import { Callout } from "@/components/notion/ui";
+import { BannerHariKosong } from "@/components/banner-hari-kosong";
 import { ambilHariLiburRentang } from "@/lib/libur-server";
-import { bacaBulan, mulaiPeriodeRencana, rentangBulan } from "@/lib/kalender";
+import {
+  bacaBulan,
+  bacaTanggal,
+  mulaiPeriodeRencana,
+  rentangBulan,
+  rentangMingguIni,
+  ringkasHariKerjaMingguIni,
+  type LogKalender,
+} from "@/lib/kalender";
 import { TabelLog } from "./tabel-log";
 import { KalenderLog } from "./kalender-log";
 import { TabTampilan } from "./tab-tampilan";
@@ -31,23 +40,33 @@ export const metadata = { title: "Log Harian · Jejak Kinerja" };
 export default async function HalamanLog({
   searchParams,
 }: {
-  searchParams: Promise<{ tw?: string; tampilan?: string; bulan?: string }>;
+  searchParams: Promise<{ tw?: string; tampilan?: string; bulan?: string; tanggal?: string }>;
 }) {
-  const [supabase, { tahun, hariIni }, { tw: twParam, tampilan, bulan: bulanParam }] = await Promise.all([
+  const [supabase, { tahun, hariIni }, { tw: twParam, tampilan, bulan: bulanParam, tanggal: tanggalParam }] = await Promise.all([
     serverSupabase(),
     konteksTahun(),
     searchParams,
   ]);
   const rencana = await ambilRencanaAktifCached(tahun);
   const tahunIni = tahunDari(hariIni);
+  const mulaiPeriode = mulaiPeriodeRencana(rencana?.periode, tahun);
+  const mingguIni = tahun === tahunIni ? rentangMingguIni(hariIni) : null;
   // Membuka tahun lalu → bawaan akhir tahun (TW4/Desember); tahun depan → awal tahun.
   const tanggalAcuan = tahun === tahunIni ? hariIni : tahun < tahunIni ? `${tahun}-12-31` : `${tahun}-01-01`;
 
   if (tampilan === "kalender") {
+    const tParam = bacaTanggal(tanggalParam);
+    const tanggalAwal = tParam && tahunDari(tParam) === tahun ? tParam : undefined;
     const bParam = bacaBulan(bulanParam);
-    const b = bParam && bParam.tahun === tahun ? bParam : { tahun, bulan: Number(tanggalAcuan.slice(5, 7)) };
+    const b =
+      bParam && bParam.tahun === tahun
+        ? bParam
+        : tanggalAwal
+          ? { tahun, bulan: Number(tanggalAwal.slice(5, 7)) }
+          : { tahun, bulan: Number(tanggalAcuan.slice(5, 7)) };
     const { mulai, akhir } = rentangBulan(b.tahun, b.bulan);
-    const [profil, { data: logs }, libur] = await Promise.all([
+    const perluAmbilMingguTerpisah = Boolean(mingguIni && (mingguIni.mulai < mulai || mingguIni.akhir > akhir));
+    const [profil, { data: logs }, libur, logsMingguRes, liburMinggu] = await Promise.all([
       ambilProfilCached(),
       supabase
         .from("logs")
@@ -56,19 +75,39 @@ export default async function HalamanLog({
         .lte("tanggal", akhir)
         .order("created_at"),
       ambilHariLiburRentang(supabase, mulai, akhir),
+      perluAmbilMingguTerpisah
+        ? supabase.from("logs").select("tanggal, is_holiday").gte("tanggal", mingguIni!.mulai).lte("tanggal", mingguIni!.akhir)
+        : Promise.resolve({ data: null }),
+      perluAmbilMingguTerpisah
+        ? ambilHariLiburRentang(supabase, mingguIni!.mulai, mingguIni!.akhir)
+        : Promise.resolve([]),
     ]);
+    const ringkasanMinggu = mingguIni
+      ? ringkasHariKerjaMingguIni({
+          hariIni,
+          mulaiPeriode,
+          logs: perluAmbilMingguTerpisah ? ((logsMingguRes.data ?? []) as LogKalender[]) : (logs ?? []),
+          libur: perluAmbilMingguTerpisah ? liburMinggu : libur,
+        })
+      : null;
     return (
       <>
         {KIAT_LOG}
         <KalenderLog
-          key={`${b.tahun}-${b.bulan}`}
+          key={`${b.tahun}-${b.bulan}-${tanggalAwal ?? ""}`}
           tahun={b.tahun}
           bulan={b.bulan}
           logs={logs ?? []}
           libur={libur}
           rhkList={rencana?.rhk ?? []}
           hariIni={hariIni}
-          mulaiPeriode={mulaiPeriodeRencana(rencana?.periode, tahun)}
+          mulaiPeriode={mulaiPeriode}
+          tanggalAwal={tanggalAwal}
+          bannerMinggu={
+            ringkasanMinggu ? (
+              <BannerHariKosong ringkasan={ringkasanMinggu} tampilkanTautanKalender={false} />
+            ) : null
+          }
           folderUtama={profil?.folder_drive_utama ?? null}
           panelChat={
             <ChatLog key={mulai} mulai={mulai} akhir={akhir} labelRentang={`bulan ${new Date(b.tahun, b.bulan - 1, 15).toLocaleString("id-ID", { month: "long" })} ${b.tahun}`} />
@@ -82,7 +121,7 @@ export default async function HalamanLog({
     twParam === "semua" ? "ALL" : PILIHAN.includes(twParam as never) ? (twParam as Exclude<Periode, "Tahunan">) : triwulanDari(tanggalAcuan);
   const { mulai, akhir } = rentangPeriode(tw === "ALL" ? "Tahunan" : tw, tahun);
 
-  const [profil, { data: logs }, menungguRes, kredit] = await Promise.all([
+  const [profil, { data: logs }, menungguRes, kredit, logsMingguRes, liburMinggu] = await Promise.all([
     ambilProfilCached(),
     supabase
       .from("logs")
@@ -100,7 +139,22 @@ export default async function HalamanLog({
           .lte("tanggal", `${tahun}-12-31`)
       : Promise.resolve({ count: null }),
     ambilKredit(supabase),
+    mingguIni
+      ? supabase.from("logs").select("tanggal, is_holiday").gte("tanggal", mingguIni.mulai).lte("tanggal", mingguIni.akhir)
+      : Promise.resolve({ data: null }),
+    mingguIni
+      ? ambilHariLiburRentang(supabase, mingguIni.mulai, mingguIni.akhir)
+      : Promise.resolve([]),
   ]);
+
+  const ringkasanMinggu = mingguIni
+    ? ringkasHariKerjaMingguIni({
+        hariIni,
+        mulaiPeriode,
+        logs: (logsMingguRes.data ?? []) as LogKalender[],
+        libur: liburMinggu,
+      })
+    : null;
 
   // Log tahun ini yang belum punya RHK (dicatat sebelum Rencana SKP-nya ada).
   const menunggu = tw === "ALL" ? (logs ?? []).filter((l) => l.menunggu_rhk).length : (menungguRes.count ?? 0);
@@ -141,6 +195,7 @@ export default async function HalamanLog({
         tabTampilan={
           <>
             <TabTampilan aktif="daftar" />
+            {ringkasanMinggu && <BannerHariKosong ringkasan={ringkasanMinggu} tampilkanTautanKalender />}
             {infoTahun}
           </>
         }

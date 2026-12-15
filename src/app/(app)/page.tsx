@@ -6,13 +6,22 @@ import { RencanaBelumAda } from "@/components/rencana-belum-ada";
 import { KartuTransisi } from "@/components/kartu-transisi";
 import { ambilKartuTransisi } from "@/lib/transisi-server";
 import { ambilDaftarMulai } from "@/lib/onboarding-server";
+import { BannerHariKosong } from "@/components/banner-hari-kosong";
 import { DaftarMulai } from "@/components/daftar-mulai";
+import { KalenderKinerjaRingkas } from "@/components/kalender-kinerja-ringkas";
 import { Istilah } from "@/components/onboarding";
 import { ARTI_ISTILAH } from "@/lib/onboarding";
 import { isTerjadwal, mundurHari, rentangPeriode, type Periode } from "@/lib/periode";
 import { HARI_DIPERIKSA, susunPengingat } from "@/lib/pengingat";
 import { ambilHariLiburRentang } from "@/lib/libur-server";
-import { mulaiPeriodeRencana } from "@/lib/kalender";
+import {
+  daftarHariKerjaKosongRentang,
+  mulaiPeriodeRencana,
+  rentangBulan,
+  rentangMingguIni,
+  ringkasHariKerjaMingguIni,
+} from "@/lib/kalender";
+import { tahunDari } from "@/lib/tahun";
 import { PageHeader, Callout, Tag, SectionTitle } from "@/components/notion/ui";
 import {
   Briefcase,
@@ -84,8 +93,15 @@ export default async function Beranda() {
   }
 
   const tahun = rencana.tahun;
+  const tahunIni = tahunDari(hariIni);
+  const bulanKalenderNum = tahun === tahunIni ? Number(hariIni.slice(5, 7)) : tahun < tahunIni ? 12 : 1;
+  const bulanKalender = rentangBulan(tahun, bulanKalenderNum);
+  const mingguIni = tahun === tahunIni ? rentangMingguIni(hariIni) : null;
   const awalPeriksa = mundurHari(hariIni, HARI_DIPERIKSA);
-  const perluLogLintasTahun = awalPeriksa < `${tahun}-01-01`;
+  const awalLintasTahun = mingguIni && mingguIni.mulai < awalPeriksa ? mingguIni.mulai : awalPeriksa;
+  const perluLogLintasTahun = awalLintasTahun < `${tahun}-01-01`;
+  const awalLibur = [awalPeriksa, mingguIni?.mulai ?? bulanKalender.mulai, bulanKalender.mulai].sort()[0];
+  const akhirLibur = [hariIni, mingguIni?.akhir ?? bulanKalender.akhir, bulanKalender.akhir].sort().at(-1)!;
 
   const [daftarMulai, { data: logsData }, libur, { data: realisasiAda }, logLintasTahun] = await Promise.all([
     ambilDaftarMulai(supabase, true, profile?.onboarding),
@@ -94,10 +110,10 @@ export default async function Beranda() {
       .select("id, rhk_id, tanggal, kuantitas, satuan, is_holiday, menunggu_rhk")
       .gte("tanggal", `${tahun}-01-01`)
       .lte("tanggal", `${tahun}-12-31`),
-    ambilHariLiburRentang(supabase, awalPeriksa, hariIni),
+    ambilHariLiburRentang(supabase, awalLibur, akhirLibur),
     supabase.from("realisasi").select("periode").eq("tahun", tahun).neq("teks", ""),
     perluLogLintasTahun
-      ? supabase.from("logs").select("tanggal, is_holiday").gte("tanggal", awalPeriksa).lte("tanggal", hariIni)
+      ? supabase.from("logs").select("tanggal, is_holiday").gte("tanggal", awalLintasTahun).lte("tanggal", hariIni)
       : Promise.resolve({ data: null }),
   ]);
 
@@ -136,18 +152,51 @@ export default async function Beranda() {
   }
 
   // Pengingat (setara HEARTBEAT.md): hari kerja tanpa log dan tenggat realisasi triwulan.
+  const mulaiPeriode = mulaiPeriodeRencana(rencana.periode, tahun);
   const logTerakhir = perluLogLintasTahun
-    ? (logLintasTahun.data ?? [])
+    ? (logLintasTahun.data ?? []).filter((l) => l.tanggal >= awalPeriksa && l.tanggal <= hariIni)
     : logs.filter((l) => l.tanggal >= awalPeriksa && l.tanggal <= hariIni);
   const pengingat = susunPengingat({
     hariIni,
-    mulaiPeriode: mulaiPeriodeRencana(rencana.periode, tahun),
+    mulaiPeriode,
     tahun,
     logs: logTerakhir,
     libur,
     realisasiAda: new Set((realisasiAda ?? []).map((r) => r.periode as string)),
     jumlahRhk: rencana.rhk.length,
   });
+
+  const ringkasanMinggu =
+    tahun === tahunIni && mingguIni
+      ? ringkasHariKerjaMingguIni({
+          hariIni,
+          mulaiPeriode,
+          logs: perluLogLintasTahun ? (logLintasTahun.data ?? []) : logs,
+          libur,
+        })
+      : null;
+
+  const logBulanKalender = logs.filter(
+    (l) => l.tanggal >= bulanKalender.mulai && l.tanggal <= bulanKalender.akhir,
+  );
+  const kosongBulanIni =
+    tahun === tahunIni
+      ? daftarHariKerjaKosongRentang({
+          mulai: bulanKalender.mulai,
+          akhir: hariIni,
+          hariIni,
+          mulaiPeriode,
+          logs: logBulanKalender,
+          libur,
+        }).length
+      : 0;
+
+  const sembunyikanPengingatLog = Boolean(
+    ringkasanMinggu && ringkasanMinggu.kosong.length > 0 && kosongBulanIni <= ringkasanMinggu.kosong.length,
+  );
+  const pengingatTampil = sembunyikanPengingatLog
+    ? pengingat.filter((p) => p.jenis !== "log")
+    : pengingat;
 
   const rhkUtama = rencana.rhk.filter((r) => r.jenis === "Utama");
   const rhkTambahan = rencana.rhk.filter((r) => r.jenis === "Tambahan");
@@ -183,11 +232,19 @@ export default async function Beranda() {
         </Callout>
       )}
 
-      {pengingat.length > 0 && (
+      {ringkasanMinggu && (
+        <BannerHariKosong
+          ringkasan={ringkasanMinggu}
+          kosongBulanIni={kosongBulanIni}
+          tampilkanTautanKalender
+        />
+      )}
+
+      {pengingatTampil.length > 0 && (
         <Callout icon="⏰" tone="yellow">
           <p className="font-medium">Pengingat</p>
           <ul className="mt-1 space-y-1.5">
-            {pengingat.map((p) => (
+            {pengingatTampil.map((p) => (
               <li key={p.pesan} className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span>{p.pesan}</span>
                 <Link href={p.tautan} className="text-[12px] font-medium text-blue-700 hover:underline">
@@ -305,6 +362,16 @@ export default async function Beranda() {
           </Link>
         ))}
       </div>
+
+      {/* Kalender Kinerja Berwarna */}
+      <KalenderKinerjaRingkas
+        tahun={tahun}
+        bulan={bulanKalenderNum}
+        hariIni={hariIni}
+        mulaiPeriode={mulaiPeriode}
+        logs={logBulanKalender}
+        libur={libur}
+      />
 
       {/* Action banner */}
       <div className="rounded-lg border border-blue-100 bg-blue-50/60 p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">

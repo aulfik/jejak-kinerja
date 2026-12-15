@@ -1,6 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
-  bacaBulan, daftarBulanTahun, geserBulan, mulaiPeriodeRencana, ringkasBulan, selBulan, statusHari, tanggalPanjang,
+  bacaBulan,
+  bacaTanggal,
+  daftarBulanTahun,
+  daftarHariKerjaKosongRentang,
+  geserBulan,
+  mulaiPeriodeRencana,
+  pesanBannerMingguKosong,
+  rentangMingguIni,
+  ringkasBulan,
+  ringkasHariKerjaMingguIni,
+  selBulan,
+  statusHari,
+  tanggalPanjang,
+  tanggalSingkat,
 } from "../kalender";
 
 const dasar = { hariIni: "2026-11-02", mulaiPeriode: "2026-01-01" };
@@ -77,5 +90,70 @@ describe("bulan", () => {
     expect(daftar).toHaveLength(12);
     expect(daftar[0]).toEqual({ bulan: 1, kode: "2026-01", nama: "Januari" });
     expect(daftar[11]).toEqual({ bulan: 12, kode: "2026-12", nama: "Desember" });
+  });
+});
+
+describe("kalender mingguan & deteksi hari kerja kosong", () => {
+  it("bacaTanggal memvalidasi format dan kalender nyata", () => {
+    expect(bacaTanggal("2026-12-16")).toBe("2026-12-16");
+    expect(bacaTanggal(" 2026-02-28 ")).toBe("2026-02-28");
+    expect(bacaTanggal("2026-02-31")).toBeNull();
+    expect(bacaTanggal("2026-13-01")).toBeNull();
+    expect(bacaTanggal("tidak-sah")).toBeNull();
+  });
+
+  it("rentangMingguIni menghitung Senin sampai Minggu termasuk lintas bulan/tahun dan hari Minggu", () => {
+    // Rabu 16 Des 2026 -> Senin 14 Des .. Minggu 20 Des
+    expect(rentangMingguIni("2026-12-16")).toEqual({
+      mulai: "2026-12-14",
+      akhir: "2026-12-20",
+      tanggal: [
+        "2026-12-14",
+        "2026-12-15",
+        "2026-12-16",
+        "2026-12-17",
+        "2026-12-18",
+        "2026-12-19",
+        "2026-12-20",
+      ],
+    });
+    // Minggu 3 Jan 2027 -> Senin 28 Des 2026 .. Minggu 3 Jan 2027
+    const lintas = rentangMingguIni("2027-01-03");
+    expect(lintas.mulai).toBe("2026-12-28");
+    expect(lintas.akhir).toBe("2027-01-03");
+  });
+
+  it("ringkasHariKerjaMingguIni membedakan terisi, libur, cuti, dan belum_diisi", () => {
+    // Kamis 17 Des 2026: Senin terisi, Selasa libur SKB, Rabu cuti pribadi, Kamis kosong
+    const r = ringkasHariKerjaMingguIni({
+      hariIni: "2026-12-17",
+      mulaiPeriode: "2026-01-01",
+      logs: [
+        { tanggal: "2026-12-14", is_holiday: false },
+        { tanggal: "2026-12-16", is_holiday: true },
+      ],
+      libur: [{ tanggal: "2026-12-15", nama: "Libur Uji", jenis: "nasional" }],
+    });
+
+    expect(r.terisi).toBe(1);
+    expect(r.libur).toBe(1);
+    expect(r.cuti).toBe(1);
+    expect(r.kosong).toEqual(["2026-12-17"]);
+    expect(r.totalHariKerjaSampaiHariIni).toBe(2);
+    expect(pesanBannerMingguKosong(r.kosong)).toBe("Minggu ini 1 hari kerja belum ada log");
+    expect(pesanBannerMingguKosong([])).toBeNull();
+  });
+
+  it("daftarHariKerjaKosongRentang dan tanggalSingkat bekerja sesuai format", () => {
+    const kosong = daftarHariKerjaKosongRentang({
+      mulai: "2026-12-14",
+      akhir: "2026-12-18",
+      hariIni: "2026-12-16",
+      mulaiPeriode: "2026-01-01",
+      logs: [{ tanggal: "2026-12-15", is_holiday: false }],
+      libur: [],
+    });
+    expect(kosong).toEqual(["2026-12-14", "2026-12-16"]);
+    expect(tanggalSingkat("2026-12-14")).toBe("Sen 14 Des");
   });
 });

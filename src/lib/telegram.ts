@@ -18,6 +18,8 @@ export type PerintahTelegram =
   | { jenis: "start"; kode: string | null }
   | { jenis: "status" }
   | { jenis: "bantuan" }
+  | { jenis: "kosong" }
+  | { jenis: "pengingat"; mode: "status" | "on" | "off" }
   | { jenis: "cerita"; teks: string };
 
 export function uraiPerintahTelegram(teks: string): PerintahTelegram {
@@ -31,6 +33,15 @@ export function uraiPerintahTelegram(teks: string): PerintahTelegram {
   }
   if (/^\/(?:help|bantuan)(?:@[A-Za-z0-9_]+)?$/i.test(bersih)) {
     return { jenis: "bantuan" };
+  }
+  if (/^\/(?:kosong|cek)(?:@[A-Za-z0-9_]+)?$/i.test(bersih)) {
+    return { jenis: "kosong" };
+  }
+  const pengingatMatch = /^\/pengingat(?:@[A-Za-z0-9_]+)?(?:\s+(on|aktif|off|mati|nonaktif))?$/i.exec(bersih);
+  if (pengingatMatch) {
+    const arg = pengingatMatch[1]?.toLowerCase();
+    const mode = arg === "on" || arg === "aktif" ? "on" : arg ? "off" : "status";
+    return { jenis: "pengingat", mode };
   }
   return { jenis: "cerita", teks: bersih };
 }

@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { z } from "zod";
 
-export const TUGAS_CRON = ["semua", "bersihkan", "rekonsiliasi_river"] as const;
+export const TUGAS_CRON = ["semua", "bersihkan", "rekonsiliasi_river", "pengingat_harian"] as const;
 export type TugasCron = (typeof TUGAS_CRON)[number];
 
 export const SkemaTugasCron = z.enum(TUGAS_CRON);
