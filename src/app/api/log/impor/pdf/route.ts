@@ -6,7 +6,7 @@ import { PdfTidakTerbaca, teksPdf } from "@/lib/ai/konversi";
 import { siapkanKreditAtauTolak } from "@/lib/kredit-server";
 import { porsiAsing } from "@/lib/periksa-impor";
 import { BATAS_BARIS_IMPOR } from "@/lib/impor-log";
-import { amanXml, redaksiNip } from "@/lib/privasi";
+import { amanXml, redaksiSensitif } from "@/lib/privasi";
 import { ambilSlotRateLimit, BATAS_AI_PENGGUNA } from "@/lib/rate-limit";
 import { buatResponStreamSse, inginStreamSse } from "@/lib/sse-server";
 
@@ -62,7 +62,7 @@ export async function POST(request: Request) {
 
     let sumber: string;
     try {
-      sumber = redaksiNip(await teksPdf(buf.toString("base64"), { maksKarakter: BATAS_TEKS }));
+      sumber = redaksiSensitif(await teksPdf(buf.toString("base64"), { maksKarakter: BATAS_TEKS }));
     } catch (e) {
       const galat =
         e instanceof PdfTidakTerbaca

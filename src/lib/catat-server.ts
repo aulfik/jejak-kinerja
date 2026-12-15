@@ -10,7 +10,14 @@ import { konteksPengguna } from "@/lib/konteks-pengguna";
 import { siapkanKreditAtauTolak } from "@/lib/kredit-server";
 import { formatRingkasLampiran } from "@/lib/lampiran-catat";
 import { hariIniJakarta } from "@/lib/periode";
-import { amanXml } from "@/lib/privasi";
+import {
+  amanXml,
+  deteksiDataSensitif,
+  formatRingkasRedaksi,
+  gabungRingkasanRedaksi,
+  redaksiKredensial,
+  type RingkasanRedaksi,
+} from "@/lib/privasi";
 import { tahunDari } from "@/lib/tahun";
 
 type DrafTersimpan = DrafLog & { tersimpan?: Record<number, string> };
@@ -91,7 +98,15 @@ async function simpanPerintahIngat(
 }
 
 export type HasilCatat =
-  | { ok: true; pesanId?: string; draf: DrafLog; pesanTersimpan?: string; tanpaKuota?: boolean }
+  | {
+      ok: true;
+      pesanId?: string;
+      draf: DrafLog;
+      pesanTersimpan?: string;
+      tanpaKuota?: boolean;
+      ringkasanPrivasi?: RingkasanRedaksi;
+      peringatanPrivasi?: string[];
+    }
   | {
       ok: false;
       status: number;
@@ -109,6 +124,8 @@ export async function jalankanCatat(p: {
   namaLampiran?: string[];
   pdfLampiran?: string[];
   gambarLampiran?: BlokKonten[];
+  ringkasanRedaksiLampiran?: RingkasanRedaksi;
+  peringatanLampiran?: string[];
   gunakanServiceScope?: boolean;
   saluran?: SaluranAi;
   signal?: AbortSignal;
@@ -121,6 +138,8 @@ export async function jalankanCatat(p: {
     namaLampiran = [],
     pdfLampiran = [],
     gambarLampiran = [],
+    ringkasanRedaksiLampiran,
+    peringatanLampiran = [],
     gunakanServiceScope = false,
     saluran = "web",
     signal,
@@ -254,8 +273,23 @@ export async function jalankanCatat(p: {
     ...pdfLampiran,
   ].join("\n");
 
+  const temuanPesan = deteksiDataSensitif(pesan);
+  const ringkasanPrivasi = gabungRingkasanRedaksi(temuanPesan, ringkasanRedaksiLampiran);
+  const peringatanPrivasi: string[] = [];
+  if (ringkasanPrivasi.total > 0) {
+    peringatanPrivasi.push(
+      `Data sensitif otomatis disamarkan sebelum dikirim ke AI: ${formatRingkasRedaksi(ringkasanPrivasi)}.`,
+    );
+  }
+  for (const info of peringatanLampiran) {
+    if (info && !peringatanPrivasi.includes(info)) {
+      peringatanPrivasi.push(info);
+    }
+  }
+
+  const pesanUntukSimpan = redaksiKredensial(pesan);
   const ringkasLampiran = formatRingkasLampiran(namaLampiran);
-  const pesanTersimpan = [pesan, ringkasLampiran].filter(Boolean).join("\n");
+  const pesanTersimpan = [pesanUntukSimpan, ringkasLampiran].filter(Boolean).join("\n");
 
   const { data: pesanUser, error: galatSimpan } = await supabase
     .from("chat_messages")
@@ -299,7 +333,14 @@ export async function jalankanCatat(p: {
       .select("id, created_at")
       .single();
 
-    return { ok: true, pesanId: pesanAsisten?.id, draf, pesanTersimpan };
+    return {
+      ok: true,
+      pesanId: pesanAsisten?.id,
+      draf,
+      pesanTersimpan,
+      ...(ringkasanPrivasi.total > 0 ? { ringkasanPrivasi } : {}),
+      ...(peringatanPrivasi.length > 0 ? { peringatanPrivasi } : {}),
+    };
   } catch (e) {
     if (e instanceof GalatDibatalkan || signal?.aborted) {
       await supabase.from("chat_messages").delete().eq("id", pesanUser.id).eq("user_id", userId);

@@ -5,7 +5,8 @@ import { buatMetadataPublik, jsonLdBreadcrumb } from "@/lib/seo";
 
 export const metadata = buatMetadataPublik({
   judul: "Kebijakan Privasi · Jejak Kinerja",
-  deskripsi: "Kebijakan privasi, redaksi NIP otomatis, retensi data, dan hak pengguna pada aplikasi open-source Jejak Kinerja.",
+  deskripsi:
+    "Kebijakan privasi, penyamaran otomatis data pribadi (NIP, NIK, kontak, kredensial) sebelum ke AI sesuai UU PDP, retensi data, dan hak pengguna.",
   jalur: "/privasi",
 });
 
@@ -19,7 +20,7 @@ export default function HalamanPrivasi() {
         ])}
       />
       <h1 className="text-3xl font-bold tracking-tight text-slate-900 mb-2">Kebijakan Privasi</h1>
-      <p className="text-sm text-slate-600 mb-8">Terakhir diperbarui: 7 Desember 2026</p>
+      <p className="text-sm text-slate-600 mb-8">Terakhir diperbarui: 16 Desember 2026</p>
 
       <div className="space-y-6 text-[14px] leading-relaxed text-slate-700">
         <section className="space-y-2">
@@ -88,7 +89,7 @@ export default function HalamanPrivasi() {
 
         <section className="space-y-2">
           <h2 className="text-lg font-semibold text-slate-900">
-            4. Pemrosesan Data oleh Pihak Ketiga (AI), Subprosesor, &amp; Redaksi NIP
+            4. Pemrosesan Data oleh Pihak Ketiga (AI), Subprosesor, &amp; Penyamaran Data Sensitif
           </h2>
           <p>
             Untuk menyusun draf log, mengekstrak RHK dari Rencana SKP, dan merangkai narasi realisasi pada layanan cloud
@@ -103,10 +104,13 @@ export default function HalamanPrivasi() {
             komersial tunduk pada kebijakan non-training penyedia API terkait.
           </p>
           <p>
-            Sebagai langkah minimisasi data pribadi, sistem secara otomatis <strong>meredaksi pola angka NIP 18 digit</strong>{" "}
-            (baik format rapat, berspasi, maupun bertanda hubung) sebelum teks Rencana SKP maupun impor log PDF
-            dikirimkan ke penyedia AI. Apabila diperlukan untuk profil atau kuitansi, Anda dapat mengisi NIP secara
-            manual di menu <em>Pengaturan → Profil</em>. Kami tidak menjual data Anda kepada pihak mana pun.
+            Sebagai langkah minimisasi data pribadi sesuai UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi,
+            sistem secara otomatis <strong>menyamarkan pola NIP 18 digit, NIK 16 digit, nomor HP/WA, alamat email,
+            NPWP, kata sandi/PIN, kode OTP, dan kunci API/token</strong> sebelum teks kegiatan, dokumen Rencana SKP,
+            maupun teks lampiran PDF dikirimkan ke penyedia AI. Penyamaran otomatis berlaku pada teks dan dokumen PDF;
+            bila Anda melampirkan foto atau tangkapan layar, pastikan gambar tersebut tidak memuat data pribadi atau
+            kredensial sensitif. Apabila diperlukan untuk profil atau kuitansi, Anda dapat mengisi NIP secara manual di
+            menu <em>Pengaturan → Profil</em>. Kami tidak menjual data Anda kepada pihak mana pun.
           </p>
           <div className="rounded-md border border-slate-200 bg-slate-50 p-3 text-[13px]">
             <p className="font-semibold text-slate-900 mb-1">Daftar Subprosesor Layanan Cloud:</p>

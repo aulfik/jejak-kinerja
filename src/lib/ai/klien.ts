@@ -12,6 +12,7 @@ import { rekamanBaru, simpanRekaman, type RekamanAI } from "./jejak";
 import { BATAS_SPASI_MACET, spasiUjung } from "./macet";
 import { serviceSupabase } from "@/lib/supabase/service";
 import { redaksiSensitif } from "@/lib/privasi";
+import { redaksiDenganGlinerOpsional } from "@/lib/privasi-gliner";
 import { kirimAlertAdmin } from "@/lib/alert-admin";
 import { MODEL_BAWAAN_OPENAI, type KunciAiAktif } from "@/lib/kunci-ai";
 import { ambilKunciAiAktif } from "@/lib/kunci-ai-server";
@@ -195,6 +196,18 @@ type Pemakaian = {
 
 function redaksiKonten(konten: BlokKonten[]): BlokKonten[] {
   return konten.map((b) => (b.type === "text" ? { ...b, text: redaksiSensitif(b.text) } : b));
+}
+
+async function redaksiKontenAman(konten: BlokKonten[]): Promise<BlokKonten[]> {
+  const dasar = redaksiKonten(konten);
+  if (!process.env.PII_GLINER_URL?.trim()) return dasar;
+  return Promise.all(
+    dasar.map(async (b) => {
+      if (b.type !== "text") return b;
+      const lanjut = await redaksiDenganGlinerOpsional(b.text);
+      return { ...b, text: lanjut.teks };
+    }),
+  );
 }
 
 async function catatPemakaianAi<S extends z.ZodType>(
@@ -434,7 +447,7 @@ async function sekaliDenganFailover<S extends z.ZodType>(
   rekaman: Rekaman,
   kunciAktif: KunciAiAktif | null,
 ): Promise<{ keluaran: z.infer<S>; pemakaian: Pemakaian }> {
-  const opsiAman = { ...opsi, konten: redaksiKonten(opsi.konten) };
+  const opsiAman = { ...opsi, konten: await redaksiKontenAman(opsi.konten) };
 
   // BYOK pribadi pengguna (atau env palsu) tidak melewati jalur failover admin.
   if (kunciAktif) {

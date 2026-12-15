@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { deteksiTipeLampiran, formatRingkasLampiran } from "@/lib/lampiran-catat";
+import {
+  deteksiTipeLampiran,
+  evaluasiRisikoLampiran,
+  formatRingkasLampiran,
+  periksaNamaLampiranSensitif,
+} from "@/lib/lampiran-catat";
 
 describe("lampiran-catat", () => {
   it("mengenali magic bytes PDF, JPEG, PNG, dan WebP serta menolak tipe tak sah", () => {
@@ -18,5 +23,24 @@ describe("lampiran-catat", () => {
     expect(formatRingkasLampiran(["Surat Tugas.pdf", "foto  kegiatan.jpg"])).toBe(
       "📎 Surat Tugas.pdf · 📎 foto kegiatan.jpg",
     );
+  });
+
+  it("mendeteksi kata kunci sensitif pada nama berkas dan mengevaluasi risiko lampiran", () => {
+    expect(periksaNamaLampiranSensitif("KTP_Budi.jpg")).toEqual(["ktp"]);
+    expect(periksaNamaLampiranSensitif("slip-gaji-des.pdf")).toEqual(["slip gaji"]);
+    expect(periksaNamaLampiranSensitif("kode_otp.png")).toEqual(["otp"]);
+    expect(periksaNamaLampiranSensitif("Notula_Rapat_Prodi.pdf")).toEqual([]);
+    expect(periksaNamaLampiranSensitif("Simulasi_Anggaran.pdf")).toEqual([]);
+
+    expect(evaluasiRisikoLampiran([{ nama: "Notula_Rapat_Prodi.pdf", adalahGambar: false }])).toEqual([]);
+
+    const risikoGambar = evaluasiRisikoLampiran([
+      { nama: "KTP_Budi.jpg", adalahGambar: true },
+    ]);
+    expect(risikoGambar).toHaveLength(2);
+    expect(risikoGambar[0].tingkat).toBe("tinggi");
+    expect(risikoGambar[0].pesan).toContain("KTP_Budi.jpg");
+    expect(risikoGambar[1].tingkat).toBe("info");
+    expect(risikoGambar[1].pesan).toContain("Penyamaran otomatis hanya memindai teks dan PDF");
   });
 });

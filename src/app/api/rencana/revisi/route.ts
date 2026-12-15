@@ -7,7 +7,7 @@ import { BATAS_SUMBER, mintaRevisiRencana } from "@/lib/ai/revisi-rencana";
 import { SkemaRiwayat } from "@/lib/chat-revisi";
 import { konteksPengguna } from "@/lib/konteks-pengguna";
 import { siapkanKreditAtauTolak } from "@/lib/kredit-server";
-import { redaksiNip } from "@/lib/privasi";
+import { redaksiSensitif } from "@/lib/privasi";
 import { ambilSlotRateLimit, BATAS_AI_PENGGUNA } from "@/lib/rate-limit";
 
 export const maxDuration = 300;
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
       supabase,
       userId: user.id,
       draf: m.draf,
-      sumber: m.sumber ? redaksiNip(m.sumber) : null,
+      sumber: m.sumber ? redaksiSensitif(m.sumber) : null,
       permintaan: m.pesan,
       riwayat: m.riwayat,
       signal: request.signal,

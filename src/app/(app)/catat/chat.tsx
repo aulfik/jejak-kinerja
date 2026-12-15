@@ -7,7 +7,7 @@ import { usePenjagaPerubahan } from "@/components/penjaga-perubahan";
 import { tautanTelegram, tautanWa } from "@/lib/kontak";
 import type { DrafLog, EntriLog } from "@/lib/ai/log";
 import { PageHeader, Callout, Tag, inputClass, selectClass } from "@/components/notion/ui";
-import { Check, FileText, Loader2, Mic, Paperclip, Square, Trash2, X } from "lucide-react";
+import { Check, FileText, Loader2, Mic, Paperclip, ShieldAlert, ShieldCheck, Square, Trash2, X } from "lucide-react";
 import { DialogKonfirmasi } from "@/components/dialog-konfirmasi";
 import { IndikatorAi } from "@/components/indikator-ai";
 import { useToast } from "@/components/toast";
@@ -16,6 +16,7 @@ import { UsulanIngatan } from "@/components/usulan-ingatan";
 import { DaftarUsulan } from "../log/chat-log";
 import { HARI_REVISI_CATAT, niatUbahLog } from "@/lib/niat-chat";
 import {
+  evaluasiRisikoLampiran,
   formatRingkasLampiran,
   MAKS_BERKAS_CATAT,
   MAKS_UKURAN_BERKAS_CATAT,
@@ -23,6 +24,7 @@ import {
 import { mundurHari } from "@/lib/periode";
 import { ambilContohCatat } from "@/lib/contoh-catat";
 import type { RumpunPeran } from "@/lib/peran-pengguna";
+import { deteksiDataSensitif, formatRingkasRedaksi } from "@/lib/privasi";
 import { tahunDari } from "@/lib/tahun";
 import type { UsulanLog } from "@/lib/usulan-log";
 
@@ -131,6 +133,15 @@ export function Chat(props: {
     return m.draf.entri.some((_, i) => !m.draf?.tersimpan?.[i] && !dibuangSesi[`${m.id}:${i}`]);
   });
   const teksDiubah = teks.trim().length > 0 && teks.trim() !== (props.isianAwal ?? "").trim();
+  const temuanTeks = deteksiDataSensitif(teks);
+  const peringatanLampiran = evaluasiRisikoLampiran(
+    lampiran.map((l) => ({
+      nama: l.file.name,
+      adalahGambar: l.file.type.startsWith("image/") || /\.(jpe?g|png|webp)$/i.test(l.file.name),
+    })),
+  );
+  const adaRisikoTinggiPrivasi =
+    temuanTeks.adaKredensial || peringatanLampiran.some((item) => item.tingkat === "tinggi");
 
   usePenjagaPerubahan({
     aktif: sibuk || teksDiubah || lampiran.length > 0 || adaDrafSesiBelumDisetujui,
@@ -382,6 +393,8 @@ export function Chat(props: {
     pesanId?: string;
     draf?: DrafLog;
     kreditSaldo?: number;
+    pesanTersimpan?: string;
+    peringatanPrivasi?: string[];
     galat?: string;
     dibatalkan?: boolean;
     kreditHabis?: boolean;
@@ -396,6 +409,8 @@ export function Chat(props: {
       pesanId?: string;
       draf?: DrafLog;
       kreditSaldo?: number;
+      pesanTersimpan?: string;
+      peringatanPrivasi?: string[];
       galat?: string;
       dibatalkan?: boolean;
       kreditHabis?: boolean;
@@ -426,6 +441,10 @@ export function Chat(props: {
             pesanId: payload.pesanId as string | undefined,
             draf: payload.draf as DrafLog,
             kreditSaldo: typeof payload.kreditSaldo === "number" ? payload.kreditSaldo : undefined,
+            pesanTersimpan: typeof payload.pesanTersimpan === "string" ? payload.pesanTersimpan : undefined,
+            peringatanPrivasi: Array.isArray(payload.peringatanPrivasi)
+              ? payload.peringatanPrivasi.filter((x): x is string => typeof x === "string")
+              : undefined,
           };
         } else if (namaEvent === "galat") {
           hasilAkhir = {
@@ -491,6 +510,8 @@ export function Chat(props: {
       let pesanIdHasil: string | undefined;
       let drafHasil: DrafLog;
       let kreditSaldoHasil: number | undefined;
+      let pesanTersimpanHasil: string | undefined;
+      let peringatanPrivasiHasil: string[] | undefined;
 
       if (ct.includes("text/event-stream")) {
         const streamed = await bacaStreamCatat(res, (p) => setTahapProses(p));
@@ -513,6 +534,8 @@ export function Chat(props: {
         pesanIdHasil = streamed.pesanId;
         drafHasil = streamed.draf!;
         kreditSaldoHasil = streamed.kreditSaldo;
+        pesanTersimpanHasil = streamed.pesanTersimpan;
+        peringatanPrivasiHasil = streamed.peringatanPrivasi;
       } else {
         const json = await res.json();
         if (res.status === 402 && json.kreditHabis) {
@@ -525,9 +548,16 @@ export function Chat(props: {
         pesanIdHasil = json.pesanId;
         drafHasil = json.draf;
         if (typeof json.kreditSaldo === "number") kreditSaldoHasil = json.kreditSaldo;
+        if (typeof json.pesanTersimpan === "string") pesanTersimpanHasil = json.pesanTersimpan;
+        if (Array.isArray(json.peringatanPrivasi)) {
+          peringatanPrivasiHasil = json.peringatanPrivasi.filter((x: unknown): x is string => typeof x === "string");
+        }
       }
       if (typeof kreditSaldoHasil === "number") {
         setKreditTampil(kreditSaldoHasil);
+      }
+      if (peringatanPrivasiHasil?.length) {
+        tampilToast(peringatanPrivasiHasil[0], "peringatan");
       }
 
       if (lampiranSaatIni.length > 0 && props.driveTerhubung && simpanDrive) {
@@ -568,10 +598,16 @@ export function Chat(props: {
       lampiranSaatIni.forEach((l) => {
         if (l.pratinjauUrl) URL.revokeObjectURL(l.pratinjauUrl);
       });
-      setPesan((p) => [
-        ...p,
-        { id: pesanIdHasil ?? `a-${Date.now()}`, role: "assistant", content: drafHasil.balasan, draf: drafHasil },
-      ]);
+      setPesan((p) => {
+        const diperbarui =
+          pesanTersimpanHasil && pesanTersimpanHasil !== kontenTampil
+            ? p.map((m) => (m.id === sementara.id ? { ...m, content: pesanTersimpanHasil } : m))
+            : p;
+        return [
+          ...diperbarui,
+          { id: pesanIdHasil ?? `a-${Date.now()}`, role: "assistant", content: drafHasil.balasan, draf: drafHasil },
+        ];
+      });
     } catch (err) {
       if (controller.signal.aborted || (err instanceof DOMException && err.name === "AbortError")) {
         setPesan((p) => p.filter((m) => m.id !== sementara.id));
@@ -873,6 +909,35 @@ export function Chat(props: {
             />
             <span>Simpan juga lampiran ke Google Drive (otomatis menjadi tautan bukti dukung)</span>
           </label>
+        )}
+        {(temuanTeks.total > 0 || peringatanLampiran.length > 0) && (
+          <div
+            role="status"
+            aria-label="Peringatan perlindungan data pribadi"
+            className={`flex items-start gap-2 rounded-md border px-3 py-2 text-[12px] leading-relaxed ${
+              adaRisikoTinggiPrivasi
+                ? "border-red-200 bg-red-50/80 text-red-950"
+                : "border-amber-200 bg-amber-50/80 text-amber-950"
+            }`}
+          >
+            {adaRisikoTinggiPrivasi ? (
+              <ShieldAlert className="mt-0.5 size-4 shrink-0 text-red-700" aria-hidden="true" />
+            ) : (
+              <ShieldCheck className="mt-0.5 size-4 shrink-0 text-amber-700" aria-hidden="true" />
+            )}
+            <div className="space-y-1">
+              {temuanTeks.total > 0 && (
+                <p>
+                  {temuanTeks.adaKredensial
+                    ? `Terdeteksi kredensial sensitif (${formatRingkasRedaksi(temuanTeks)}). Nilai ini otomatis disamarkan sebelum dikirim ke AI dan tidak disimpan utuh di riwayat chat. Sebaiknya hapus sebelum mengirim.`
+                    : `Terdeteksi data pribadi (${formatRingkasRedaksi(temuanTeks)}). Otomatis disamarkan sebelum dikirim ke penyedia AI (UU 27/2022 PDP).`}
+                </p>
+              )}
+              {peringatanLampiran.map((item) => (
+                <p key={item.pesan}>{item.pesan}</p>
+              ))}
+            </div>
+          </div>
         )}
         <input
           ref={inputFileRef}

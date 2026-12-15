@@ -6,10 +6,17 @@ import { jalankanCatat } from "@/lib/catat-server";
 import { ambilKredit } from "@/lib/kredit-server";
 import {
   deteksiTipeLampiran,
+  evaluasiRisikoLampiran,
   MAKS_BERKAS_CATAT,
   MAKS_UKURAN_BERKAS_CATAT,
 } from "@/lib/lampiran-catat";
-import { amanXml, redaksiSensitif } from "@/lib/privasi";
+import {
+  amanXml,
+  formatRingkasRedaksi,
+  gabungRingkasanRedaksi,
+  redaksiSensitifDenganLaporan,
+  type RingkasanRedaksi,
+} from "@/lib/privasi";
 import { ambilSlotRateLimit, BATAS_AI_PENGGUNA } from "@/lib/rate-limit";
 
 export const maxDuration = 120;
@@ -75,6 +82,9 @@ export async function POST(request: Request) {
     const namaLampiran: string[] = [];
     const pdfLampiran: string[] = [];
     const gambarLampiran: BlokKonten[] = [];
+    const ringkasanPdfList: RingkasanRedaksi[] = [];
+    const peringatanLampiranApi: string[] = [];
+    const daftarMetaLampiran: { nama: string; adalahGambar: boolean }[] = [];
     let totalKarakterPdf = 0;
     for (const file of berkasMentah) {
       if (file.size > MAKS_UKURAN_BERKAS_CATAT) {
@@ -103,17 +113,31 @@ export async function POST(request: Request) {
               "PDF lampiran tidak memiliki teks terbaca (hasil pindaian). Unggah foto atau tangkapan layar halamannya sebagai gambar (JPG/PNG).",
           });
           totalKarakterPdf += teks.length;
+          const { teks: teksAman, ringkasan } = redaksiSensitifDenganLaporan(teks);
+          if (ringkasan.total > 0) {
+            ringkasanPdfList.push(ringkasan);
+            peringatanLampiranApi.push(
+              `Lampiran PDF "${file.name}" memuat data sensitif (${formatRingkasRedaksi(ringkasan)}) yang otomatis disamarkan sebelum dikirim ke AI.`,
+            );
+          }
+          daftarMetaLampiran.push({ nama: file.name, adalahGambar: false });
           pdfLampiran.push(
-            `<dokumen_lampiran nama="${amanXml(file.name)}">\n${amanXml(redaksiSensitif(teks))}\n</dokumen_lampiran>`,
+            `<dokumen_lampiran nama="${amanXml(file.name)}">\n${amanXml(teksAman)}\n</dokumen_lampiran>`,
           );
         } catch (e) {
           const galat = e instanceof PdfTidakTerbaca ? e.message : `Gagal membaca PDF ${file.name}.`;
           return NextResponse.json({ galat }, { status: 400 });
         }
       } else {
+        daftarMetaLampiran.push({ nama: file.name, adalahGambar: true });
         gambarLampiran.push({ type: "image", source: { type: "base64", media_type: tipe, data: base64 } });
       }
     }
+
+    for (const risiko of evaluasiRisikoLampiran(daftarMetaLampiran)) {
+      peringatanLampiranApi.push(risiko.pesan);
+    }
+    const ringkasanRedaksiLampiran = gabungRingkasanRedaksi(...ringkasanPdfList);
 
     const inginStream =
       (request.headers.get("accept") ?? "").includes("text/event-stream") ||
@@ -127,6 +151,8 @@ export async function POST(request: Request) {
         namaLampiran,
         pdfLampiran,
         gambarLampiran,
+        ringkasanRedaksiLampiran,
+        peringatanLampiran: peringatanLampiranApi,
         saluran: "web",
         signal: request.signal,
       });
@@ -151,6 +177,8 @@ export async function POST(request: Request) {
         ...(kreditBaru ? { kreditSaldo: kreditBaru.saldo } : {}),
         ...(hasil.pesanTersimpan !== undefined ? { pesanTersimpan: hasil.pesanTersimpan } : {}),
         ...(hasil.tanpaKuota ? { tanpaKuota: true } : {}),
+        ...(hasil.ringkasanPrivasi ? { ringkasanPrivasi: hasil.ringkasanPrivasi } : {}),
+        ...(hasil.peringatanPrivasi ? { peringatanPrivasi: hasil.peringatanPrivasi } : {}),
       });
     }
 
@@ -182,6 +210,8 @@ export async function POST(request: Request) {
             namaLampiran,
             pdfLampiran,
             gambarLampiran,
+            ringkasanRedaksiLampiran,
+            peringatanLampiran: peringatanLampiranApi,
             saluran: "web",
             signal: ac.signal,
             onTahap: (tahap, pesanTahap) => kirimEvent("tahap", { tahap, pesan: pesanTahap }),
@@ -204,6 +234,8 @@ export async function POST(request: Request) {
               ...(kreditBaru ? { kreditSaldo: kreditBaru.saldo } : {}),
               ...(hasil.pesanTersimpan !== undefined ? { pesanTersimpan: hasil.pesanTersimpan } : {}),
               ...(hasil.tanpaKuota ? { tanpaKuota: true } : {}),
+              ...(hasil.ringkasanPrivasi ? { ringkasanPrivasi: hasil.ringkasanPrivasi } : {}),
+              ...(hasil.peringatanPrivasi ? { peringatanPrivasi: hasil.peringatanPrivasi } : {}),
             });
           }
         } catch (e) {

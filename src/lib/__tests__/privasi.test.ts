@@ -2,12 +2,21 @@ import { describe, expect, it } from "vitest";
 import {
   amanXml,
   bersihkanNipDraf,
+  deteksiDataSensitif,
+  formatRingkasRedaksi,
+  gabungRingkasanRedaksi,
+  PENANDA_EMAIL,
   PENANDA_KUNCI,
   PENANDA_NIK,
   PENANDA_NIP,
+  PENANDA_NPWP,
+  PENANDA_OTP,
+  PENANDA_SANDI,
   PENANDA_TELEPON,
+  redaksiKredensial,
   redaksiNip,
   redaksiSensitif,
+  redaksiSensitifDenganLaporan,
 } from "../privasi";
 
 describe("privasi NIP", () => {
@@ -71,5 +80,75 @@ describe("privasi NIP", () => {
     expect(hasil).not.toContain("081312345678");
     expect(hasil).not.toContain("jk_mcp_contohTokenPengujian12345");
     expect(hasil).toContain("SK 123/UN/2026 target 12 SKS");
+  });
+
+  it("menyamarkan seluruh 8 kategori data sensitif beserta laporan tanpa merusak handle @ atau tag skill", () => {
+    const teks = [
+      "NIP: 198501012010121001",
+      "NIK: 3273-0115-0590-0002",
+      "WA 0812-3456-7890",
+      "Email budi.santoso@kampus.ac.id",
+      "password: rahasiaSuper99 dan PIN = 456789",
+      "kode OTP: 839201 serta 112233 adalah kode verifikasi",
+      "Bearer tokenRahasiaPanjangSekali12345678",
+      "NPWP 09.254.294.3-407.000 dan NPWP: 123456789012345",
+      "Hubungi @jejakkinerja atau skill log@1.2 target 12 SKS SK 123/UN/2026",
+    ].join("\n");
+
+    const { teks: bersih, ringkasan } = redaksiSensitifDenganLaporan(teks);
+    expect(bersih).toContain(PENANDA_NIP);
+    expect(bersih).toContain(PENANDA_NIK);
+    expect(bersih).toContain(PENANDA_TELEPON);
+    expect(bersih).toContain(PENANDA_EMAIL);
+    expect(bersih).toContain(PENANDA_SANDI);
+    expect(bersih).toContain(PENANDA_OTP);
+    expect(bersih).toContain(PENANDA_KUNCI);
+    expect(bersih).toContain(PENANDA_NPWP);
+
+    expect(bersih).not.toContain("budi.santoso@kampus.ac.id");
+    expect(bersih).not.toContain("rahasiaSuper99");
+    expect(bersih).not.toContain("456789");
+    expect(bersih).not.toContain("839201");
+    expect(bersih).not.toContain("112233");
+    expect(bersih).not.toContain("tokenRahasiaPanjangSekali12345678");
+    expect(bersih).not.toContain("09.254.294.3-407.000");
+
+    expect(bersih).toContain("@jejakkinerja");
+    expect(bersih).toContain("log@1.2");
+    expect(bersih).toContain("target 12 SKS SK 123/UN/2026");
+
+    expect(ringkasan.adaKredensial).toBe(true);
+    expect(ringkasan.perJenis.nip).toBe(1);
+    expect(ringkasan.perJenis.nik).toBe(1);
+    expect(ringkasan.perJenis.telepon).toBe(1);
+    expect(ringkasan.perJenis.email).toBe(1);
+    expect(ringkasan.perJenis.sandi).toBe(2);
+    expect(ringkasan.perJenis.otp).toBe(2);
+    expect(ringkasan.perJenis.kunci).toBe(1);
+    expect(ringkasan.perJenis.npwp).toBe(2);
+    expect(ringkasan.total).toBe(11);
+
+    // Idempoten bila dipanggil ulang di lapisan AI
+    const ulang = redaksiSensitifDenganLaporan(bersih);
+    expect(ulang.teks).toBe(bersih);
+    expect(ulang.ringkasan.total).toBe(0);
+  });
+
+  it("redaksiKredensial hanya menyamarkan sandi, OTP, dan kunci API tanpa mengubah data non-kredensial", () => {
+    const teks = "Rapat dengan budi@kampus.ac.id, password=rahasiaKu, kode OTP 654321, sk-ant-kunciRahasia12345";
+    const hasil = redaksiKredensial(teks);
+    expect(hasil).toContain("budi@kampus.ac.id");
+    expect(hasil).toContain(`password=${PENANDA_SANDI}`);
+    expect(hasil).toContain(`kode OTP ${PENANDA_OTP}`);
+    expect(hasil).toContain(PENANDA_KUNCI);
+
+    const deteksiNonKredensial = deteksiDataSensitif("Hubungi 081234567890 atau budi@kampus.ac.id");
+    expect(deteksiNonKredensial.adaKredensial).toBe(false);
+    expect(formatRingkasRedaksi(deteksiNonKredensial)).toBe("1 Nomor HP, 1 Email");
+
+    const gabungan = gabungRingkasanRedaksi(deteksiNonKredensial, deteksiDataSensitif("kode OTP: 123456"));
+    expect(gabungan.total).toBe(3);
+    expect(gabungan.adaKredensial).toBe(true);
+    expect(formatRingkasRedaksi(gabungan)).toBe("1 Nomor HP, 1 Email, 1 Kode OTP");
   });
 });
