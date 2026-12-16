@@ -198,6 +198,7 @@ export function PohonKinerja({
                               rhk={r}
                               tw={t}
                               realisasi={petaRealisasi.get(`${r.id}|${t.tw}`) ?? null}
+                              folderUtama={folderUtama}
                               onBukaKelompok={(k) => setKelompokDibuka({ rhk: r, tw: t, kelompok: k })}
                               onUbahNonaktif={(alasanBaru) => ubahNonaktif(r.id, t.tw, alasanBaru)}
                             />
@@ -257,16 +258,20 @@ function SimpulTriwulan({
   rhk,
   tw,
   realisasi,
+  folderUtama,
   onBukaKelompok,
   onUbahNonaktif,
 }: {
   rhk: SimpulRhk;
   tw: SimpulTw;
   realisasi: string | null;
+  folderUtama: string | null;
   onBukaKelompok: (k: Kelompok) => void;
   onUbahNonaktif: (alasan: string | null) => void;
 }) {
   const s = TAG_STATUS[tw.status];
+  const narasiSiap = Boolean(realisasi?.trim());
+  const kurangBukti = tw.logs.filter((l) => !teksBukti(l, rhk.link_bukti, folderUtama)).length;
   const latar =
     tw.status === "tercapai" ? "bg-white" : tw.status === "belum" ? "bg-yellow-50/60 border-yellow-200" : "bg-slate-50";
   return (
@@ -278,6 +283,16 @@ function SimpulTriwulan({
           <Tag color={s.warna}>
             {tw.status === "tercapai" ? `${tw.logs.length} log · ${tw.volume} ${tw.satuan}` : s.label}
           </Tag>
+          {tw.status !== "mendatang" && tw.status !== "nonaktif" && (
+            <>
+              <Tag color={narasiSiap ? "green" : "yellow"}>{narasiSiap ? "Narasi ✓" : "Narasi belum"}</Tag>
+              {tw.logs.length > 0 && (
+                <Tag color={kurangBukti === 0 ? "green" : "yellow"}>
+                  {kurangBukti === 0 ? "Bukti ✓" : `${kurangBukti} tanpa bukti`}
+                </Tag>
+              )}
+            </>
+          )}
         </div>
 
         {tw.status === "nonaktif" && <p className="mt-1 text-[12px] italic text-slate-700">{tw.alasan}</p>}

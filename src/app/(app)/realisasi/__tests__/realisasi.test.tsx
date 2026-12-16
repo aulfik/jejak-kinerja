@@ -411,4 +411,27 @@ describe("Realisasi Component", () => {
     expect(screen.queryByText("Alasan tidak aktif (dari Anda):")).toBeNull();
     vi.unstubAllGlobals();
   });
+
+  it("membuka dan menutup dashboard Mode Kesiapan saat tombol diklik", () => {
+    render(
+      <Realisasi
+        periode="TW4"
+        tahun={2026}
+        hariIni="2026-12-16"
+        rhk={mockRhk}
+        tersimpan={{}}
+      />,
+    );
+
+    const tombol = screen.getByRole("button", { name: "Mode Kesiapan" });
+    expect(tombol.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(tombol);
+    expect(screen.getByRole("button", { name: "Tutup Mode Kesiapan" }).getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("Matriks Kesiapan per RHK")).toBeDefined();
+    expect(screen.getByText("Checklist Sebelum Evaluasi")).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tutup Mode Kesiapan" }));
+    expect(screen.queryByText("Matriks Kesiapan per RHK")).toBeNull();
+  });
 });

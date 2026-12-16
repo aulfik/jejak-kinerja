@@ -39,32 +39,39 @@ export default async function HalamanRealisasi({
 
   const { mulai, akhir } = rentangPeriode(periode, rencana.tahun);
   const batasAkhir = periodeBerjalan(periode, rencana.tahun, hariIni) ? hariIni : akhir;
+  const rhkIds = rencana.rhk.map((r) => r.id);
 
-  const [{ data: tersimpan }, { data: logs }, { count: menungguCount }, kredit, profil, kontakAdmin] = await Promise.all([
-    supabase
-      .from("realisasi")
-      .select("rhk_id, teks, updated_at")
-      .eq("periode", periode)
-      .eq("tahun", rencana.tahun),
-    supabase
-      .from("logs")
-      .select("id, tanggal, rhk_id, indikator_teks, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung, link_bukti")
-      .eq("is_holiday", false)
-      .not("rhk_id", "is", null)
-      .gte("tanggal", mulai)
-      .lte("tanggal", batasAkhir)
-      .order("tanggal"),
-    supabase
-      .from("logs")
-      .select("id", { count: "exact", head: true })
-      .eq("menunggu_rhk", true)
-      .eq("is_holiday", false)
-      .gte("tanggal", mulai)
-      .lte("tanggal", batasAkhir),
-    ambilKreditCached(),
-    ambilProfilCached(),
-    ambilKontakAdmin(),
-  ]);
+  const [{ data: tersimpan }, { data: logs }, { count: menungguCount }, { data: nonaktif }, kredit, profil, kontakAdmin] =
+    await Promise.all([
+      supabase
+        .from("realisasi")
+        .select("rhk_id, teks, updated_at")
+        .eq("periode", periode)
+        .eq("tahun", rencana.tahun),
+      supabase
+        .from("logs")
+        .select(
+          "id, tanggal, rhk_id, indikator_teks, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung, link_bukti, diinput_portal_at",
+        )
+        .eq("is_holiday", false)
+        .not("rhk_id", "is", null)
+        .gte("tanggal", mulai)
+        .lte("tanggal", batasAkhir)
+        .order("tanggal"),
+      supabase
+        .from("logs")
+        .select("id", { count: "exact", head: true })
+        .eq("menunggu_rhk", true)
+        .eq("is_holiday", false)
+        .gte("tanggal", mulai)
+        .lte("tanggal", batasAkhir),
+      rhkIds.length > 0
+        ? supabase.from("rhk_nonaktif").select("rhk_id, periode, alasan").in("rhk_id", rhkIds)
+        : Promise.resolve({ data: [] }),
+      ambilKreditCached(),
+      ambilProfilCached(),
+      ambilKontakAdmin(),
+    ]);
 
   const logsByRhk: Record<string, LogRingkasRealisasi[]> = {};
   for (const l of logs ?? []) {
@@ -80,6 +87,7 @@ export default async function HalamanRealisasi({
       satuan: l.satuan as string | null,
       dokumen_pendukung: (l.dokumen_pendukung as string[] | null) ?? [],
       link_bukti: (l.link_bukti as string | null) ?? null,
+      diinput_portal_at: (l.diinput_portal_at as string | null) ?? null,
     });
   }
 
@@ -104,6 +112,7 @@ export default async function HalamanRealisasi({
         }))}
         tersimpan={Object.fromEntries((tersimpan ?? []).map((t) => [t.rhk_id, t.teks]))}
         logsByRhk={logsByRhk}
+        nonaktif={nonaktif ?? []}
         jumlahMenungguRhk={menungguCount ?? 0}
         waAdmin={kontakAdmin.wa}
         telegramAdmin={kontakAdmin.telegram}

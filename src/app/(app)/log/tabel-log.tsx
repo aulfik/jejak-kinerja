@@ -16,6 +16,7 @@ import {
   Puzzle,
   Upload,
   Link2,
+  ClipboardCheck,
 } from "lucide-react";
 import {
   Button,
@@ -269,6 +270,14 @@ export function TabelLog({
                 <span>Salin Berurutan ({filteredLogs.length})</span>
               </Button>
             )}
+            <Link
+              href={`/realisasi?periode=${currentTw === "ALL" ? "Tahunan" : currentTw}&mode=kesiapan`}
+              className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-slate-200 bg-white text-[13px] font-medium text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs"
+              title="Periksa kesiapan RHK, narasi realisasi, dan bukti dukung"
+            >
+              <ClipboardCheck className="size-3.5 text-slate-500" aria-hidden />
+              <span>Mode Kesiapan</span>
+            </Link>
             <Link href="/catat">
               <Button variant="blue" size="sm" className="h-8 rounded-md gap-1.5 text-[13px]">
                 <Sparkles className="size-3.5" />
@@ -328,6 +337,12 @@ export function TabelLog({
                     : `Saring Tanpa Bukti (${jumlahTanpaBukti})`}
                 </button>
               )}
+              <Link
+                href={`/realisasi?periode=${currentTw === "ALL" ? "Tahunan" : currentTw}&mode=kesiapan`}
+                className="font-medium text-blue-700 hover:underline"
+              >
+                Mode Kesiapan →
+              </Link>
             </div>
           </div>
         </Callout>

@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { auditKualitasLog, statusEvaluasiTriwulan } from "@/lib/audit-log";
+import { hitungKesiapanPeriode, type NonaktifRhkMasukan } from "@/lib/kesiapan";
 import { cocokTeks } from "@/lib/saring-log";
 import { judulTampilRhk } from "@/lib/rencana";
 import { bacaResponSseAtauJson } from "@/lib/sse-klien";
@@ -11,6 +12,7 @@ import type { ItemRealisasi } from "@/lib/ai/realisasi";
 import { hariIniJakarta, LABEL_PERIODE, PERIODE, type Periode } from "@/lib/periode";
 import { TombolSalin } from "@/components/tombol-salin";
 import { PanelChat, type RiwayatChat } from "@/components/panel-chat";
+import { PanelKesiapan } from "@/components/panel-kesiapan";
 import { KreditHabis } from "@/components/kredit-habis";
 import { usePenjagaPerubahan } from "@/components/penjaga-perubahan";
 import { useToast } from "@/components/toast";
@@ -26,7 +28,7 @@ import {
   inputClass,
   type TagColor,
 } from "@/components/notion/ui";
-import { Sparkles, AlertCircle, Save, Check, Search, FileDown, X } from "lucide-react";
+import { Sparkles, AlertCircle, Save, Check, Search, FileDown, X, ClipboardCheck } from "lucide-react";
 
 type Rhk = {
   id: string;
@@ -47,6 +49,7 @@ export type LogRingkasRealisasi = {
   satuan: string | null;
   dokumen_pendukung: string[];
   link_bukti?: string | null;
+  diinput_portal_at?: string | null;
 };
 
 type Item = ItemRealisasi;
@@ -70,6 +73,7 @@ export function Realisasi(props: {
   rhk: Rhk[];
   tersimpan: Record<string, string>;
   logsByRhk?: Record<string, LogRingkasRealisasi[]>;
+  nonaktif?: NonaktifRhkMasukan[];
   jumlahMenungguRhk?: number;
   waAdmin?: string | null;
   telegramAdmin?: string | null;
@@ -109,11 +113,20 @@ export function Realisasi(props: {
 
   // Cari dan saring kartu; disimpan di URL tanpa memuat ulang data.
   const params = useSearchParams();
+  const [modeKesiapan, setModeKesiapan] = useState(() => params.get("mode") === "kesiapan");
   const [cari, setCari] = useState(() => (params.get("cari") ?? "").slice(0, 100));
   const [status, setStatus] = useState<StatusSaring>(() => {
     const s = params.get("status");
     return s && s in STATUS_SARING ? (s as StatusSaring) : "semua";
   });
+  const toggleModeKesiapan = () => {
+    const berikutnya = !modeKesiapan;
+    setModeKesiapan(berikutnya);
+    const q = new URLSearchParams(window.location.search);
+    if (berikutnya) q.set("mode", "kesiapan");
+    else q.delete("mode");
+    window.history.replaceState(null, "", `${window.location.pathname}${q.size ? `?${q}` : ""}`);
+  };
   const tulisUrl = (c: string, st: StatusSaring) => {
     const q = new URLSearchParams(window.location.search);
     if (c.trim()) q.set("cari", c.trim());
@@ -258,6 +271,22 @@ export function Realisasi(props: {
   }, [props.logsByRhk, props.rhk, props.folderUtama, props.hariIni, props.periode, props.tahun]);
 
   const perkiraanSusun = props.rhk.length * 8;
+  const kesiapan = useMemo(() => {
+    const semuaLog = Object.entries(props.logsByRhk ?? {}).flatMap(([rhkId, daftar]) =>
+      daftar.map((l) => ({ ...l, rhk_id: rhkId })),
+    );
+    return hitungKesiapanPeriode({
+      periode: props.periode,
+      tahun: props.tahun,
+      hariIni: props.hariIni ?? hariIniJakarta(),
+      rhk: props.rhk,
+      logs: semuaLog,
+      tersimpan,
+      nonaktif: props.nonaktif ?? [],
+      folderUtama: props.folderUtama ?? null,
+      jumlahMenungguRhk: props.jumlahMenungguRhk ?? 0,
+    });
+  }, [props.logsByRhk, props.periode, props.tahun, props.hariIni, props.rhk, tersimpan, props.nonaktif, props.folderUtama, props.jumlahMenungguRhk]);
   const semuaKekurangan = Object.values(drafItems).flatMap((it) => it.kekurangan ?? []);
   const sudahAdaDraf = Object.keys(drafItems).length > 0;
   const menunggu = props.jumlahMenungguRhk ?? 0;
@@ -344,6 +373,33 @@ export function Realisasi(props: {
           })}
         </ViewTabs>
       </div>
+
+      {/* Bilah Mode Kesiapan */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-[13px]">
+        <div className="flex flex-wrap items-center gap-2">
+          <ClipboardCheck className="size-4 text-blue-600 shrink-0" aria-hidden="true" />
+          <span className="font-medium text-slate-800">
+            Kesiapan {props.periode === "Tahunan" ? "Akhir Tahun" : props.periode}:{" "}
+            <strong className="tabular-nums">
+              {kesiapan.rhkSiap}/{kesiapan.totalRhk} RHK siap
+            </strong>{" "}
+            ({kesiapan.persenSiap}%)
+          </span>
+          <Tag color={kesiapan.gap.totalGap === 0 ? "green" : "yellow"}>
+            {kesiapan.gap.totalGap === 0 ? "Siap evaluasi" : `${kesiapan.gap.totalGap} gap`}
+          </Tag>
+        </div>
+        <button
+          type="button"
+          aria-expanded={modeKesiapan}
+          onClick={toggleModeKesiapan}
+          className="inline-flex h-7 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 text-[12px] font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+        >
+          <span>{modeKesiapan ? "Tutup Mode Kesiapan" : "Mode Kesiapan"}</span>
+        </button>
+      </div>
+
+      {modeKesiapan && <PanelKesiapan ringkasan={kesiapan} />}
 
       {menunggu > 0 && (
         <Callout icon="🗂️" tone="yellow">
@@ -497,7 +553,7 @@ export function Realisasi(props: {
       {/* RHK Cards */}
       <div className="space-y-4">
         {props.rhk.map((r) => (
-          <div key={r.id} hidden={!tampilKartu(r)}>
+          <div key={r.id} id={`rhk-${r.code}`} className="scroll-mt-20" hidden={!tampilKartu(r)}>
             <KartuRealisasi
               rhk={r}
               logsRhk={props.logsByRhk?.[r.id] ?? []}
