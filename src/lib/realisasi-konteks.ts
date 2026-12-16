@@ -35,12 +35,34 @@ export async function siapkanKonteksRealisasi(opsi: {
     .order("tanggal");
   if (userId) qLogs = qLogs.eq("user_id", userId);
 
-  let qTersimpan = supabase
-    .from("realisasi")
-    .select("rhk_id, periode, teks")
-    .eq("rhk_id", targetRhk.id)
-    .eq("tahun", rencana.tahun);
-  if (userId) qTersimpan = qTersimpan.eq("user_id", userId);
+  type BarisRealisasiKonteks = {
+    rhk_id: string;
+    periode: string;
+    teks: string;
+    umpan_balik_atasan?: string | null;
+    umpan_balik_ditindaklanjuti?: boolean | null;
+  };
+
+  async function ambilTersimpan() {
+    let qLengkap = supabase
+      .from("realisasi")
+      .select("rhk_id, periode, teks, umpan_balik_atasan, umpan_balik_ditindaklanjuti")
+      .eq("rhk_id", targetRhk.id)
+      .eq("tahun", rencana.tahun);
+    if (userId) qLengkap = qLengkap.eq("user_id", userId);
+    const res = await qLengkap;
+    if (res.error?.code === "42703") {
+      let qDasar = supabase
+        .from("realisasi")
+        .select("rhk_id, periode, teks")
+        .eq("rhk_id", targetRhk.id)
+        .eq("tahun", rencana.tahun);
+      if (userId) qDasar = qDasar.eq("user_id", userId);
+      const fallback = await qDasar;
+      return (fallback.data ?? []) as BarisRealisasiKonteks[];
+    }
+    return (res.data ?? []) as BarisRealisasiKonteks[];
+  }
 
   let qRhk = supabase
     .from("rhk")
@@ -51,9 +73,9 @@ export async function siapkanKonteksRealisasi(opsi: {
   let qNonaktif = supabase.from("rhk_nonaktif").select("alasan").eq("rhk_id", targetRhk.id).eq("periode", periode);
   if (userId) qNonaktif = qNonaktif.eq("user_id", userId);
 
-  const [{ data: logs }, { data: tersimpan }, { data: terstruktur }, { data: nonaktif }] = await Promise.all([
+  const [{ data: logs }, tersimpan, { data: terstruktur }, { data: nonaktif }] = await Promise.all([
     qLogs,
-    qTersimpan,
+    ambilTersimpan(),
     qRhk.maybeSingle(),
     // Tanda "tidak aktif di TW ini" dari dosen (tidak berlaku untuk realisasi Tahunan).
     periode === "Tahunan" ? Promise.resolve({ data: null }) : qNonaktif.maybeSingle(),
@@ -116,6 +138,9 @@ export async function siapkanKonteksRealisasi(opsi: {
     }),
     `Realisasi tersimpan di periode lain: ${lain.length ? amanXml(lain.map((t) => `[${t.periode}] ${t.teks}`).join(" || ")) : "-"}`,
     `Realisasi tersimpan periode ini (pembanding saja, bukan sumber): ${tersimpanIni ? amanXml(tersimpanIni.teks) : "-"}`,
+    ...(tersimpanIni?.umpan_balik_atasan?.trim() && !tersimpanIni.umpan_balik_ditindaklanjuti
+      ? [`Umpan balik atasan (perlu ditindaklanjuti): ${amanXml(tersimpanIni.umpan_balik_atasan)}`]
+      : []),
     `</rhk>`,
   ].join("\n");
 

@@ -84,3 +84,83 @@ export function rapikanItem<T extends ItemNarasi>(item: T, rhkCode?: string): T 
     kekurangan: item.kekurangan.map(bersihkanAwal).filter((k) => k && !POLA_TANPA_KEKURANGAN.test(k)),
   };
 }
+
+const POLA_SUMBER_DATA = /Sumber\s+data\s*:\s*([^;\n]+?)(?=[;\n]|\.\s|$)/gi;
+const POLA_PLACEHOLDER_BUKTI = /^(menunggu konfirmasi bukti|belum ada bukti|tidak ada|-)$/i;
+
+/** Mengekstrak daftar nama bukti dari bagian "Sumber data: ..." pada narasi realisasi. */
+export function ekstrakSumberDataNarasi(narasi: string): string[] {
+  const unik = new Map<string, string>();
+  const matches = narasi.matchAll(POLA_SUMBER_DATA);
+
+  for (const match of matches) {
+    const segmen = match[1] ?? "";
+    for (const bagian of segmen.split(/[,;/]+/)) {
+      const bersih = bagian
+        .replace(/[⚠]/gu, "")
+        .replace(/^[\s\-–•*.:]+|[\s\-–•*.:]+$/g, "")
+        .trim();
+      if (!bersih || POLA_PLACEHOLDER_BUKTI.test(bersih)) continue;
+      const kunci = bersih.toLowerCase();
+      if (!unik.has(kunci)) unik.set(kunci, bersih);
+    }
+  }
+
+  return [...unik.values()];
+}
+
+/** Mengekstrak pasangan angka dan satuan opsional dari teks narasi realisasi. */
+export function ekstrakAngkaDanSatuanNarasi(narasi: string): Array<{ nilai: number; satuan: string }> {
+  const hasil: Array<{ nilai: number; satuan: string }> = [];
+  const pola = /\b(\d+(?:[.,]\d+)?)\s*(%|\p{L}+)?/gu;
+  for (const match of narasi.matchAll(pola)) {
+    const nilai = Number((match[1] ?? "").replace(",", "."));
+    if (!Number.isFinite(nilai)) continue;
+    const satuan = (match[2] ?? "").trim();
+    hasil.push({ nilai, satuan });
+  }
+  return hasil;
+}
+
+export interface TemuanAturanNarasi {
+  kode: "tanda_peringatan" | "penilaian_terlarang" | "boilerplate" | "url";
+  tingkat: "kritis" | "peringatan";
+  pesan: string;
+}
+
+/** Memeriksa kepatuhan narasi realisasi terhadap aturan mutu sebelum disalin ke portal. */
+export function periksaAturanNarasi(narasi: string): TemuanAturanNarasi[] {
+  const teks = narasi.trim();
+  if (!teks) return [];
+
+  const temuan: TemuanAturanNarasi[] = [];
+  if (teks.includes("⚠")) {
+    temuan.push({
+      kode: "tanda_peringatan",
+      tingkat: "kritis",
+      pesan: "Narasi masih memuat tanda ⚠ yang menandakan bukti atau isian belum lengkap.",
+    });
+  }
+  if (POLA_PENILAIAN_TERLARANG.test(teks)) {
+    temuan.push({
+      kode: "penilaian_terlarang",
+      tingkat: "kritis",
+      pesan: "Narasi memuat istilah penilaian/predikat kinerja (kewenangan Pejabat Penilai).",
+    });
+  }
+  if (POLA_URL.test(teks)) {
+    temuan.push({
+      kode: "url",
+      tingkat: "kritis",
+      pesan: "Narasi memuat tautan URL langsung; tautan bukti sebaiknya diletakkan di kolom bukti/Drive.",
+    });
+  }
+  if (POLA_BOILERPLATE.test(teks)) {
+    temuan.push({
+      kode: "boilerplate",
+      tingkat: "peringatan",
+      pesan: "Narasi memuat frasa template generik yang tidak berasal dari log kerja.",
+    });
+  }
+  return temuan;
+}

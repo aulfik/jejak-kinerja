@@ -1,16 +1,21 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { auditKualitasLog, statusEvaluasiTriwulan } from "@/lib/audit-log";
+import {
+  auditKonsistensiRhk,
+  hitungRingkasanAuditKonsistensi,
+  type IndikatorTerstrukturAudit,
+} from "@/lib/audit-konsistensi";
 import { hitungKesiapanPeriode, type NonaktifRhkMasukan } from "@/lib/kesiapan";
 import { cocokTeks } from "@/lib/saring-log";
 import { judulTampilRhk } from "@/lib/rencana";
 import { bacaResponSseAtauJson } from "@/lib/sse-klien";
 import type { ItemRealisasi } from "@/lib/ai/realisasi";
 import { hariIniJakarta, LABEL_PERIODE, PERIODE, type Periode } from "@/lib/periode";
-import { TombolSalin } from "@/components/tombol-salin";
+import { PanelAuditKonsistensi, TombolSalinDenganAudit } from "@/components/panel-audit-konsistensi";
 import { PanelChat, type RiwayatChat } from "@/components/panel-chat";
 import { PanelKesiapan } from "@/components/panel-kesiapan";
 import { KreditHabis } from "@/components/kredit-habis";
@@ -36,6 +41,10 @@ type Rhk = {
   shortTitle: string;
   title?: string;
   jenis?: "Utama" | "Tambahan";
+  indikator?: string[];
+  indikatorTerstruktur?: IndikatorTerstrukturAudit[];
+  targetDeskripsi?: string | null;
+  defaultSatuan?: string | null;
   linkBukti?: string | null;
 };
 
@@ -54,7 +63,12 @@ export type LogRingkasRealisasi = {
 
 type Item = ItemRealisasi;
 
-const STATUS_SARING = { semua: "Semua", belum: "Belum tersimpan", tersimpan: "Tersimpan" } as const;
+const STATUS_SARING = {
+  semua: "Semua",
+  belum: "Belum tersimpan",
+  tersimpan: "Tersimpan",
+  kesenjangan: "Ada kesenjangan",
+} as const;
 type StatusSaring = keyof typeof STATUS_SARING;
 
 const WARNA_KONDISI: Record<Item["kondisi"], TagColor> = {
@@ -72,6 +86,7 @@ export function Realisasi(props: {
   folderUtama?: string | null;
   rhk: Rhk[];
   tersimpan: Record<string, string>;
+  umpanBalikAwal?: Record<string, { teks: string; ditindaklanjuti: boolean }>;
   logsByRhk?: Record<string, LogRingkasRealisasi[]>;
   nonaktif?: NonaktifRhkMasukan[];
   jumlahMenungguRhk?: number;
@@ -83,6 +98,10 @@ export function Realisasi(props: {
   const router = useRouter();
   const { tampilToast } = useToast();
   const [tersimpan, setTersimpan] = useState(props.tersimpan);
+  const [umpanBalikMap, setUmpanBalikMap] = useState<
+    Record<string, { teks: string; ditindaklanjuti: boolean }>
+  >(() => props.umpanBalikAwal ?? {});
+  const [narasiAktifOverrides, setNarasiAktifOverrides] = useState<Record<string, string>>({});
   const [drafItems, setDrafItems] = useState<Record<string, ItemRealisasi>>({});
   const [berjalan, setBerjalan] = useState(false);
   const [sibukSemua, setSibukSemua] = useState(false);
@@ -135,9 +154,48 @@ export function Realisasi(props: {
     else q.delete("status");
     window.history.replaceState(null, "", `${window.location.pathname}${q.size ? `?${q}` : ""}`);
   };
-  const tampilKartu = (r: Rhk) =>
-    cocokTeks(cari, r.code, r.shortTitle, r.title) &&
-    (status === "semua" || (status === "tersimpan") === Boolean(tersimpan[r.id]));
+  const nonaktifIds = useMemo(() => {
+    if (props.periode === "Tahunan") return new Set<string>();
+    return new Set(
+      (props.nonaktif ?? [])
+        .filter((n) => n.periode === props.periode)
+        .map((n) => n.rhk_id),
+    );
+  }, [props.nonaktif, props.periode]);
+
+  const narasiUntukAudit = useMemo(() => {
+    const m: Record<string, string> = {};
+    for (const r of props.rhk) {
+      m[r.id] = narasiAktifOverrides[r.id] ?? drafItems[r.code]?.narasi ?? tersimpan[r.id] ?? "";
+    }
+    return m;
+  }, [props.rhk, narasiAktifOverrides, drafItems, tersimpan]);
+
+  const ringkasanAudit = useMemo(
+    () =>
+      hitungRingkasanAuditKonsistensi({
+        periode: props.periode,
+        rhk: props.rhk,
+        logsByRhk: props.logsByRhk ?? {},
+        narasiByRhk: narasiUntukAudit,
+        nonaktifIds,
+        folderUtama: props.folderUtama ?? null,
+        umpanBalikByRhk: umpanBalikMap,
+      }),
+    [props.periode, props.rhk, props.logsByRhk, narasiUntukAudit, nonaktifIds, props.folderUtama, umpanBalikMap],
+  );
+
+  const handleNarasiAktifChange = useCallback((rhkId: string, nilai: string) => {
+    setNarasiAktifOverrides((prev) => (prev[rhkId] === nilai ? prev : { ...prev, [rhkId]: nilai }));
+  }, []);
+
+  const tampilKartu = (r: Rhk) => {
+    if (!cocokTeks(cari, r.code, r.shortTitle, r.title)) return false;
+    if (status === "tersimpan") return Boolean(tersimpan[r.id]);
+    if (status === "belum") return !tersimpan[r.id];
+    if (status === "kesenjangan") return Boolean(ringkasanAudit.hasilPerRhk[r.id]?.kesenjangan.length);
+    return true;
+  };
   const jumlahTampil = props.rhk.filter(tampilKartu).length;
 
   function batalkanSemuaProses() {
@@ -388,6 +446,17 @@ export function Realisasi(props: {
           <Tag color={kesiapan.gap.totalGap === 0 ? "green" : "yellow"}>
             {kesiapan.gap.totalGap === 0 ? "Siap evaluasi" : `${kesiapan.gap.totalGap} gap`}
           </Tag>
+          <Tag
+            color={
+              ringkasanAudit.rataSkor >= 85 && ringkasanAudit.totalKesenjangan === 0
+                ? "green"
+                : ringkasanAudit.rataSkor >= 60
+                  ? "yellow"
+                  : "red"
+            }
+          >
+            Konsistensi {ringkasanAudit.rataSkor}/100
+          </Tag>
         </div>
         <button
           type="button"
@@ -561,9 +630,14 @@ export function Realisasi(props: {
               sedangDisusun={Boolean(sibukRhk[r.code]) || (sibukSemua && !drafItems[r.code])}
               pesanProgres={tahapRhk[r.code] ?? null}
               tersimpan={tersimpan[r.id] ?? ""}
+              umpanBalik={umpanBalikMap[r.id] ?? { teks: "", ditindaklanjuti: false }}
+              nonaktif={nonaktifIds.has(r.id)}
+              folderUtama={props.folderUtama ?? null}
               periode={props.periode}
               tahun={props.tahun}
               onTersimpan={(teks) => setTersimpan((t) => ({ ...t, [r.id]: teks }))}
+              onUmpanBalikTersimpan={(u) => setUmpanBalikMap((prev) => ({ ...prev, [r.id]: u }))}
+              onNarasiAktifChange={handleNarasiAktifChange}
               onSusunAi={() => susunBaris(r.code)}
               onItem={(it) => setDrafItems((prev) => ({ ...prev, [r.code]: it }))}
               onBatalDraf={() =>
@@ -591,19 +665,25 @@ function KartuRealisasi(props: {
   sedangDisusun?: boolean;
   pesanProgres?: string | null;
   tersimpan: string;
+  umpanBalik: { teks: string; ditindaklanjuti: boolean };
+  nonaktif: boolean;
+  folderUtama?: string | null;
   periode: Periode;
   tahun: number;
   onTersimpan: (teks: string) => void;
+  onUmpanBalikTersimpan: (umpanBalik: { teks: string; ditindaklanjuti: boolean }) => void;
+  onNarasiAktifChange: (rhkId: string, teks: string) => void;
   onSusunAi: () => void;
   onItem: (item: Item) => void;
   onBatalDraf: () => void;
   onKotorChange: (kotor: boolean) => void;
 }) {
-  const { rhk, logsRhk, item, onKotorChange } = props;
+  const { rhk, logsRhk, item, onKotorChange, onNarasiAktifChange } = props;
   const [teks, setTeks] = useState(item?.narasi ?? props.tersimpan ?? "");
   const [drafItemAsal, setDrafItemAsal] = useState<Item | null>(item);
   const [tersimpanAsal, setTersimpanAsal] = useState(props.tersimpan);
   const [sibukSimpan, setSibukSimpan] = useState(false);
+  const [sibukUmpanBalik, setSibukUmpanBalik] = useState(false);
   const [konfirmasiTimpa, setKonfirmasiTimpa] = useState(false);
   const [galat, setGalat] = useState<string | null>(null);
   const [logDipilihId, setLogDipilihId] = useState<string | null>(null);
@@ -631,6 +711,48 @@ function KartuRealisasi(props: {
   useEffect(() => {
     onKotorChange(kotor);
   }, [kotor, onKotorChange]);
+
+  useEffect(() => {
+    onNarasiAktifChange(rhk.id, teks);
+  }, [rhk.id, teks, onNarasiAktifChange]);
+
+  const audit = useMemo(
+    () =>
+      auditKonsistensiRhk({
+        rhk,
+        logs: logsRhk,
+        narasi: teks,
+        periode: props.periode,
+        folderUtama: props.folderUtama ?? null,
+        nonaktif: props.nonaktif,
+        umpanBalik: props.umpanBalik,
+      }),
+    [rhk, logsRhk, teks, props.periode, props.folderUtama, props.nonaktif, props.umpanBalik],
+  );
+
+  async function simpanUmpanBalik(teksUmpan: string, ditindaklanjuti: boolean) {
+    setSibukUmpanBalik(true);
+    try {
+      const res = await fetch("/api/realisasi/simpan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          rhkId: rhk.id,
+          periode: props.periode,
+          tahun: props.tahun,
+          teks: props.tersimpan,
+          umpanBalikAtasan: teksUmpan,
+          umpanBalikDitindaklanjuti: ditindaklanjuti,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.galat ?? "Gagal menyimpan catatan umpan balik.");
+      props.onUmpanBalikTersimpan({ teks: teksUmpan, ditindaklanjuti });
+      tampilToast(`Catatan umpan balik ${rhk.code} tersimpan.`);
+    } finally {
+      setSibukUmpanBalik(false);
+    }
+  }
 
   function batalkanDraf() {
     props.onBatalDraf();
@@ -888,6 +1010,14 @@ function KartuRealisasi(props: {
           </p>
         )}
 
+        <PanelAuditKonsistensi
+          audit={audit}
+          periode={props.periode}
+          umpanBalik={props.umpanBalik}
+          sedangSimpanUmpan={sibukUmpanBalik}
+          onSimpanUmpanBalik={simpanUmpanBalik}
+        />
+
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <Button
             type="button"
@@ -921,7 +1051,9 @@ function KartuRealisasi(props: {
               <span>Batal</span>
             </Button>
           )}
-          {teks.trim() && <TombolSalin nilai={teks} label={`realisasi ${rhk.code}`} />}
+          {teks.trim() && (
+            <TombolSalinDenganAudit nilai={teks} label={`realisasi ${rhk.code}`} audit={audit} />
+          )}
           {galat && <span className="text-[13px] text-red-600">{galat}</span>}
         </div>
       </div>

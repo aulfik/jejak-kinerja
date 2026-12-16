@@ -434,4 +434,59 @@ describe("Realisasi Component", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tutup Mode Kesiapan" }));
     expect(screen.queryByText("Matriks Kesiapan per RHK")).toBeNull();
   });
+
+  it("menampilkan skor audit konsistensi dan dialog gerbang sebelum salin serta menyimpan umpan balik atasan", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <Realisasi
+        periode="TW1"
+        tahun={2026}
+        rhk={[
+          {
+            ...mockRhk[0],
+            indikator: ["Jumlah SKS pengajaran"],
+            targetDeskripsi: "12 SKS per semester",
+          },
+        ]}
+        tersimpan={{ "rhk-1": "Kegiatan berjalan lancar; Sumber data: SK Dekan;" }}
+      />,
+    );
+
+    expect(screen.getByText(/Konsistensi \d+\/100/)).toBeDefined();
+    expect(screen.getByText("Audit konsistensi")).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "Salin realisasi U-1" }));
+    expect(screen.getByRole("dialog")).toBeDefined();
+    expect(screen.getByText("Periksa konsistensi sebelum salin ke portal")).toBeDefined();
+    expect(writeText).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tetap salin" }));
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith("Kegiatan berjalan lancar; Sumber data: SK Dekan;"),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Rincian audit/i }));
+    const textareaUmpan = screen.getByLabelText("Catatan umpan balik atasan U-1");
+    fireEvent.change(textareaUmpan, { target: { value: "Tambahkan jumlah SKS pada kalimat pertama." } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan catatan atasan" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
+      rhkId: "rhk-1",
+      periode: "TW1",
+      tahun: 2026,
+      umpanBalikAtasan: "Tambahkan jumlah SKS pada kalimat pertama.",
+      umpanBalikDitindaklanjuti: false,
+    });
+    vi.unstubAllGlobals();
+  });
 });

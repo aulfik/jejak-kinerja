@@ -41,13 +41,34 @@ export default async function HalamanRealisasi({
   const batasAkhir = periodeBerjalan(periode, rencana.tahun, hariIni) ? hariIni : akhir;
   const rhkIds = rencana.rhk.map((r) => r.id);
 
-  const [{ data: tersimpan }, { data: logs }, { count: menungguCount }, { data: nonaktif }, kredit, profil, kontakAdmin] =
-    await Promise.all([
-      supabase
+  type BarisRealisasi = {
+    rhk_id: string;
+    teks: string;
+    updated_at: string;
+    umpan_balik_atasan?: string | null;
+    umpan_balik_ditindaklanjuti?: boolean | null;
+  };
+
+  async function ambilRealisasiPeriode(): Promise<BarisRealisasi[]> {
+    const res = await supabase
+      .from("realisasi")
+      .select("rhk_id, teks, updated_at, umpan_balik_atasan, umpan_balik_ditindaklanjuti")
+      .eq("periode", periode)
+      .eq("tahun", rencana!.tahun);
+    if (res.error?.code === "42703") {
+      const fallback = await supabase
         .from("realisasi")
         .select("rhk_id, teks, updated_at")
         .eq("periode", periode)
-        .eq("tahun", rencana.tahun),
+        .eq("tahun", rencana!.tahun);
+      return (fallback.data ?? []) as BarisRealisasi[];
+    }
+    return (res.data ?? []) as BarisRealisasi[];
+  }
+
+  const [tersimpanRows, { data: logs }, { count: menungguCount }, { data: nonaktif }, kredit, profil, kontakAdmin] =
+    await Promise.all([
+      ambilRealisasiPeriode(),
       supabase
         .from("logs")
         .select(
@@ -72,6 +93,18 @@ export default async function HalamanRealisasi({
       ambilProfilCached(),
       ambilKontakAdmin(),
     ]);
+
+  const tersimpanMap: Record<string, string> = {};
+  const umpanBalikAwal: Record<string, { teks: string; ditindaklanjuti: boolean }> = {};
+  for (const row of tersimpanRows) {
+    tersimpanMap[row.rhk_id] = row.teks;
+    if (row.umpan_balik_atasan || row.umpan_balik_ditindaklanjuti) {
+      umpanBalikAwal[row.rhk_id] = {
+        teks: row.umpan_balik_atasan ?? "",
+        ditindaklanjuti: Boolean(row.umpan_balik_ditindaklanjuti),
+      };
+    }
+  }
 
   const logsByRhk: Record<string, LogRingkasRealisasi[]> = {};
   for (const l of logs ?? []) {
@@ -108,9 +141,14 @@ export default async function HalamanRealisasi({
           shortTitle: r.short_title,
           title: r.title,
           jenis: r.jenis,
+          indikator: r.indikator,
+          indikatorTerstruktur: Array.isArray(r.indikator_terstruktur) ? r.indikator_terstruktur : [],
+          targetDeskripsi: r.target_deskripsi ?? null,
+          defaultSatuan: r.default_satuan ?? null,
           linkBukti: r.link_bukti,
         }))}
-        tersimpan={Object.fromEntries((tersimpan ?? []).map((t) => [t.rhk_id, t.teks]))}
+        tersimpan={tersimpanMap}
+        umpanBalikAwal={umpanBalikAwal}
         logsByRhk={logsByRhk}
         nonaktif={nonaktif ?? []}
         jumlahMenungguRhk={menungguCount ?? 0}

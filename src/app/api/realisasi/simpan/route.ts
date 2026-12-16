@@ -9,6 +9,8 @@ const Masukan = z.object({
   periode: z.enum(PERIODE),
   tahun: z.number().int().min(2000).max(2100),
   teks: z.string().max(10000),
+  umpanBalikAtasan: z.string().max(2000).nullable().optional(),
+  umpanBalikDitindaklanjuti: z.boolean().optional(),
 });
 
 // Simpan (atau timpa) narasi realisasi satu RHK pada satu periode, setelah disetujui pengguna.
@@ -27,10 +29,38 @@ export async function POST(request: Request) {
   const { data: rhk } = await supabase.from("rhk").select("id").eq("id", m.rhkId).maybeSingle();
   if (!rhk) return NextResponse.json({ galat: "RHK tidak ditemukan." }, { status: 400 });
 
-  const { error } = await supabase.from("realisasi").upsert(
-    { user_id: user.id, rhk_id: m.rhkId, periode: m.periode, tahun: m.tahun, teks: m.teks },
-    { onConflict: "rhk_id,periode,tahun" },
-  );
+  const dataDasar = {
+    user_id: user.id,
+    rhk_id: m.rhkId,
+    periode: m.periode,
+    tahun: m.tahun,
+    teks: m.teks,
+  };
+  const adaUmpanBalik = m.umpanBalikAtasan !== undefined || m.umpanBalikDitindaklanjuti !== undefined;
+  const dataUpsert: Record<string, unknown> = { ...dataDasar };
+  if (m.umpanBalikAtasan !== undefined) {
+    const bersih = m.umpanBalikAtasan?.trim() || null;
+    dataUpsert.umpan_balik_atasan = bersih;
+    if (!bersih && m.umpanBalikDitindaklanjuti === undefined) {
+      dataUpsert.umpan_balik_ditindaklanjuti = false;
+    }
+  }
+  if (m.umpanBalikDitindaklanjuti !== undefined) {
+    dataUpsert.umpan_balik_ditindaklanjuti = m.umpanBalikDitindaklanjuti;
+  }
+
+  let { error } = await supabase
+    .from("realisasi")
+    .upsert(dataUpsert, { onConflict: "rhk_id,periode,tahun" });
+  if (error?.code === "42703") {
+    if (adaUmpanBalik) {
+      return NextResponse.json(
+        { galat: "Kolom umpan balik atasan belum tersedia di database. Jalankan migrasi terbaru." },
+        { status: 500 },
+      );
+    }
+    ({ error } = await supabase.from("realisasi").upsert(dataDasar, { onConflict: "rhk_id,periode,tahun" }));
+  }
   if (error) return NextResponse.json({ galat: "Gagal menyimpan realisasi." }, { status: 500 });
 
   void picuWebhookPengguna({

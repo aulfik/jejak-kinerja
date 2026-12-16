@@ -54,3 +54,132 @@ export function rapikanFolder(masukan: unknown): { ok: true; nilai: string | nul
   }
   return { ok: true, nilai: s };
 }
+
+export interface RingkasanBuktiTercatat {
+  dokumen: string[];
+  tautanLog: string[];
+  punyaFolderCadangan: boolean;
+  punyaTautan: boolean;
+  jumlahLogKerja: number;
+  jumlahLogDenganBukti: number;
+  jumlahLogTanpaBukti: number;
+}
+
+const EKSTENSI_FILE = /\.(pdf|docx?|xlsx?|pptx?|jpe?g|png|webp|csv)$/i;
+const SINGKATAN_DOKUMEN = new Set([
+  "sk",
+  "bap",
+  "rps",
+  "spt",
+  "mou",
+  "pks",
+  "hki",
+  "ipk",
+  "khs",
+  "krs",
+  "lkp",
+  "lkps",
+]);
+const POLA_BUKTI_AKTIVITAS_LEMAH =
+  /\b(foto|dokumentasi\s+foto|undangan|poster|flyer|pamflet|banner|screenshot|tangkapan\s+layar|chat\s+wa)\b/i;
+const POLA_BUKTI_HASIL_OTENTIK =
+  /\b(sk|surat\s+tugas|bap|berita\s+acara|laporan|notula|notulen|sertifikat|naskah|artikel|jurnal|rekap|presensi|daftar\s+hadir|dokumen|draf|rps|modul|buku|prosiding|kuesioner|penilaian|nilai|berkas|arsip|bukti)\b/i;
+
+function normalisasiNamaBukti(teks: string): string {
+  return teks
+    .toLowerCase()
+    .replace(EKSTENSI_FILE, "")
+    .replace(/[^\p{L}\p{N}\s]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function kataSignifikanBukti(norm: string): Set<string> {
+  return new Set(
+    norm
+      .split(" ")
+      .filter((k) => k.length >= 3 || SINGKATAN_DOKUMEN.has(k)),
+  );
+}
+
+/** Mengumpulkan daftar dokumen dan tautan bukti yang tercatat di log kerja. */
+export function ekstrakBuktiTercatat(
+  logs: LogBukti[],
+  folderRhk: string | null | undefined,
+  folderUtama: string | null | undefined,
+): RingkasanBuktiTercatat {
+  const dokumenMap = new Map<string, string>();
+  const tautanMap = new Map<string, string>();
+  let jumlahLogKerja = 0;
+  let jumlahLogDenganBukti = 0;
+
+  for (const log of logs) {
+    if (log.is_holiday) continue;
+    jumlahLogKerja += 1;
+
+    if (adalahTautan(log.link_bukti)) {
+      const bersih = log.link_bukti.trim();
+      const kunci = bersih.toLowerCase();
+      if (!tautanMap.has(kunci)) tautanMap.set(kunci, bersih);
+    }
+
+    for (const item of log.dokumen_pendukung ?? []) {
+      const bersih = item.trim();
+      if (!bersih) continue;
+      if (/^https?:\/\//i.test(bersih)) {
+        const kunci = bersih.toLowerCase();
+        if (!tautanMap.has(kunci)) tautanMap.set(kunci, bersih);
+      } else {
+        const kunci = bersih.toLowerCase();
+        if (!dokumenMap.has(kunci)) dokumenMap.set(kunci, bersih);
+      }
+    }
+
+    if (teksBukti(log, folderRhk, folderUtama)) {
+      jumlahLogDenganBukti += 1;
+    }
+  }
+
+  const tautanLog = [...tautanMap.values()];
+  const punyaFolderCadangan = adalahTautan(folderRhk) || adalahTautan(folderUtama);
+
+  return {
+    dokumen: [...dokumenMap.values()],
+    tautanLog,
+    punyaFolderCadangan,
+    punyaTautan: tautanLog.length > 0 || punyaFolderCadangan,
+    jumlahLogKerja,
+    jumlahLogDenganBukti,
+    jumlahLogTanpaBukti: jumlahLogKerja - jumlahLogDenganBukti,
+  };
+}
+
+/** Memeriksa apakah nama bukti yang disebut di narasi terverifikasi pada daftar bukti log. */
+export function buktiTerverifikasiDiLog(klaimBukti: string, buktiTercatat: string[]): boolean {
+  const normKlaim = normalisasiNamaBukti(klaimBukti);
+  if (!normKlaim || buktiTercatat.length === 0) return false;
+  const kataKlaim = kataSignifikanBukti(normKlaim);
+
+  for (const bukti of buktiTercatat) {
+    const normBukti = normalisasiNamaBukti(bukti);
+    if (!normBukti) continue;
+    if (
+      (normKlaim.length >= 2 && normBukti.includes(normKlaim)) ||
+      (normBukti.length >= 2 && normKlaim.includes(normBukti))
+    ) {
+      return true;
+    }
+    const kataBukti = kataSignifikanBukti(normBukti);
+    for (const k of kataKlaim) {
+      if (kataBukti.has(k)) return true;
+    }
+  }
+  return false;
+}
+
+/** Mengembalikan true jika bukti hanya merujuk bukti aktivitas lemah tanpa bukti hasil otentik. */
+export function adalahBuktiAktivitasLemah(nama: string): boolean {
+  const bersih = nama.trim();
+  if (!bersih) return false;
+  return POLA_BUKTI_AKTIVITAS_LEMAH.test(bersih) && !POLA_BUKTI_HASIL_OTENTIK.test(bersih);
+}

@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { adalahTautan, tautanBukti, teksBukti } from "../bukti";
+import {
+  adalahBuktiAktivitasLemah,
+  adalahTautan,
+  buktiTerverifikasiDiLog,
+  ekstrakBuktiTercatat,
+  rapikanFolder,
+  tautanBukti,
+  teksBukti,
+} from "../bukti";
 
 const RHK = "https://drive.google.com/drive/folders/rhk";
 const UTAMA = "https://drive.google.com/drive/folders/utama";
@@ -39,7 +47,6 @@ describe("adalahTautan", () => {
   });
 });
 
-import { rapikanFolder } from "../bukti";
 describe("rapikanFolder", () => {
   it("kosong menjadi null", () => {
     expect(rapikanFolder("  ")).toEqual({ ok: true, nilai: null });
@@ -51,5 +58,43 @@ describe("rapikanFolder", () => {
     expect(rapikanFolder("javascript:alert(1)").ok).toBe(false);
     expect(rapikanFolder("folder saya").ok).toBe(false);
     expect(rapikanFolder(`https://a.test/${"x".repeat(500)}`).ok).toBe(false);
+  });
+});
+
+describe("ekstrakBuktiTercatat", () => {
+  it("mengumpulkan dokumen, tautan log, dan menghitung log tanpa bukti (abaikan hari libur)", () => {
+    const hasil = ekstrakBuktiTercatat(
+      [
+        { dokumen_pendukung: ["BAP-1.pdf", "https://drive.google.com/file1"] },
+        { dokumen_pendukung: ["bap-1.pdf", "Presensi Kuliah"], link_bukti: "https://drive.google.com/file2" },
+        { dokumen_pendukung: [] },
+        { is_holiday: true, dokumen_pendukung: [] },
+      ],
+      null,
+      null,
+    );
+    expect(hasil.dokumen).toEqual(["BAP-1.pdf", "Presensi Kuliah"]);
+    expect(hasil.tautanLog).toEqual(["https://drive.google.com/file1", "https://drive.google.com/file2"]);
+    expect(hasil.punyaTautan).toBe(true);
+    expect(hasil.jumlahLogKerja).toBe(3);
+    expect(hasil.jumlahLogDenganBukti).toBe(2);
+    expect(hasil.jumlahLogTanpaBukti).toBe(1);
+  });
+});
+
+describe("buktiTerverifikasiDiLog", () => {
+  it("mencocokkan nama dokumen dengan normalisasi ekstensi dan kata signifikan", () => {
+    expect(buktiTerverifikasiDiLog("BAP Kuliah", ["bap-kuliah.pdf", "Presensi.xlsx"])).toBe(true);
+    expect(buktiTerverifikasiDiLog("SK Penugasan", ["SK Dekan Nomor 12"])).toBe(true);
+    expect(buktiTerverifikasiDiLog("Sertifikat Narasumber", ["Notula Rapat"])).toBe(false);
+  });
+});
+
+describe("adalahBuktiAktivitasLemah", () => {
+  it("menandai bukti aktivitas lemah dan mempertahankan bukti hasil otentik", () => {
+    expect(adalahBuktiAktivitasLemah("Foto kegiatan")).toBe(true);
+    expect(adalahBuktiAktivitasLemah("Undangan rapat")).toBe(true);
+    expect(adalahBuktiAktivitasLemah("Laporan dan foto kegiatan")).toBe(false);
+    expect(adalahBuktiAktivitasLemah("BAP Perkuliahan")).toBe(false);
   });
 });

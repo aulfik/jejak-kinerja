@@ -4,6 +4,20 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { hariIniJakarta, triwulanDari } from "./periode";
 import { serverSupabase } from "./sesi-server";
 
+export type IndikatorTerstrukturRhk = {
+  teks: string;
+  aspek?: string[];
+  target?: {
+    operator?: string;
+    nilai?: number;
+    satuan?: string;
+    per?: string | null;
+    catatan?: string | null;
+  } | null;
+  jenisBukti?: string[];
+  catatan?: string;
+};
+
 export type RhkRingkas = {
   id: string;
   code: string;
@@ -11,6 +25,7 @@ export type RhkRingkas = {
   short_title: string;
   title: string;
   indikator: string[];
+  indikator_terstruktur?: IndikatorTerstrukturRhk[];
   default_satuan: string | null;
   link_bukti: string | null;
   target_deskripsi?: string | null;
@@ -70,7 +85,7 @@ function rapikanRencanaRow(baris: RencanaDenganRhkRow): RencanaAktif {
 }
 
 const SELECT_RENCANA_RHK =
-  "id, tahun, versi, periode_evaluasi, periode:dokumen->>periode, created_at, rhk(id, code, jenis, short_title, title, indikator, default_satuan, link_bukti, target_deskripsi, penugasan_dari, urutan)";
+  "id, tahun, versi, periode_evaluasi, periode:dokumen->>periode, created_at, rhk(id, code, jenis, short_title, title, indikator, indikator_terstruktur, default_satuan, link_bukti, target_deskripsi, penugasan_dari, urutan)";
 
 /**
  * Rencana SKP aktif beserta RHK-nya, atau null bila belum ada. Dengan `tahun`: Rencana SKP tahun itu

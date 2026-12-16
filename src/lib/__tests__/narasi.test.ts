@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { periksaNarasiRealisasi, rapikanItem, ringkasHitungan } from "../narasi";
+import {
+  ekstrakAngkaDanSatuanNarasi,
+  ekstrakSumberDataNarasi,
+  periksaAturanNarasi,
+  periksaNarasiRealisasi,
+  rapikanItem,
+  ringkasHitungan,
+} from "../narasi";
 
 describe("ringkasHitungan", () => {
   it("menjumlah kuantitas dan log per satuan", () => {
@@ -86,5 +93,41 @@ describe("periksaNarasiRealisasi", () => {
     expect(periksaNarasiRealisasi({ narasi: "Kuliah sesuai RPS dan kalender akademik." }, { rhkCode: "U-1", jumlahLog: 1 })).toContain("template");
     expect(periksaNarasiRealisasi({ narasi: "Bukti di https://drive.google.com/abc" }, { rhkCode: "U-1", jumlahLog: 1 })).toContain("tautan URL");
     expect(periksaNarasiRealisasi({ narasi: "Terlaksana 12 pertemuan kuliah; Sumber data: Presensi;" }, { rhkCode: "U-1", jumlahLog: 12 })).toBeNull();
+  });
+});
+
+describe("ekstrakSumberDataNarasi", () => {
+  it("mengekstrak daftar bukti dari segmen Sumber data dan membuang placeholder", () => {
+    expect(
+      ekstrakSumberDataNarasi("Terlaksana 12 SKS perkuliahan; Sumber data: BAP Perkuliahan, Presensi.xlsx, BAP Perkuliahan;"),
+    ).toEqual(["BAP Perkuliahan", "Presensi.xlsx"]);
+    expect(
+      ekstrakSumberDataNarasi("Terlaksana 1 kegiatan; Sumber data: ⚠ menunggu konfirmasi bukti;"),
+    ).toEqual([]);
+  });
+});
+
+describe("ekstrakAngkaDanSatuanNarasi", () => {
+  it("menangkap angka dan satuan dari narasi", () => {
+    expect(ekstrakAngkaDanSatuanNarasi("Terlaksana 12 SKS (28 pertemuan) dengan capaian 100%.")).toEqual([
+      { nilai: 12, satuan: "SKS" },
+      { nilai: 28, satuan: "pertemuan" },
+      { nilai: 100, satuan: "%" },
+    ]);
+  });
+});
+
+describe("periksaAturanNarasi", () => {
+  it("mendeteksi pelanggaran aturan narasi secara terstruktur", () => {
+    const temuan = periksaAturanNarasi(
+      "Capaian Sangat Baik sesuai RPS dan kalender akademik; lihat https://drive.google.com/a; ⚠ belum lengkap.",
+    );
+    expect(temuan.map((t) => t.kode)).toEqual([
+      "tanda_peringatan",
+      "penilaian_terlarang",
+      "url",
+      "boilerplate",
+    ]);
+    expect(periksaAturanNarasi("Terlaksana 4 dokumen laporan; Sumber data: Laporan.pdf;")).toEqual([]);
   });
 });
