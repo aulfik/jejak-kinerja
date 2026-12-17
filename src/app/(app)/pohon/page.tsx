@@ -1,8 +1,11 @@
 import { ambilRencanaAktifCached } from "@/lib/data";
 import { ambilProfilCached, serverSupabase } from "@/lib/sesi-server";
 import { PageHeader } from "@/components/notion/ui";
+import { PanelCerminKinerja } from "@/components/panel-cermin-kinerja";
 import { PanelKesiapan } from "@/components/panel-kesiapan";
-import { hitungKesiapanPeriode, periodeKesiapanAcuan } from "@/lib/kesiapan";
+import { PanelPentingTertunda } from "@/components/panel-penting-tertunda";
+import { hitungCerminKinerja } from "@/lib/cermin-kinerja";
+import { hitungKesiapanPeriode, periodeKesiapanAcuan, susunPentingTertunda } from "@/lib/kesiapan";
 import { hariIniJakarta, rentangPeriode } from "@/lib/periode";
 import type { LogPohon, RhkPohon } from "@/lib/pohon";
 import { PohonKinerja } from "../rencana/pohon-kinerja";
@@ -24,7 +27,7 @@ export default async function HalamanPohon() {
   const rentangAcuan = rentangPeriode(periodeAcuan, rencana.tahun);
   const daftarRhk = rencana.rhk;
   const ids = daftarRhk.map((r) => r.id);
-  const [{ data: logs }, { data: nonaktif }, { data: realisasi }, menungguRes, profil] = await Promise.all([
+  const [{ data: logs }, { data: nonaktif }, { data: realisasi }, menungguRes, profil, aiUsageRes] = await Promise.all([
     ids.length
       ? supabase
           .from("logs")
@@ -50,30 +53,60 @@ export default async function HalamanPohon() {
       .gte("tanggal", rentangAcuan.mulai)
       .lte("tanggal", rentangAcuan.akhir),
     ambilProfilCached(),
+    supabase
+      .from("ai_usage")
+      .select("kredit_tertagih")
+      .eq("tagih", true)
+      .neq("model", "reservasi")
+      .gte("created_at", `${rentangAcuan.mulai}T00:00:00+07:00`)
+      .lte("created_at", `${rentangAcuan.akhir}T23:59:59+07:00`),
   ]);
+
+  const aiRows = !aiUsageRes.error && Array.isArray(aiUsageRes.data) ? aiUsageRes.data : null;
+  const kreditAiPeriode = aiRows
+    ? aiRows.reduce((acc, row) => acc + Number((row as { kredit_tertagih?: number | null }).kredit_tertagih ?? 0), 0)
+    : null;
+  const jumlahPanggilanAi = aiRows ? aiRows.length : 0;
 
   const tersimpanAcuan = Object.fromEntries(
     (realisasi ?? [])
       .filter((r) => r.periode === periodeAcuan)
       .map((r) => [r.rhk_id as string, (r.teks as string) ?? ""]),
   );
+  const rhkMasukan = daftarRhk.map((r) => ({
+    id: r.id,
+    code: r.code,
+    shortTitle: r.short_title,
+    title: r.title,
+    jenis: r.jenis,
+    linkBukti: r.link_bukti,
+  }));
+  const logMasukan = (logs ?? []) as (LogPohon & { diinput_portal_at?: string | null })[];
+
   const kesiapanPohon = hitungKesiapanPeriode({
     periode: periodeAcuan,
     tahun: rencana.tahun,
     hariIni,
-    rhk: daftarRhk.map((r) => ({
-      id: r.id,
-      code: r.code,
-      shortTitle: r.short_title,
-      title: r.title,
-      jenis: r.jenis,
-      linkBukti: r.link_bukti,
-    })),
-    logs: (logs ?? []) as (LogPohon & { diinput_portal_at?: string | null })[],
+    rhk: rhkMasukan,
+    logs: logMasukan,
     tersimpan: tersimpanAcuan,
     nonaktif: nonaktif ?? [],
     folderUtama: profil?.folder_drive_utama ?? null,
     jumlahMenungguRhk: menungguRes.count ?? 0,
+  });
+
+  const pentingTertunda = susunPentingTertunda({ kesiapan: kesiapanPohon });
+  const cerminKinerja = hitungCerminKinerja({
+    periode: periodeAcuan,
+    tahun: rencana.tahun,
+    hariIni,
+    rhk: rhkMasukan,
+    logs: logMasukan,
+    tersimpan: tersimpanAcuan,
+    nonaktif: nonaktif ?? [],
+    folderUtama: profil?.folder_drive_utama ?? null,
+    kreditAiPeriode,
+    jumlahPanggilanAi,
   });
 
   return (
@@ -84,6 +117,13 @@ export default async function HalamanPohon() {
         description="Hubungan RHK, log harian, dan narasi realisasi periodik sepanjang tahun."
       />
       <PanelKesiapan ringkasan={kesiapanPohon} ringkas />
+      <PanelPentingTertunda
+        items={pentingTertunda}
+        labelPeriode={kesiapanPohon.labelPeriode}
+        ringkas
+        batasTampil={4}
+      />
+      <PanelCerminKinerja ringkasan={cerminKinerja} />
       <PohonKinerja
         key={rencana.tahun}
         tahun={rencana.tahun}

@@ -9,8 +9,16 @@ import { ambilDaftarMulai } from "@/lib/onboarding-server";
 import { BannerHariKosong } from "@/components/banner-hari-kosong";
 import { DaftarMulai } from "@/components/daftar-mulai";
 import { KalenderKinerjaRingkas } from "@/components/kalender-kinerja-ringkas";
+import { KartuSkorKelengkapan } from "@/components/kartu-skor-kelengkapan";
+import { PanelPentingTertunda } from "@/components/panel-penting-tertunda";
 import { Istilah } from "@/components/onboarding";
 import { ARTI_ISTILAH } from "@/lib/onboarding";
+import {
+  hitungKesiapanPeriode,
+  hitungSkorKelengkapanData,
+  periodeKesiapanAcuan,
+  susunPentingTertunda,
+} from "@/lib/kesiapan";
 import { isTerjadwal, mundurHari, rentangPeriode, type Periode } from "@/lib/periode";
 import { HARI_DIPERIKSA, susunPengingat } from "@/lib/pengingat";
 import { ambilHariLiburRentang } from "@/lib/libur-server";
@@ -19,7 +27,10 @@ import {
   mulaiPeriodeRencana,
   rentangBulan,
   rentangMingguIni,
+  ringkasBulan,
   ringkasHariKerjaMingguIni,
+  selBulan,
+  statusHari,
 } from "@/lib/kalender";
 import { tahunDari } from "@/lib/tahun";
 import { PageHeader, Callout, Tag, SectionTitle } from "@/components/notion/ui";
@@ -103,15 +114,21 @@ export default async function Beranda() {
   const awalLibur = [awalPeriksa, mingguIni?.mulai ?? bulanKalender.mulai, bulanKalender.mulai].sort()[0];
   const akhirLibur = [hariIni, mingguIni?.akhir ?? bulanKalender.akhir, bulanKalender.akhir].sort().at(-1)!;
 
-  const [daftarMulai, { data: logsData }, libur, { data: realisasiAda }, logLintasTahun] = await Promise.all([
+  const rhkIds = rencana.rhk.map((r) => r.id);
+  const [daftarMulai, { data: logsData }, libur, { data: realisasiAda }, { data: nonaktifData }, logLintasTahun] = await Promise.all([
     ambilDaftarMulai(supabase, true, profile?.onboarding),
     supabase
       .from("logs")
-      .select("id, rhk_id, tanggal, kuantitas, satuan, is_holiday, menunggu_rhk")
+      .select(
+        "id, rhk_id, tanggal, nama_aktivitas, kuantitas, satuan, dokumen_pendukung, link_bukti, is_holiday, menunggu_rhk, diinput_portal_at",
+      )
       .gte("tanggal", `${tahun}-01-01`)
       .lte("tanggal", `${tahun}-12-31`),
     ambilHariLiburRentang(supabase, awalLibur, akhirLibur),
-    supabase.from("realisasi").select("periode").eq("tahun", tahun).neq("teks", ""),
+    supabase.from("realisasi").select("rhk_id, periode, teks").eq("tahun", tahun).neq("teks", ""),
+    rhkIds.length > 0
+      ? supabase.from("rhk_nonaktif").select("rhk_id, periode, alasan").in("rhk_id", rhkIds)
+      : Promise.resolve({ data: [] }),
     perluLogLintasTahun
       ? supabase.from("logs").select("tanggal, is_holiday").gte("tanggal", awalLintasTahun).lte("tanggal", hariIni)
       : Promise.resolve({ data: null }),
@@ -198,6 +215,68 @@ export default async function Beranda() {
     ? pengingat.filter((p) => p.jenis !== "log")
     : pengingat;
 
+  const statusKalenderBulan = selBulan(tahun, bulanKalenderNum)
+    .filter((t): t is string => Boolean(t))
+    .map((t) =>
+      statusHari(t, {
+        hariIni,
+        mulaiPeriode,
+        logs: logBulanKalender.filter((l) => l.tanggal === t),
+        libur: libur.find((lb) => lb.tanggal === t) ?? null,
+      }),
+    );
+  const ringkasKalender = ringkasBulan(statusKalenderBulan);
+  const hariKerjaTerisi = ringkasKalender.terisi;
+  const totalHariKerja = ringkasKalender.terisi + ringkasKalender.belum_diisi;
+
+  const periodeAcuan = periodeKesiapanAcuan(tahun, hariIni);
+  const tersimpanAcuan = Object.fromEntries(
+    (realisasiAda ?? [])
+      .filter((r) => r.periode === periodeAcuan)
+      .map((r) => [r.rhk_id as string, (r.teks as string) ?? ""]),
+  );
+  const kesiapan = hitungKesiapanPeriode({
+    periode: periodeAcuan,
+    tahun,
+    hariIni,
+    rhk: rencana.rhk.map((r) => ({
+      id: r.id,
+      code: r.code,
+      shortTitle: r.short_title,
+      title: r.title,
+      jenis: r.jenis,
+      linkBukti: r.link_bukti,
+    })),
+    logs: logs.map((l) => ({
+      id: l.id as string,
+      tanggal: l.tanggal as string,
+      rhk_id: (l.rhk_id as string | null) ?? null,
+      nama_aktivitas: (l.nama_aktivitas as string) ?? "",
+      dokumen_pendukung: (l.dokumen_pendukung as string[] | null) ?? [],
+      link_bukti: (l.link_bukti as string | null) ?? null,
+      is_holiday: Boolean(l.is_holiday),
+      menunggu_rhk: Boolean(l.menunggu_rhk),
+      diinput_portal_at: (l.diinput_portal_at as string | null) ?? null,
+    })),
+    tersimpan: tersimpanAcuan,
+    nonaktif: nonaktifData ?? [],
+    folderUtama: profile?.folder_drive_utama ?? null,
+  });
+
+  const skorKelengkapan = hitungSkorKelengkapanData({
+    profil: profile ?? null,
+    punyaRencana: true,
+    kesiapan,
+    hariKerjaTerisi,
+    totalHariKerja,
+  });
+
+  const pentingTertunda = susunPentingTertunda({
+    kesiapan,
+    hariKerjaKosongMingguIni: ringkasanMinggu?.kosong.length ?? 0,
+    tanggalKosongTerakhir: ringkasanMinggu?.kosong.at(-1) ?? null,
+  });
+
   const rhkUtama = rencana.rhk.filter((r) => r.jenis === "Utama");
   const rhkTambahan = rencana.rhk.filter((r) => r.jenis === "Tambahan");
   const filledRhkCount = Array.from(statsPerRhk.values()).filter((s) => s.totalLogs > 0).length;
@@ -240,7 +319,7 @@ export default async function Beranda() {
         />
       )}
 
-      {pengingatTampil.length > 0 && (
+      {pentingTertunda.length === 0 && pengingatTampil.length > 0 && (
         <Callout icon="⏰" tone="yellow">
           <p className="font-medium">Pengingat</p>
           <ul className="mt-1 space-y-1.5">
@@ -255,6 +334,11 @@ export default async function Beranda() {
           </ul>
         </Callout>
       )}
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <KartuSkorKelengkapan data={skorKelengkapan} />
+        <PanelPentingTertunda items={pentingTertunda} labelPeriode={kesiapan.labelPeriode} />
+      </div>
 
       {/* Property metadata bar */}
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 rounded-lg border border-slate-200 bg-white p-4 text-[13px]">

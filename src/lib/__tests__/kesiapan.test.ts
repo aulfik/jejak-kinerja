@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { hitungKesiapanPeriode, periodeKesiapanAcuan } from "@/lib/kesiapan";
+import {
+  hitungKesiapanPeriode,
+  hitungSkorKelengkapanData,
+  periodeKesiapanAcuan,
+  susunPentingTertunda,
+} from "@/lib/kesiapan";
 
 describe("periodeKesiapanAcuan", () => {
   it("mengembalikan triwulan berjalan untuk tahun ini, Tahunan untuk tahun lalu, dan TW1 untuk tahun depan", () => {
@@ -114,5 +119,122 @@ describe("hitungKesiapanPeriode", () => {
     expect(hasilTanpaFolder.daftarRhk[0].gap).toEqual(["bukti"]);
     expect(hasilTanpaFolder.daftarRhk[1].gap).toEqual(["narasi"]);
     expect(hasilTanpaFolder.daftarRhk[2].gap).toEqual(["log", "narasi", "bukti"]);
+  });
+});
+
+describe("hitungSkorKelengkapanData", () => {
+  const rhk = [
+    { id: "r1", code: "U-1", shortTitle: "Pengajaran", jenis: "Utama" as const, linkBukti: "https://drive.google.com/drive/folders/r1" },
+  ];
+
+  it("menghasilkan skor 100 saat profil, rencana, log hari kerja, bukti, narasi, dan portal lengkap", () => {
+    const kesiapan = hitungKesiapanPeriode({
+      periode: "TW4",
+      tahun: 2026,
+      hariIni: "2026-12-17",
+      rhk,
+      logs: [
+        {
+          id: "l1",
+          tanggal: "2026-12-17",
+          rhk_id: "r1",
+          nama_aktivitas: "Mengajar Kalkulus",
+          dokumen_pendukung: ["BAP.pdf"],
+          diinput_portal_at: "2026-12-17T10:00:00Z",
+        },
+      ],
+      tersimpan: { r1: "Terlaksana pengajaran 2 SKS." },
+    });
+
+    const skor = hitungSkorKelengkapanData({
+      profil: {
+        nama: "Ibu Kristiawati",
+        nip: "198001012005012001",
+        jabatan: "Guru Madya",
+        unit_kerja: "SMA Negeri 1",
+        instansi: "Kemendikbud",
+      },
+      punyaRencana: true,
+      kesiapan,
+      hariKerjaTerisi: 10,
+      totalHariKerja: 10,
+    });
+
+    expect(skor.skor).toBe(100);
+    expect(skor.tingkat).toBe("sangat_lengkap");
+    expect(skor.belumLengkap).toHaveLength(0);
+  });
+
+  it("menurunkan skor dan mengurutkan aspek yang belum lengkap", () => {
+    const kesiapan = hitungKesiapanPeriode({
+      periode: "TW4",
+      tahun: 2026,
+      hariIni: "2026-12-17",
+      rhk: [{ id: "r1", code: "U-1", shortTitle: "Pengajaran", jenis: "Utama", linkBukti: null }],
+      logs: [
+        {
+          id: "l1",
+          tanggal: "2026-12-17",
+          rhk_id: "r1",
+          nama_aktivitas: "Mengajar Kalkulus",
+          dokumen_pendukung: [],
+        },
+      ],
+      tersimpan: {},
+    });
+
+    const skor = hitungSkorKelengkapanData({
+      profil: { nama: "Ani", nip: null, jabatan: null, unit_kerja: null, instansi: null },
+      punyaRencana: true,
+      kesiapan,
+      hariKerjaTerisi: 5,
+      totalHariKerja: 10,
+    });
+
+    expect(skor.skor).toBeLessThan(60);
+    expect(skor.tingkat).toBe("perlu_lengkapi");
+    expect(skor.belumLengkap.map((b) => b.kode)).toContain("bukti_dukung");
+    expect(skor.belumLengkap.map((b) => b.kode)).toContain("narasi_realisasi");
+    expect(skor.belumLengkap.map((b) => b.kode)).toContain("profil");
+    expect(skor.belumLengkap[0].kode).toBe("bukti_dukung");
+  });
+});
+
+describe("susunPentingTertunda", () => {
+  it("mengurutkan item berdasarkan urgensi tertinggi terlebih dahulu saat mendekati evaluasi", () => {
+    const kesiapan = hitungKesiapanPeriode({
+      periode: "TW4",
+      tahun: 2026,
+      hariIni: "2026-12-20",
+      rhk: [
+        { id: "r1", code: "U-1", shortTitle: "Pengajaran", jenis: "Utama", linkBukti: null },
+        { id: "r2", code: "U-2", shortTitle: "Penelitian", jenis: "Utama", linkBukti: null },
+      ],
+      logs: [
+        {
+          id: "l1",
+          tanggal: "2026-12-18",
+          rhk_id: "r1",
+          nama_aktivitas: "Mengajar",
+          dokumen_pendukung: [],
+        },
+      ],
+      tersimpan: {},
+      jumlahMenungguRhk: 1,
+    });
+
+    const tertunda = susunPentingTertunda({
+      kesiapan,
+      hariKerjaKosongMingguIni: 2,
+      tanggalKosongTerakhir: "2026-12-19",
+    });
+
+    expect(tertunda.length).toBeGreaterThanOrEqual(5);
+    expect(tertunda[0].kategori).toBe("tenggat");
+    expect(tertunda[0].urgensi).toBe("kritis");
+    for (let i = 1; i < tertunda.length; i++) {
+      expect(tertunda[i - 1].skorUrgensi).toBeGreaterThanOrEqual(tertunda[i].skorUrgensi);
+    }
+    expect(tertunda.some((t) => t.id === "hari-kosong-minggu-ini" && t.tautan.includes("2026-12-19"))).toBe(true);
   });
 });

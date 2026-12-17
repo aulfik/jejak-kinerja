@@ -1,5 +1,6 @@
 import { auditKualitasLog, statusEvaluasiTriwulan, type StatusEvaluasiTriwulan } from "@/lib/audit-log";
 import { LABEL_PERIODE, rentangPeriode, triwulanDari, type Periode } from "@/lib/periode";
+import { KOLOM_PROFIL, LABEL_PROFIL } from "@/lib/profil";
 import { tahunDari } from "@/lib/tahun";
 
 export interface RhkKesiapanMasukan {
@@ -313,4 +314,352 @@ export function hitungKesiapanPeriode(o: {
     daftarRhk,
     checklist,
   };
+}
+
+export type AspekKelengkapan =
+  | "profil"
+  | "rencana_rhk"
+  | "log_hari_kerja"
+  | "bukti_dukung"
+  | "narasi_realisasi"
+  | "input_portal";
+
+export interface ItemKelengkapanData {
+  kode: AspekKelengkapan;
+  label: string;
+  skor: number;
+  skorMaks: number;
+  persen: number;
+  lengkap: boolean;
+  ringkasan: string;
+  tautan: string;
+  labelAksi: string;
+}
+
+export interface SkorKelengkapanData {
+  skor: number;
+  tingkat: "sangat_lengkap" | "cukup" | "perlu_lengkapi";
+  labelTingkat: string;
+  periode: Periode;
+  tahun: number;
+  labelPeriode: string;
+  butir: ItemKelengkapanData[];
+  belumLengkap: ItemKelengkapanData[];
+}
+
+/** Menghitung skor kelengkapan data kinerja (0 sampai 100) beserta rincian aspek yang belum lengkap. */
+export function hitungSkorKelengkapanData(o: {
+  profil: Partial<Record<(typeof KOLOM_PROFIL)[number], string | null>> | null;
+  punyaRencana: boolean;
+  kesiapan: RingkasanKesiapan;
+  hariKerjaTerisi: number;
+  totalHariKerja: number;
+}): SkorKelengkapanData {
+  const { profil, punyaRencana, kesiapan, hariKerjaTerisi, totalHariKerja } = o;
+  const twQuery = kesiapan.periode === "Tahunan" ? "tw=semua" : `tw=${kesiapan.periode}`;
+
+  // 1. Profil pegawai (maks 10)
+  const kolomTerisi = KOLOM_PROFIL.filter((k) => Boolean(profil?.[k]?.trim()));
+  const kolomKosong = KOLOM_PROFIL.filter((k) => !profil?.[k]?.trim()).map((k) => LABEL_PROFIL[k]);
+  const skorProfil = Math.round((kolomTerisi.length / KOLOM_PROFIL.length) * 10);
+
+  // 2. Rencana & RHK (maks 15)
+  const skorRhk =
+    !punyaRencana || kesiapan.totalRhk === 0
+      ? 0
+      : 8 + Math.round(((kesiapan.totalRhk - kesiapan.gap.rhkTanpaLog) / kesiapan.totalRhk) * 7);
+
+  // 3. Log per hari kerja (maks 20)
+  const hariAman = Math.max(0, totalHariKerja);
+  const skorLogHariKerja =
+    hariAman <= 0 ? 20 : Math.round((Math.min(Math.max(0, hariKerjaTerisi), hariAman) / hariAman) * 20);
+
+  // 4. Bukti per log (maks 25)
+  const semuaNonaktif = kesiapan.totalRhk > 0 && kesiapan.rhkNonaktif === kesiapan.totalRhk;
+  const logDenganBukti = Math.max(0, kesiapan.totalLogKerja - kesiapan.gap.logTanpaBukti);
+  const skorBukti =
+    kesiapan.totalLogKerja === 0
+      ? semuaNonaktif
+        ? 25
+        : 0
+      : Math.round((logDenganBukti / kesiapan.totalLogKerja) * 25);
+
+  // 5. Narasi per RHK (maks 20)
+  const rhkBernarasi = Math.max(0, kesiapan.totalRhk - kesiapan.gap.rhkTanpaNarasi);
+  const skorNarasi =
+    kesiapan.totalRhk === 0 ? 0 : Math.round((rhkBernarasi / kesiapan.totalRhk) * 20);
+
+  // 6. Status input portal (maks 10)
+  const skorPortal =
+    kesiapan.totalLogKerja === 0
+      ? semuaNonaktif
+        ? 10
+        : 0
+      : Math.round((kesiapan.totalLogPortal / kesiapan.totalLogKerja) * 10);
+
+  const buatButir = (
+    kode: AspekKelengkapan,
+    label: string,
+    skorButir: number,
+    skorMaks: number,
+    ringkasan: string,
+    tautan: string,
+    labelAksi: string,
+  ): ItemKelengkapanData => ({
+    kode,
+    label,
+    skor: skorButir,
+    skorMaks,
+    persen: skorMaks > 0 ? Math.round((skorButir / skorMaks) * 100) : 100,
+    lengkap: skorButir >= skorMaks,
+    ringkasan,
+    tautan,
+    labelAksi,
+  });
+
+  const butir: ItemKelengkapanData[] = [
+    buatButir(
+      "profil",
+      "Profil pegawai",
+      skorProfil,
+      10,
+      kolomKosong.length === 0
+        ? `Semua ${KOLOM_PROFIL.length} data profil lengkap.`
+        : `Belum terisi: ${kolomKosong.join(", ")}.`,
+      "/pengaturan/akun",
+      "Lengkapi profil",
+    ),
+    buatButir(
+      "rencana_rhk",
+      "Rencana & cakupan RHK",
+      skorRhk,
+      15,
+      !punyaRencana || kesiapan.totalRhk === 0
+        ? "Belum ada Rencana SKP atau daftar RHK aktif."
+        : kesiapan.gap.rhkTanpaLog === 0
+          ? `Semua ${kesiapan.totalRhk} RHK sudah punya catatan log.`
+          : `${kesiapan.totalRhk - kesiapan.gap.rhkTanpaLog} dari ${kesiapan.totalRhk} RHK aktif terisi log.`,
+      !punyaRencana || kesiapan.totalRhk === 0 ? "/rencana" : "/catat",
+      !punyaRencana || kesiapan.totalRhk === 0 ? "Impor SKP" : "Catat RHK kosong",
+    ),
+    buatButir(
+      "log_hari_kerja",
+      "Disiplin log hari kerja",
+      skorLogHariKerja,
+      20,
+      hariAman <= 0
+        ? "Belum ada hari kerja berjalan yang perlu diisi."
+        : `${Math.min(hariKerjaTerisi, hariAman)} dari ${hariAman} hari kerja bulan ini terisi log.`,
+      "/catat",
+      "Catat log harian",
+    ),
+    buatButir(
+      "bukti_dukung",
+      "Bukti dukung kegiatan",
+      skorBukti,
+      25,
+      kesiapan.totalLogKerja === 0
+        ? semuaNonaktif
+          ? "Seluruh RHK ditandai nonaktif pada periode ini."
+          : "Belum ada log kegiatan dengan bukti dukung."
+        : kesiapan.gap.logTanpaBukti === 0
+          ? `Semua ${kesiapan.totalLogKerja} log kerja sudah dilengkapi bukti.`
+          : `${kesiapan.gap.logTanpaBukti} dari ${kesiapan.totalLogKerja} log belum memiliki bukti dukung.`,
+      `/log?${twQuery}&jenis=TanpaBukti`,
+      "Lengkapi bukti",
+    ),
+    buatButir(
+      "narasi_realisasi",
+      "Narasi realisasi RHK",
+      skorNarasi,
+      20,
+      kesiapan.totalRhk === 0
+        ? "Belum ada RHK untuk disusun realisasinya."
+        : kesiapan.gap.rhkTanpaNarasi === 0
+          ? `Semua ${kesiapan.totalRhk} RHK sudah memiliki narasi realisasi.`
+          : `${kesiapan.gap.rhkTanpaNarasi} RHK belum memiliki narasi realisasi.`,
+      `/realisasi?periode=${kesiapan.periode}&status=belum`,
+      "Susun narasi",
+    ),
+    buatButir(
+      "input_portal",
+      "Status salin ke portal",
+      skorPortal,
+      10,
+      kesiapan.totalLogKerja === 0
+        ? semuaNonaktif
+          ? "Tidak ada log yang perlu disalin ke portal."
+          : "Belum ada log yang disalin ke portal."
+        : kesiapan.totalLogPortal >= kesiapan.totalLogKerja
+          ? `Semua ${kesiapan.totalLogKerja} log sudah masuk portal.`
+          : `${kesiapan.totalLogPortal} dari ${kesiapan.totalLogKerja} log sudah ditandai masuk portal.`,
+      `/log?${twQuery}`,
+      "Salin ke portal",
+    ),
+  ];
+
+  const skor = butir.reduce((acc, b) => acc + b.skor, 0);
+  const tingkat: SkorKelengkapanData["tingkat"] =
+    skor >= 85 ? "sangat_lengkap" : skor >= 60 ? "cukup" : "perlu_lengkapi";
+  const labelTingkat =
+    tingkat === "sangat_lengkap"
+      ? "Lengkap"
+      : tingkat === "cukup"
+        ? "Cukup baik"
+        : "Perlu dilengkapi";
+  const belumLengkap = butir
+    .filter((b) => !b.lengkap)
+    .sort((a, b) => b.skorMaks - b.skor - (a.skorMaks - a.skor));
+
+  return {
+    skor,
+    tingkat,
+    labelTingkat,
+    periode: kesiapan.periode,
+    tahun: kesiapan.tahun,
+    labelPeriode: kesiapan.labelPeriode,
+    butir,
+    belumLengkap,
+  };
+}
+
+export type UrgensiTertunda = "kritis" | "tinggi" | "sedang";
+
+export type KategoriTertunda =
+  | "tenggat"
+  | "narasi"
+  | "bukti"
+  | "menunggu_rhk"
+  | "log_rhk"
+  | "hari_kosong"
+  | "portal";
+
+export interface ItemPentingTertunda {
+  id: string;
+  kategori: KategoriTertunda;
+  urgensi: UrgensiTertunda;
+  skorUrgensi: number;
+  judul: string;
+  dampak: string;
+  tautan: string;
+  labelAksi: string;
+}
+
+/** Menurunkan daftar pekerjaan penting yang tertunda dari gap kesiapan, diurutkan menurut urgensi. */
+export function susunPentingTertunda(o: {
+  kesiapan: RingkasanKesiapan;
+  hariKerjaKosongMingguIni?: number;
+  tanggalKosongTerakhir?: string | null;
+}): ItemPentingTertunda[] {
+  const { kesiapan, hariKerjaKosongMingguIni = 0, tanggalKosongTerakhir = null } = o;
+  const { periode, tahun, gap, statusWaktu, daftarRhk } = kesiapan;
+  const mendekati = statusWaktu.mendekatiEvaluasi;
+  const twQuery = periode === "Tahunan" ? "tw=semua" : `tw=${periode}`;
+  const items: ItemPentingTertunda[] = [];
+
+  if (mendekati && gap.totalGap > 0) {
+    items.push({
+      id: "tenggat-evaluasi",
+      kategori: "tenggat",
+      urgensi: "kritis",
+      skorUrgensi: 100,
+      judul: statusWaktu.label
+        ? `${statusWaktu.label}: masih ada ${gap.totalGap} pekerjaan belum tuntas`
+        : `Tenggat evaluasi ${periode} dekat: ${gap.totalGap} gap tersisa`,
+      dampak: "Jika terus tertunda mendekati tutup periode, penilaian dan pengisian portal terancam terburu-buru.",
+      tautan: `/realisasi?periode=${periode}&mode=kesiapan`,
+      labelAksi: "Buka Mode Kesiapan",
+    });
+  }
+
+  if (gap.rhkTanpaNarasi > 0) {
+    const kodeNarasi = daftarRhk
+      .filter((r) => !r.nonaktif && !r.narasiOk)
+      .slice(0, 3)
+      .map((r) => r.code);
+    const rujukanKode = kodeNarasi.length > 0 ? ` (${kodeNarasi.join(", ")})` : "";
+    items.push({
+      id: "narasi-tertunda",
+      kategori: "narasi",
+      urgensi: mendekati ? "kritis" : "tinggi",
+      skorUrgensi: mendekati ? 90 : 75,
+      judul: `${gap.rhkTanpaNarasi} RHK belum memiliki narasi realisasi ${periode}${rujukanKode}`,
+      dampak: "Tanpa narasi tersimpan, capaian kerja pada RHK terkait tidak tercatat di laporan e-SKP.",
+      tautan: `/realisasi?periode=${periode}&status=belum`,
+      labelAksi: "Susun narasi",
+    });
+  }
+
+  if (gap.logTanpaBukti > 0) {
+    items.push({
+      id: "bukti-tertunda",
+      kategori: "bukti",
+      urgensi: mendekati ? "kritis" : "tinggi",
+      skorUrgensi: mendekati ? 85 : 70,
+      judul: `${gap.logTanpaBukti} log kegiatan belum dilengkapi bukti dukung`,
+      dampak: "Kegiatan yang tidak disertai dokumen atau tautan bukti berisiko tidak terbaca atau diragukan saat verifikasi.",
+      tautan: `/log?${twQuery}&jenis=TanpaBukti`,
+      labelAksi: "Lengkapi bukti",
+    });
+  }
+
+  if (gap.rhkTanpaLog > 0) {
+    const kodeKosong = daftarRhk
+      .filter((r) => !r.nonaktif && !r.logOk)
+      .slice(0, 3)
+      .map((r) => r.code);
+    const rujukanKode = kodeKosong.length > 0 ? ` (${kodeKosong.join(", ")})` : "";
+    items.push({
+      id: "log-rhk-tertunda",
+      kategori: "log_rhk",
+      urgensi: mendekati ? "tinggi" : "sedang",
+      skorUrgensi: mendekati ? 78 : 55,
+      judul: `${gap.rhkTanpaLog} RHK aktif belum memiliki log kegiatan di ${periode}${rujukanKode}`,
+      dampak: "RHK utama atau tambahan tanpa rekam jejak log sulit dipertanggungjawabkan pada akhir periode.",
+      tautan: "/catat",
+      labelAksi: "Catat kegiatan",
+    });
+  }
+
+  const belumPortal = Math.max(0, kesiapan.totalLogKerja - kesiapan.totalLogPortal);
+  if (belumPortal > 0) {
+    items.push({
+      id: "portal-tertunda",
+      kategori: "portal",
+      urgensi: mendekati ? "tinggi" : "sedang",
+      skorUrgensi: mendekati ? 72 : 40,
+      judul: `${belumPortal} log belum ditandai masuk portal ${periode}`,
+      dampak: "Menumpuk pemindahan ke e-Kinerja di akhir bulan membuat proses salin rawan terlewat.",
+      tautan: `/log?${twQuery}`,
+      labelAksi: "Salin ke portal",
+    });
+  }
+
+  if (gap.logMenungguRhk > 0) {
+    items.push({
+      id: "menunggu-rhk-tertunda",
+      kategori: "menunggu_rhk",
+      urgensi: "tinggi",
+      skorUrgensi: 65,
+      judul: `${gap.logMenungguRhk} log masih berstatus Menunggu RHK`,
+      dampak: "Log belum masuk hitungan realisasi periode sebelum dipetakan ke RHK yang sesuai.",
+      tautan: `/log/petakan?tahun=${tahun}`,
+      labelAksi: "Petakan RHK",
+    });
+  }
+
+  if (hariKerjaKosongMingguIni > 0) {
+    items.push({
+      id: "hari-kosong-minggu-ini",
+      kategori: "hari_kosong",
+      urgensi: "sedang",
+      skorUrgensi: 50,
+      judul: `${hariKerjaKosongMingguIni} hari kerja minggu ini belum tercatat lognya`,
+      dampak: "Kebiasaan menunda catatan harian membuat detail kegiatan dan dokumen lebih cepat terlupa.",
+      tautan: tanggalKosongTerakhir ? `/catat?tanggal=${tanggalKosongTerakhir}` : "/catat",
+      labelAksi: "Catat sekarang",
+    });
+  }
+
+  return items.sort((a, b) => b.skorUrgensi - a.skorUrgensi);
 }
