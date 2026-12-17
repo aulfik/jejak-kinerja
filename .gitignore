@@ -63,7 +63,11 @@ ekstensi/dist/
 /docs/UJI-MANUAL.md
 /docs/MARKETING-2026-2027.md
 /docs/MARKETING-MASALAH-SOLUSI-MEDSOS.md
+/docs/rencana-pengembangan-lanjutan.md
+/docs/PANDUAN-UJI-MANUAL-LENGKAP.md
+/catatan*.txt
 
 # skill agen lokal
 /.agents/
 /skills-lock.json
+/AGENTS.md

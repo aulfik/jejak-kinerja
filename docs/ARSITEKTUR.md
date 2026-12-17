@@ -103,7 +103,7 @@ Urutan pemilihan kredensial saat memanggil `panggilTerstruktur()`:
 
 ### 4.2 Redaksi Privasi & Rumpun Peran
 - **`redaksiSensitif()` (`src/lib/privasi.ts`):** Sebelum teks dikirim ke penyedia AI eksternal (termasuk saat impor Rencana SKP PDF, impor log PDF, lampiran `/catat`, atau transkrip suara), sistem meredaksi pola angka NIP 18 digit, NIK 16 digit, nomor telepon/WhatsApp, token bearer/JWT, serta pola kunci API (`sk-*`, `rv_*`, `ghp_*`).
-- **`deteksiRumpunPeran()` & `susunBlokProfilPeran()` (`src/lib/peran-pengguna.ts`):** Mendeteksi apakah akun berlatar `dosen`, `asn_umum`, atau `netral`, lalu menyuntikkan `<profil_peran>` dan memuat referensi tambahan [peran-asn-umum.md](file:///Users/aulfik/Documents/_projects/jejak-kinerja/prompts/referensi/peran-asn-umum.md) agar AI tidak mengasumsikan perkuliahan atau SKS bagi pegawai non-dosen.
+- **`deteksiRumpunPeran()` & `susunBlokProfilPeran()` (`src/lib/peran-pengguna.ts`):** Mendeteksi apakah akun berlatar `dosen`, `asn_umum`, atau `netral`, lalu menyuntikkan `<profil_peran>` dan memuat referensi tambahan [peran-asn-umum.md](../prompts/referensi/peran-asn-umum.md) agar AI tidak mengasumsikan perkuliahan atau SKS bagi pegawai non-dosen.
 
 ### 4.3 Streaming Progres SSE & `AbortSignal`
 - **Helper Server (`src/lib/sse-server.ts`) & Klien (`src/lib/sse-klien.ts`):** Rute AI berdurasi panjang (`/api/catat`, `/api/realisasi`, `/api/impor`, `/api/log/impor/pdf`) mendukung header `Accept: text/event-stream` (atau `?stream=1`) untuk mengirim event `tahap`, `hasil`, dan `galat`.

@@ -88,11 +88,9 @@ Untuk transkripsi audio server fallback (`POST /api/catat/transkrip` & *voice no
 ### Dokumentasi Teknis & Arsitektur
 - **Arsitektur Lengkap & Basis Data:** [docs/ARSITEKTUR.md](docs/ARSITEKTUR.md)
 - **Referensi API, Rute Halaman, MCP, & Webhook:** [docs/REFERENSI-API.md](docs/REFERENSI-API.md)
-- **Rencana Pengembangan & Riwayat Tahap 1–6:** [docs/rencana-pengembangan-lanjutan.md](docs/rencana-pengembangan-lanjutan.md)
 
 ### Dokumentasi Operasional & Pengujian
 - **Panduan Komputer Lokal Baru:** [docs/LOKAL.md](docs/LOKAL.md)
-- **Daftar Periksa Uji Manual Lengkap (Tahap 1–6):** [docs/PANDUAN-UJI-MANUAL-LENGKAP.md](docs/PANDUAN-UJI-MANUAL-LENGKAP.md)
 - **Panduan Operasional Admin & SQL:** [docs/ADMIN.md](docs/ADMIN.md)
 - **Panduan Deploy Produksi (Supabase Cloud, VPS, Vercel):** [docs/DEPLOY.md](docs/DEPLOY.md)
 - **Dokumentasi Ekstensi Chrome:** [ekstensi/README.md](ekstensi/README.md)
