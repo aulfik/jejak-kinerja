@@ -67,4 +67,37 @@ describe("TabelLog progressive rendering", () => {
     expect(screen.getByText("Kegiatan harian nomor 45")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Tampilkan lebih banyak/ })).toBeNull();
   });
+
+  it("menampilkan badge peringatan format portal pada tombol Salin dan Salin Berurutan bila aktivitas huruf besar semua", () => {
+    const logCaps: LogItem = {
+      id: "log-caps-1",
+      tanggal: "2026-12-16",
+      rhk_id: "rhk-1",
+      indikator_teks: null,
+      nama_aktivitas: "RAPAT KOORDINASI KURIKULUM PRODI",
+      deskripsi: "Membahas pemutakhiran silabus semester genap.",
+      kuantitas: 1,
+      satuan: "Kegiatan",
+      dokumen_pendukung: ["Notula.pdf"],
+      link_bukti: null,
+      is_holiday: false,
+      menunggu_rhk: false,
+      diinput_portal_at: null,
+    };
+
+    render(
+      <TabelLog
+        logs={[logCaps]}
+        rhkList={RHK_CONTOH}
+        currentTw="TW4"
+        tahun={2026}
+        hariIni="2026-12-16"
+      />,
+    );
+
+    const btnSalinAktivitas = screen.getByRole("button", { name: "Salin aktivitas" });
+    expect(btnSalinAktivitas.querySelector("[data-peringatan-portal]")).not.toBeNull();
+    const btnSalinBerurutan = screen.getByTitle(/catatan format portal/i);
+    expect(btnSalinBerurutan.querySelector("[data-peringatan-portal]")).not.toBeNull();
+  });
 });

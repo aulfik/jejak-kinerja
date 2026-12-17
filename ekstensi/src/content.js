@@ -1412,6 +1412,11 @@
     const l = logAktif();
     const rhk = l?.rhkId ? rhkDari(l.rhkId) : null;
     const samaHari = L.logPadaTanggal(daftar, l.tanggal);
+    const fmtAktif = L.periksaFormatLogPortal(l);
+    const ringkasanFmtAktif = fmtAktif.peringatan.map((p) => (p.bidang ? `${p.bidang}: ${p.pesan}` : p.pesan)).join(" · ");
+    const badgeFmtAktif = fmtAktif.peringatan.length
+      ? `<span class="jk-tag ${fmtAktif.jumlahKritis > 0 ? "jk-tag-red" : "jk-tag-yellow"}">! ${fmtAktif.peringatan.length}</span>`
+      : "";
     let blokAktif = "";
     if (samaHari.length > 1) {
       const sudahHari = samaHari.filter((x) => x.log.diinputPortalAt).length;
@@ -1420,6 +1425,11 @@
           const aktif = idx === keadaan.idx;
           const rhkItem = item.rhkId ? rhkDari(item.rhkId) : null;
           const labelRhk = item.isHoliday ? "Libur/Cuti" : rhkItem?.code || "Menunggu RHK";
+          const fmtItem = L.periksaFormatLogPortal(item);
+          const ringkasanFmtItem = fmtItem.peringatan.map((p) => (p.bidang ? `${p.bidang}: ${p.pesan}` : p.pesan)).join(" · ");
+          const tipIsi = fmtItem.peringatan.length
+            ? `Peringatan format portal: ${ringkasanFmtItem}`
+            : `Isi formulir OSDM dari log #${pos + 1} ini tanpa menekan Simpan`;
           return `<div class="kartu-log-hari ${aktif ? "aktif" : ""} ${item.diinputPortalAt ? "sudah" : ""}" data-aksi="pilih-log" data-idx="${idx}">
             <div class="baris antara">
               <div class="baris-ketat">
@@ -1427,10 +1437,11 @@
                 ${item.diinputPortalAt ? `<span class="jk-tag jk-tag-green">Sudah di portal</span>` : ""}
                 <span class="teks-redup">${esc(labelRhk)}</span>
               </div>
-              <button type="button" class="jk-btn ${aktif ? "jk-btn-blue" : "jk-btn-white"} jk-btn-xs" data-aksi="isi-indeks" data-idx="${idx}" ${tipAttr(`Isi formulir OSDM dari log #${pos + 1} ini tanpa menekan Simpan`)}>Isi</button>
+              <button type="button" class="jk-btn ${aktif ? "jk-btn-blue" : "jk-btn-white"} jk-btn-xs" data-aksi="isi-indeks" data-idx="${idx}" aria-label="Isi" ${tipAttr(tipIsi)}>${fmtItem.peringatan.length ? `<span class="jk-tag ${fmtItem.jumlahKritis > 0 ? "jk-tag-red" : "jk-tag-yellow"}">! ${fmtItem.peringatan.length}</span>` : ""}Isi</button>
             </div>
             <p class="judul">${esc(item.namaAktivitas)}</p>
             <p class="teks-sekunder ${aktif ? "potong" : "potong-dua"}">${esc(item.deskripsi)}</p>
+            ${fmtItem.peringatan.length ? `<p class="teks-sekunder" style="color:#92400e;">Format portal: ${esc(fmtItem.peringatan[0].bidang ? `${fmtItem.peringatan[0].bidang}: ${fmtItem.peringatan[0].pesan}` : fmtItem.peringatan[0].pesan)}</p>` : ""}
           </div>`;
         })
         .join("");
@@ -1453,8 +1464,12 @@
           </div>
           <p class="judul">${esc(l.namaAktivitas)}</p>
           <p class="teks-sekunder potong">${esc(l.deskripsi)}</p>
+          ${fmtAktif.peringatan.length ? `<p class="teks-sekunder" style="color:#92400e;">Format portal: ${esc(ringkasanFmtAktif)}</p>` : ""}
         </div>`;
     }
+    const tipIsiUtama = fmtAktif.peringatan.length
+      ? `Peringatan format portal (${fmtAktif.peringatan.length}): ${ringkasanFmtAktif}`
+      : "Isi formulir log OSDM yang terbuka dari catatan Jejak Kinerja tanpa menekan Simpan";
     return `${deteksiModal}
       <div style="display:flex;flex-direction:column;gap:8px;">
         <div class="progres-baris">
@@ -1465,7 +1480,7 @@
         ${blokAktif}
         <div class="kontrol-isi">
           <button type="button" class="jk-btn jk-btn-white" data-aksi="sebelum" aria-label="Log sebelumnya" ${tipAttr("Log sebelumnya (Alt+←)")}>${IKON_KIRI}</button>
-          <button type="button" class="jk-btn jk-btn-blue" data-aksi="isi" ${tipAttr("Isi formulir log OSDM yang terbuka dari catatan Jejak Kinerja tanpa menekan Simpan")}>Isi formulir</button>
+          <button type="button" class="jk-btn jk-btn-blue" data-aksi="isi" aria-label="Isi formulir" ${tipAttr(tipIsiUtama)}>Isi formulir${badgeFmtAktif ? ` ${badgeFmtAktif}` : ""}</button>
           <button type="button" class="jk-btn jk-btn-white" data-aksi="sesudah" aria-label="Log berikutnya" ${tipAttr("Log berikutnya (Alt+→)")}>${IKON_KANAN}</button>
         </div>
         <div class="pintasan-baris">
@@ -1535,14 +1550,19 @@
       } else {
         const sama = isiPortal && L.normal(isiPortal) === L.normal(item.teks);
         const beda = isiPortal && !sama;
+        const fmtReal = L.periksaFormatTeksPortal(item.teks, { jenis: "realisasi", wajib: true, labelBidang: "Realisasi" });
+        const tipFmtReal = fmtReal.peringatan.length
+          ? `Peringatan format portal: ${fmtReal.peringatan.map((p) => p.pesan).join(" · ")}`
+          : "";
         deteksi = `<div class="kartu-log-aktif">
           <div class="baris antara">
             <strong class="judul-blok">Formulir realisasi: ${esc(rhk.code)}</strong>
             ${sama ? `<span class="jk-tag jk-tag-green">✓ Sesuai</span>` : beda ? `<span class="jk-tag jk-tag-yellow">Berbeda</span>` : ""}
           </div>
           <p class="teks-sekunder potong">${esc(item.teks)}</p>
+          ${fmtReal.peringatan.length ? `<p class="teks-sekunder" style="color:#92400e;">Format portal: ${esc(fmtReal.peringatan[0].pesan)}</p>` : ""}
           <div class="baris">
-            <button type="button" class="jk-btn jk-btn-blue jk-btn-sm" data-aksi="isi-realisasi" data-rhk="${esc(rhk.id)}">Isi realisasi</button>
+            <button type="button" class="jk-btn jk-btn-blue jk-btn-sm" data-aksi="isi-realisasi" data-rhk="${esc(rhk.id)}" aria-label="Isi realisasi" ${tipFmtReal ? tipAttr(tipFmtReal) : ""}>Isi realisasi${fmtReal.peringatan.length ? ` <span class="jk-tag ${fmtReal.jumlahKritis > 0 ? "jk-tag-red" : "jk-tag-yellow"}">! ${fmtReal.peringatan.length}</span>` : ""}</button>
             ${beda ? `<button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="impor-realisasi-modal" data-rhk="${esc(rhk.id)}">Perbarui dari portal</button>` : ""}
           </div>
         </div>`;
@@ -1551,13 +1571,22 @@
     const daftar = d.realisasi.length
       ? `<ul class="daftar-notion">${d.realisasi
           .map(
-            (x) => `<li>
+            (x) => {
+              const fmtX = L.periksaFormatTeksPortal(x.teks, { jenis: "realisasi", wajib: true, labelBidang: `Realisasi ${x.rhkCode}` });
+              const tipX = fmtX.peringatan.length
+                ? `Peringatan format portal: ${fmtX.peringatan.map((p) => p.pesan).join(" · ")}`
+                : `Salin teks realisasi ${x.rhkCode}`;
+              const badgeX = fmtX.peringatan.length
+                ? ` <span class="jk-tag ${fmtX.jumlahKritis > 0 ? "jk-tag-red" : "jk-tag-yellow"}">! ${fmtX.peringatan.length}</span>`
+                : "";
+              return `<li>
               <div class="daftar-info">
                 <strong>${esc(x.rhkCode)}</strong>
                 <span class="teks-redup potong-satu">${esc(x.teks)}</span>
               </div>
-              <button type="button" class="jk-btn jk-btn-hint jk-btn-xs" data-aksi="salin" data-rhk="${esc(x.rhkId)}">${IKON_SALIN}<span>Salin teks</span></button>
-            </li>`,
+              <button type="button" class="jk-btn jk-btn-hint jk-btn-xs" data-aksi="salin" data-rhk="${esc(x.rhkId)}" aria-label="Salin teks" ${tipAttr(tipX)}>${IKON_SALIN}<span>Salin teks</span>${badgeX}</button>
+            </li>`;
+            },
           )
           .join("")}</ul>`
       : `<p class="teks-redup">Belum ada realisasi ${esc(d.tw)} yang disimpan di Jejak Kinerja.</p>`;
@@ -3087,7 +3116,11 @@
 
     awasiTutup(modal, l.id);
     await segarkanDeteksiPortal();
-    info(`Formulir terisi (${l.tanggal}). Periksa, lalu tekan Simpan di portal.${catatan}`);
+    const fmtIsi = L.periksaFormatLogPortal(l);
+    const pengingatFormat = fmtIsi.peringatan.length
+      ? ` Periksa format (${fmtIsi.peringatan[0].bidang ? `${fmtIsi.peringatan[0].bidang}: ` : ""}${fmtIsi.peringatan[0].pesan})`
+      : "";
+    info(`Formulir terisi (${l.tanggal}). Periksa, lalu tekan Simpan di portal.${catatan}${pengingatFormat}`);
     return true;
   }
 
@@ -3114,7 +3147,9 @@
     if (!modal || !item) return info("Formulir realisasi tidak terbuka.");
     setNilai(modal.querySelector("#isi_realisasi_realisasi"), item.teks);
     if (item.tautanBukti) setNilai(modal.querySelector("#isi_realisasi_link"), item.tautanBukti);
-    info(`Realisasi ${item.rhkCode} terisi. Periksa, lalu tekan Simpan di portal.`);
+    const fmt = L.periksaFormatTeksPortal(item.teks, { jenis: "realisasi", wajib: true, labelBidang: "Realisasi" });
+    const pengingat = fmt.peringatan.length ? ` Periksa format: ${fmt.peringatan[0].pesan}` : "";
+    info(`Realisasi ${item.rhkCode} terisi. Periksa, lalu tekan Simpan di portal.${pengingat}`);
   }
 
   async function salinRealisasi(rhkId) {
@@ -3122,7 +3157,9 @@
     if (!item) return;
     try {
       await navigator.clipboard.writeText(item.teks);
-      info(`Teks realisasi ${item.rhkCode} tersalin.`);
+      const fmt = L.periksaFormatTeksPortal(item.teks, { jenis: "realisasi", wajib: true, labelBidang: "Realisasi" });
+      const pengingat = fmt.peringatan.length ? ` (periksa format portal: ${fmt.peringatan[0].pesan})` : "";
+      info(`Teks realisasi ${item.rhkCode} tersalin.${pengingat}`);
     } catch {
       info("Browser menolak menyalin. Gunakan tombol Isi realisasi.");
     }

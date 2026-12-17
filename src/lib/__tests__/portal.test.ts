@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+import {
+  adalahHurufBesarSemua,
+  periksaFormatBidangPortal,
+  periksaFormatLogPortal,
+} from "../portal";
+
+describe("adalahHurufBesarSemua", () => {
+  it("mengabaikan singkatan pendek dan URL tetapi mendeteksi kalimat huruf kapital semua", () => {
+    expect(adalahHurufBesarSemua("SKS")).toBe(false);
+    expect(adalahHurufBesarSemua("BAP RPS")).toBe(false);
+    expect(adalahHurufBesarSemua("https://DRIVE.GOOGLE.COM/ABC/XYZ")).toBe(false);
+    expect(adalahHurufBesarSemua("MENGAJAR MATA KULIAH KALKULUS")).toBe(true);
+    expect(adalahHurufBesarSemua("PENYUSUNAN DOKUMEN AKREDITASI PRODI S1")).toBe(true);
+    expect(adalahHurufBesarSemua("Mengajar mata kuliah Kalkulus dan RPS")).toBe(false);
+  });
+});
+
+describe("periksaFormatBidangPortal", () => {
+  it("menandai bidang wajib kosong dan teks melebihi batas panjang portal sebagai kritis", () => {
+    const kosong = periksaFormatBidangPortal("  ", {
+      jenis: "aktivitas",
+      wajib: true,
+      labelBidang: "Aktivitas",
+    });
+    expect(kosong.sesuai).toBe(false);
+    expect(kosong.jumlahKritis).toBe(1);
+    expect(kosong.peringatan[0].kode).toBe("wajib_kosong");
+
+    const panjang = periksaFormatBidangPortal("a".repeat(260), {
+      jenis: "aktivitas",
+      wajib: true,
+      labelBidang: "Aktivitas",
+    });
+    expect(panjang.jumlahKritis).toBe(1);
+    expect(panjang.peringatan[0].kode).toBe("melebihi_panjang");
+  });
+
+  it("mendeteksi ALL CAPS dan karakter khusus berisiko serta menerima tanda baca normal", () => {
+    const caps = periksaFormatBidangPortal("RAPAT EVALUASI KURIKULUM PRODI", {
+      jenis: "aktivitas",
+      wajib: true,
+    });
+    expect(caps.peringatan.some((p) => p.kode === "huruf_besar_semua")).toBe(true);
+
+    const khusus = periksaFormatBidangPortal("Rapat prodi 📋 <b>penting</b> ⚠\u200B", {
+      jenis: "deskripsi",
+    });
+    expect(khusus.peringatan.some((p) => p.kode === "karakter_khusus")).toBe(true);
+
+    const normal = periksaFormatBidangPortal(
+      "Mengajar Kalkulus (2 SKS) — pertemuan 1-14; presensi & BAP 100%.",
+      { jenis: "deskripsi", wajib: true },
+    );
+    expect(normal.sesuai).toBe(true);
+  });
+
+  it("memvalidasi format tanggal YYYY-MM-DD dan kuantitas numerik positif", () => {
+    expect(periksaFormatBidangPortal("16-12-2026", { jenis: "tanggal", wajib: true }).peringatan[0].kode).toBe(
+      "format_tidak_sesuai",
+    );
+    expect(periksaFormatBidangPortal("2026-12-16", { jenis: "tanggal", wajib: true }).sesuai).toBe(true);
+    expect(periksaFormatBidangPortal("0", { jenis: "kuantitas", wajib: true }).peringatan[0].kode).toBe(
+      "format_tidak_sesuai",
+    );
+    expect(periksaFormatBidangPortal("2", { jenis: "kuantitas", wajib: true }).sesuai).toBe(true);
+  });
+});
+
+describe("periksaFormatLogPortal", () => {
+  it("menandai log lengkap sesuai dan log menunggu RHK atau ALL CAPS bermasalah", () => {
+    const bersih = periksaFormatLogPortal({
+      tanggal: "2026-12-16",
+      nama_aktivitas: "Mengajar Kalkulus Lanjut",
+      deskripsi: "Perkuliahan tatap muka bersama mahasiswa kelas A.",
+      rhk_id: "rhk-1",
+      kuantitas: 2,
+      satuan: "SKS",
+      bukti: "BAP.pdf; https://drive.google.com/drive/folders/abc",
+    });
+    expect(bersih.sesuai).toBe(true);
+
+    const bermasalah = periksaFormatLogPortal({
+      tanggal: "2026-12-16",
+      nama_aktivitas: "MENGAJAR MATA KULIAH KALKULUS LANJUT",
+      deskripsi: "Perkuliahan selesai 📌",
+      rhk_id: null,
+      menunggu_rhk: true,
+      kuantitas: 2,
+      satuan: "SKS",
+    });
+    expect(bermasalah.sesuai).toBe(false);
+    expect(bermasalah.peringatan.some((p) => p.kode === "huruf_besar_semua")).toBe(true);
+    expect(bermasalah.peringatan.some((p) => p.kode === "karakter_khusus")).toBe(true);
+    expect(bermasalah.peringatan.some((p) => p.bidang === "RHK")).toBe(true);
+  });
+});

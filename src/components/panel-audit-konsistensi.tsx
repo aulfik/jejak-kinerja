@@ -28,6 +28,7 @@ import type {
   StatusButirAudit,
   TingkatKonsistensi,
 } from "@/lib/audit-konsistensi";
+import { periksaFormatBidangPortal } from "@/lib/portal";
 import type { Periode } from "@/lib/periode";
 
 const WARNA_TINGKAT: Record<TingkatKonsistensi, TagColor> = {
@@ -253,7 +254,7 @@ export function PanelAuditKonsistensi({
   );
 }
 
-/** Tombol salin narasi yang menampilkan dialog skor dan daftar kesenjangan sebelum disalin bila masih ada gap. */
+/** Tombol salin narasi yang menampilkan dialog skor dan daftar kesenjangan serta cek format portal sebelum disalin. */
 export function TombolSalinDenganAudit({
   nilai,
   label,
@@ -266,6 +267,19 @@ export function TombolSalinDenganAudit({
   const [tersalin, setTersalin] = useState(false);
   const [konfirmasiTerbuka, setKonfirmasiTerbuka] = useState(false);
   const { tampilToast } = useToast();
+
+  const hasilFormat = periksaFormatBidangPortal(nilai, {
+    jenis: "realisasi",
+    wajib: true,
+    labelBidang: label,
+  });
+  const peringatanFormat = hasilFormat.peringatan;
+  const adaPeringatanFormat = peringatanFormat.length > 0;
+  const adaKritisFormat = hasilFormat.jumlahKritis > 0;
+  const totalTemuan = audit.kesenjangan.length + peringatanFormat.length;
+  const ringkasanFormat = adaPeringatanFormat
+    ? peringatanFormat.map((p) => p.pesan).join(" · ")
+    : undefined;
 
   async function salinLangsung() {
     try {
@@ -280,7 +294,7 @@ export function TombolSalinDenganAudit({
   }
 
   function handleKlikSalin() {
-    if (audit.kesenjangan.length > 0) {
+    if (totalTemuan > 0) {
       setKonfirmasiTerbuka(true);
       return;
     }
@@ -293,14 +307,30 @@ export function TombolSalinDenganAudit({
         type="button"
         onClick={handleKlikSalin}
         aria-label={`Salin ${label}`}
+        title={ringkasanFormat}
         className={`shrink-0 inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs transition-colors ${
           tersalin
             ? "border-blue-300 bg-blue-50 text-blue-700 font-medium"
-            : "border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+            : adaKritisFormat
+              ? "border-red-300 bg-red-50/70 text-red-700 hover:bg-red-50"
+              : adaPeringatanFormat
+                ? "border-amber-300 bg-amber-50/70 text-amber-800 hover:bg-amber-50"
+                : "border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900"
         }`}
       >
         {tersalin ? <Check className="jk-pop-in size-3" /> : <Copy className="size-3" />}
         <span>{tersalin ? "Tersalin" : "Salin"}</span>
+        {!tersalin && adaPeringatanFormat && (
+          <span
+            data-peringatan-portal={peringatanFormat.length}
+            className={`inline-flex items-center gap-0.5 rounded px-1 text-[10px] font-semibold ${
+              adaKritisFormat ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-900"
+            }`}
+          >
+            <AlertTriangle className="size-2.5 shrink-0" aria-hidden="true" />
+            <span>{peringatanFormat.length}</span>
+          </span>
+        )}
       </button>
 
       <Dialog open={konfirmasiTerbuka} onOpenChange={setKonfirmasiTerbuka}>
@@ -310,7 +340,7 @@ export function TombolSalinDenganAudit({
               Periksa konsistensi sebelum salin ke portal
             </DialogTitle>
             <DialogDescription className="text-[13px] text-slate-600">
-              RHK {audit.rhkCode} masih memiliki {audit.kesenjangan.length} kesenjangan sebelum ditempel ke form e-SKP.
+              RHK {audit.rhkCode} memiliki {totalTemuan} catatan sebelum ditempel ke form e-SKP.
             </DialogDescription>
           </DialogHeader>
 
@@ -331,6 +361,17 @@ export function TombolSalinDenganAudit({
                   <span className="font-medium text-slate-900">{k.pesan}</span>
                 </div>
                 <p className="text-[11.5px] text-slate-600">Saran: {k.saran}</p>
+              </li>
+            ))}
+            {peringatanFormat.map((p, idx) => (
+              <li
+                key={`fmt-${p.kode}-${idx}`}
+                className="rounded-md border border-amber-200 bg-amber-50/50 p-2.5 space-y-1"
+              >
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Tag color={p.tingkat === "kritis" ? "red" : "yellow"}>Format portal</Tag>
+                  <span className="font-medium text-slate-900">{p.pesan}</span>
+                </div>
               </li>
             ))}
           </ul>

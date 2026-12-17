@@ -17,6 +17,7 @@ import {
   Upload,
   Link2,
   ClipboardCheck,
+  AlertTriangle,
 } from "lucide-react";
 import {
   Button,
@@ -41,7 +42,7 @@ const DialogSalinBerurutan = dynamic(() => import("./dialog-salin-berurutan").th
 
 export const LANGKAH_TAMPIL_LOG = 30;
 import { teksBukti, tautanBukti } from "@/lib/bukti";
-import { URL_EKSTENSI } from "@/lib/portal";
+import { periksaFormatLogPortal, URL_EKSTENSI, type JenisBidangPortal } from "@/lib/portal";
 import { TombolUnduh } from "@/components/progres";
 import {
   adaSaringan,
@@ -562,19 +563,25 @@ export function TabelLog({
             const rhk = log.rhk_id ? rhkMap.get(log.rhk_id) : null;
             const scheduled = isTerjadwal(log, hariIni);
 
-            const fields: [string, string][] = log.is_holiday
-              ? [
-                  ["Tanggal", log.tanggal],
-                  ["Keterangan", log.nama_aktivitas],
-                ]
-              : [
-                  ["Tanggal", log.tanggal],
-                  ["Aktivitas", log.nama_aktivitas],
-                  ...(log.indikator_teks ? ([["Output SKP", log.indikator_teks]] as [string, string][]) : []),
-                  ["Deskripsi", log.deskripsi],
-                  ["Kuantitas", log.kuantitas ? `${log.kuantitas}` : "1"],
-                  ["Satuan", log.satuan || "Kegiatan"],
-                ];
+            const fields: { label: string; nilai: string; jenis: JenisBidangPortal; wajib: boolean }[] =
+              log.is_holiday
+                ? [
+                    { label: "Tanggal", nilai: log.tanggal, jenis: "tanggal", wajib: true },
+                    { label: "Keterangan", nilai: log.nama_aktivitas, jenis: "aktivitas", wajib: true },
+                  ]
+                : [
+                    { label: "Tanggal", nilai: log.tanggal, jenis: "tanggal", wajib: true },
+                    { label: "Aktivitas", nilai: log.nama_aktivitas, jenis: "aktivitas", wajib: true },
+                    ...(log.indikator_teks
+                      ? [{ label: "Output SKP", nilai: log.indikator_teks, jenis: "indikator" as const, wajib: false }]
+                      : []),
+                    { label: "Deskripsi", nilai: log.deskripsi, jenis: "deskripsi", wajib: true },
+                    { label: "Kuantitas", nilai: log.kuantitas ? `${log.kuantitas}` : "1", jenis: "kuantitas", wajib: true },
+                    { label: "Satuan", nilai: log.satuan || "Kegiatan", jenis: "satuan", wajib: true },
+                  ];
+            const buktiLog = log.is_holiday ? "" : teksBukti(log, rhk?.link_bukti, folderUtama);
+            const auditPortal = periksaFormatLogPortal({ ...log, bukti: buktiLog || null });
+            const ringkasanPortal = auditPortal.peringatan.map((p) => p.pesan).join(" · ");
 
             return (
               <div
@@ -658,10 +665,27 @@ export function TabelLog({
                       type="button"
                       onClick={() => openSequentialCopy(idx)}
                       className="inline-flex items-center gap-1 text-[12px] text-slate-500 hover:text-slate-800"
-                      title="Salin Berurutan mulai dari entri ini"
+                      title={
+                        auditPortal.peringatan.length > 0
+                          ? `Salin Berurutan (${auditPortal.peringatan.length} catatan format portal: ${ringkasanPortal})`
+                          : "Salin Berurutan mulai dari entri ini"
+                      }
                     >
                       <Copy className="size-3.5" />
                       <span>Salin Berurutan</span>
+                      {auditPortal.peringatan.length > 0 && (
+                        <span
+                          data-peringatan-portal={auditPortal.peringatan.length}
+                          className={`inline-flex items-center gap-0.5 rounded px-1 text-[10px] font-semibold ${
+                            auditPortal.jumlahKritis > 0
+                              ? "bg-red-100 text-red-800"
+                              : "bg-amber-100 text-amber-900"
+                          }`}
+                        >
+                          <AlertTriangle className="size-2.5 shrink-0" aria-hidden="true" />
+                          <span>{auditPortal.peringatan.length}</span>
+                        </span>
+                      )}
                     </button>
                     <span className="text-slate-300">|</span>
                     <button
@@ -680,22 +704,27 @@ export function TabelLog({
 
                 {/* Field rows */}
                 <dl className="mt-3 space-y-2">
-                  {fields.map(([label, nilai]) => (
-                    <div key={label} className="flex items-start gap-3 text-[13px]">
-                      <dt className="w-24 shrink-0 pt-0.5 text-[12px] text-slate-500 font-medium">
-                        {label}
-                      </dt>
-                      <dd className="flex flex-1 items-start justify-between gap-2 whitespace-pre-wrap text-slate-700 leading-relaxed select-all">
-                        <span>{nilai || "—"}</span>
-                        {nilai && <TombolSalin nilai={nilai} label={label.toLowerCase()} />}
-                      </dd>
-                    </div>
-                  ))}
+                  {fields.map(({ label, nilai, jenis, wajib }) => {
+                    const kosongWajib = wajib && (!nilai.trim() || nilai.trim() === "-");
+                    return (
+                      <div key={label} className="flex items-start gap-3 text-[13px]">
+                        <dt className="w-24 shrink-0 pt-0.5 text-[12px] text-slate-500 font-medium">
+                          {label}
+                        </dt>
+                        <dd className="flex flex-1 items-start justify-between gap-2 whitespace-pre-wrap text-slate-700 leading-relaxed select-all">
+                          <span className="inline-flex flex-wrap items-center gap-1.5">
+                            <span>{nilai || "—"}</span>
+                            {kosongWajib && <Tag color="red">Wajib di portal</Tag>}
+                          </span>
+                          {nilai && <TombolSalin nilai={nilai} label={label.toLowerCase()} jenisPortal={jenis} wajibPortal={wajib} />}
+                        </dd>
+                      </div>
+                    );
+                  })}
 
                   {/* Bukti dukung row */}
                   {(() => {
-                    const bukti = teksBukti(log, rhk?.link_bukti, folderUtama);
-                    if (!bukti) return null;
+                    if (!buktiLog) return null;
                     const sumber = tautanBukti(log, rhk?.link_bukti, folderUtama)?.sumber;
                     return (
                       <div className="flex items-start gap-3 text-[13px] pt-1 border-t border-slate-100/60">
@@ -704,14 +733,14 @@ export function TabelLog({
                         </dt>
                         <dd className="flex flex-1 items-start justify-between gap-2 text-slate-600 text-[12px] select-all">
                           <span className="min-w-0 break-all">
-                            {bukti}
+                            {buktiLog}
                             {sumber && sumber !== "log" && (
                               <span className="ml-1 text-slate-500">
                                 ({sumber === "rhk" ? "folder RHK" : "folder utama"})
                               </span>
                             )}
                           </span>
-                          <TombolSalin nilai={bukti} label="bukti dukung" />
+                          <TombolSalin nilai={buktiLog} label="bukti dukung" jenisPortal="bukti" />
                         </dd>
                       </div>
                     );

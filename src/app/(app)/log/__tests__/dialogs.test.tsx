@@ -177,6 +177,35 @@ describe("DialogSalinBerurutan", () => {
     expect(screen.getByText("2 / 2")).toBeDefined();
     expect(screen.getByText("Praktikum Laboratorium")).toBeDefined();
   });
+
+  it("menampilkan kotak catatan dan badge peringatan format portal bila ada field huruf kapital semua atau menunggu RHK", () => {
+    const rhkMap = new Map<string, RhkOption>();
+    const logBermasalah: LogItem = {
+      id: "log-caps",
+      tanggal: "2026-12-16",
+      rhk_id: null,
+      nama_aktivitas: "MENGAJAR MATA KULIAH KALKULUS LANJUT",
+      deskripsi: "Pertemuan tatap muka",
+      kuantitas: 2,
+      satuan: "SKS",
+      dokumen_pendukung: [],
+      is_holiday: false,
+      menunggu_rhk: true,
+    };
+
+    render(
+      <DialogSalinBerurutan
+        open={true}
+        onOpenChange={vi.fn()}
+        logs={[logBermasalah]}
+        rhkMap={rhkMap}
+      />,
+    );
+
+    expect(screen.getByText(/Periksa format portal sebelum salin/i)).toBeDefined();
+    const btnSalinAktivitas = screen.getByTitle(/huruf kapital semua/i);
+    expect(btnSalinAktivitas.querySelector("[data-peringatan-portal]")).not.toBeNull();
+  });
 });
 
 describe("DialogHubungkanRhk", () => {

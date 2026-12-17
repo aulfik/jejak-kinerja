@@ -147,6 +147,33 @@ type Lib = {
     totalOutputBaru: number;
     kandidatGabung: { code: string; jenis: string; title: string; indikator: string[]; alasan: string }[];
   };
+  adalahHurufBesarSemua: (teks: string) => boolean;
+  periksaFormatTeksPortal: (
+    nilai: string | null | undefined,
+    opsi?: { jenis?: string; wajib?: boolean; batasMaks?: number; labelBidang?: string },
+  ) => {
+    sesuai: boolean;
+    peringatan: { kode: string; tingkat: string; bidang?: string; pesan: string }[];
+    jumlahKritis: number;
+    jumlahPeringatan: number;
+  };
+  periksaFormatLogPortal: (log: {
+    tanggal?: string | null;
+    namaAktivitas?: string | null;
+    deskripsi?: string | null;
+    rhkId?: string | null;
+    menungguRhk?: boolean;
+    indikatorTeks?: string | null;
+    kuantitas?: number | null;
+    satuan?: string | null;
+    tautanBukti?: string | null;
+    isHoliday?: boolean;
+  }) => {
+    sesuai: boolean;
+    peringatan: { kode: string; tingkat: string; bidang?: string; pesan: string }[];
+    jumlahKritis: number;
+    jumlahPeringatan: number;
+  };
 };
 let L: Lib;
 beforeAll(async () => {
@@ -1009,5 +1036,31 @@ describe("parser dan sinkronisasi Rencana SKP OSDM (Tahap 1)", () => {
       bedaMetadata: 0,
       sinkron: true,
     });
+  });
+
+  it("periksaFormatTeksPortal dan periksaFormatLogPortal mendeteksi huruf kapital semua, panjang berlebih, karakter khusus, dan field wajib kosong", () => {
+    expect(L.adalahHurufBesarSemua("SKS")).toBe(false);
+    expect(L.adalahHurufBesarSemua("MENYUSUN LAPORAN KEGIATAN HARIAN")).toBe(true);
+
+    const fmtTeks = L.periksaFormatTeksPortal("RAPAT KOORDINASI FAKULTAS 📋", {
+      jenis: "aktivitas",
+      wajib: true,
+      labelBidang: "Aktivitas",
+    });
+    expect(fmtTeks.sesuai).toBe(false);
+    expect(fmtTeks.peringatan.map((p) => p.kode)).toEqual(["huruf_besar_semua", "karakter_khusus"]);
+
+    const fmtLog = L.periksaFormatLogPortal({
+      tanggal: "2026-12-16",
+      namaAktivitas: "PENYUSUNAN SILABUS MATA KULIAH",
+      deskripsi: "Rincian kegiatan tersimpan.",
+      rhkId: null,
+      menungguRhk: true,
+      kuantitas: 1,
+      satuan: "Dokumen",
+    });
+    expect(fmtLog.sesuai).toBe(false);
+    expect(fmtLog.peringatan.some((p) => p.kode === "huruf_besar_semua")).toBe(true);
+    expect(fmtLog.peringatan.some((p) => p.bidang === "RHK")).toBe(true);
   });
 });

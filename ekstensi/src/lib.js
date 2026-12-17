@@ -1433,6 +1433,161 @@
     };
   }
 
+  const BATAS_KARAKTER_PORTAL = {
+    tanggal: 20,
+    aktivitas: 255,
+    deskripsi: 2000,
+    kuantitas: 20,
+    satuan: 100,
+    bukti: 500,
+    realisasi: 2000,
+    indikator: 500,
+    umum: 2000,
+  };
+
+  const POLA_KONTROL_ZEROWIDTH = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B-\u200D\uFEFF]/;
+  const POLA_EMOJI_PIKTOGRAF = /\p{Extended_Pictographic}/u;
+  const POLA_TAG_HTML = /<\/?[a-z][^>]*>/i;
+
+  function adalahHurufBesarSemua(teks) {
+    const tanpaUrl = String(teks || "").replace(/https?:\/\/\S+/gi, "");
+    const huruf = tanpaUrl.match(/\p{L}/gu);
+    if (!huruf || huruf.length < 6) return false;
+    const kata = tanpaUrl.match(/\p{L}+/gu) || [];
+    const adaKataPanjang = kata.some((k) => k.length >= 5);
+    if (huruf.length < 10 && !adaKataPanjang) return false;
+    let besar = 0;
+    let kecil = 0;
+    for (const ch of huruf) {
+      if (/\p{Lu}/u.test(ch)) besar += 1;
+      else if (/\p{Ll}/u.test(ch)) kecil += 1;
+    }
+    return kecil === 0 || (huruf.length >= 10 && besar / huruf.length >= 0.9);
+  }
+
+  function periksaFormatTeksPortal(nilai, opsi) {
+    const o = opsi || {};
+    const jenis = o.jenis || "umum";
+    const label = o.labelBidang || "";
+    const trim = String(nilai == null ? "" : nilai).trim();
+    const batasMaks = typeof o.batasMaks === "number" ? o.batasMaks : BATAS_KARAKTER_PORTAL[jenis] || 2000;
+    const peringatan = [];
+
+    if (o.wajib && (!trim || trim === "-")) {
+      peringatan.push({
+        kode: "wajib_kosong",
+        tingkat: "kritis",
+        ...(label ? { bidang: label } : {}),
+        pesan: label ? `${label} wajib diisi di formulir portal.` : "Bidang ini wajib diisi di formulir portal.",
+      });
+    }
+
+    if (trim.length > batasMaks) {
+      peringatan.push({
+        kode: "melebihi_panjang",
+        tingkat: "kritis",
+        ...(label ? { bidang: label } : {}),
+        pesan: `Panjang teks (${trim.length} karakter) melebihi batas portal (${batasMaks} karakter).`,
+      });
+    }
+
+    if (trim && jenis !== "tanggal" && jenis !== "kuantitas" && adalahHurufBesarSemua(trim)) {
+      peringatan.push({
+        kode: "huruf_besar_semua",
+        tingkat: "peringatan",
+        ...(label ? { bidang: label } : {}),
+        pesan: "Teks memakai huruf kapital semua; sebagian form portal dapat menolak atau gagal menyalin format ini.",
+      });
+    }
+
+    if (trim) {
+      const teksUjiKhusus = jenis === "bukti" ? trim.replace(/https?:\/\/\S+/gi, "") : trim;
+      const masalahKhusus = [];
+      if (POLA_KONTROL_ZEROWIDTH.test(trim)) masalahKhusus.push("karakter tersembunyi/kontrol");
+      if (POLA_EMOJI_PIKTOGRAF.test(teksUjiKhusus)) masalahKhusus.push("emoji/simbol gambar");
+      if (trim.includes("⚠")) masalahKhusus.push("tanda ⚠");
+      if (POLA_TAG_HTML.test(teksUjiKhusus)) masalahKhusus.push("tag HTML mentah");
+      if (masalahKhusus.length > 0) {
+        peringatan.push({
+          kode: "karakter_khusus",
+          tingkat: "peringatan",
+          ...(label ? { bidang: label } : {}),
+          pesan: `Memuat karakter khusus (${masalahKhusus.join(", ")}) yang berisiko terpotong atau ditolak form portal.`,
+        });
+      }
+    }
+
+    if (trim && jenis === "tanggal" && !/^\d{4}-\d{2}-\d{2}$/.test(trim)) {
+      peringatan.push({
+        kode: "format_tidak_sesuai",
+        tingkat: "peringatan",
+        ...(label ? { bidang: label } : {}),
+        pesan: "Format tanggal sebaiknya YYYY-MM-DD agar cocok dengan input tanggal portal.",
+      });
+    }
+
+    if (trim && jenis === "kuantitas") {
+      const angka = Number(trim.replace(",", "."));
+      if (!Number.isFinite(angka) || angka <= 0) {
+        peringatan.push({
+          kode: "format_tidak_sesuai",
+          tingkat: "peringatan",
+          ...(label ? { bidang: label } : {}),
+          pesan: "Kuantitas di formulir portal harus berupa angka lebih dari 0.",
+        });
+      }
+    }
+
+    const jumlahKritis = peringatan.filter((p) => p.tingkat === "kritis").length;
+    const jumlahPeringatan = peringatan.filter((p) => p.tingkat === "peringatan").length;
+    return { sesuai: peringatan.length === 0, peringatan, jumlahKritis, jumlahPeringatan };
+  }
+
+  function periksaFormatLogPortal(log) {
+    const l = log || {};
+    const gabungan = [];
+    const tambah = (hasil) => {
+      for (const p of hasil.peringatan) gabungan.push(p);
+    };
+
+    tambah(periksaFormatTeksPortal(l.tanggal, { jenis: "tanggal", wajib: true, labelBidang: "Tanggal" }));
+
+    if (l.isHoliday) {
+      tambah(periksaFormatTeksPortal(l.namaAktivitas, { jenis: "aktivitas", wajib: true, labelBidang: "Keterangan" }));
+    } else {
+      tambah(periksaFormatTeksPortal(l.namaAktivitas, { jenis: "aktivitas", wajib: true, labelBidang: "Aktivitas" }));
+      tambah(periksaFormatTeksPortal(l.deskripsi, { jenis: "deskripsi", wajib: true, labelBidang: "Deskripsi" }));
+      tambah(
+        periksaFormatTeksPortal(l.kuantitas == null ? "" : String(l.kuantitas), {
+          jenis: "kuantitas",
+          wajib: true,
+          labelBidang: "Kuantitas",
+        }),
+      );
+      tambah(periksaFormatTeksPortal(l.satuan, { jenis: "satuan", wajib: true, labelBidang: "Satuan" }));
+
+      if (!l.rhkId || l.menungguRhk) {
+        gabungan.push({
+          kode: "wajib_kosong",
+          tingkat: "kritis",
+          bidang: "RHK",
+          pesan: "RHK wajib dipilih di formulir portal; log ini masih menunggu pemetaan RHK.",
+        });
+      }
+
+      if (String(l.indikatorTeks || "").trim()) {
+        tambah(periksaFormatTeksPortal(l.indikatorTeks, { jenis: "indikator", labelBidang: "Output SKP" }));
+      }
+      if (String(l.tautanBukti || "").trim()) {
+        tambah(periksaFormatTeksPortal(l.tautanBukti, { jenis: "bukti", labelBidang: "Bukti Dukung" }));
+      }
+    }
+
+    const jumlahKritis = gabungan.filter((p) => p.tingkat === "kritis").length;
+    const jumlahPeringatan = gabungan.filter((p) => p.tingkat === "peringatan").length;
+    return { sesuai: gabungan.length === 0, peringatan: gabungan, jumlahKritis, jumlahPeringatan };
+  }
+
   globalThis.JKLib = {
     normal,
     mirip,
@@ -1468,5 +1623,9 @@
     statusSinkronRealisasi,
     statusSinkronRencana,
     ringkasSinkronDropdownRhk,
+    BATAS_KARAKTER_PORTAL,
+    adalahHurufBesarSemua,
+    periksaFormatTeksPortal,
+    periksaFormatLogPortal,
   };
 })();
