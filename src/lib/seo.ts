@@ -190,10 +190,12 @@ export function jsonLdArtikel({
   judul,
   deskripsi,
   jalur,
+  diperbarui,
 }: {
   judul: string;
   deskripsi: string;
   jalur: string;
+  diperbarui?: string;
 }): Record<string, unknown> {
   const url = urlPublik(jalur);
   const sameAs = daftarSameAs();
@@ -205,6 +207,7 @@ export function jsonLdArtikel({
     inLanguage: "id-ID",
     url,
     mainEntityOfPage: url,
+    ...(diperbarui ? { dateModified: diperbarui } : {}),
     author: {
       "@type": "Organization",
       name: "Jejak Kinerja",

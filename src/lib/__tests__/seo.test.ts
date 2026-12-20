@@ -121,9 +121,18 @@ describe("helper SEO & metadata terstruktur", () => {
       judul: "Memulai",
       deskripsi: "Ringkas",
       jalur: "/bantuan/01-memulai",
+      diperbarui: "2026-12-19",
     });
     expect(artikel["@type"]).toBe("Article");
     expect(artikel.url).toBe(urlPublik("/bantuan/01-memulai"));
+    expect(artikel.dateModified).toBe("2026-12-19");
+
+    const artikelTanpaTanggal = jsonLdArtikel({
+      judul: "Memulai",
+      deskripsi: "Ringkas",
+      jalur: "/bantuan/01-memulai",
+    });
+    expect(artikelTanpaTanggal).not.toHaveProperty("dateModified");
 
     const glosarium = jsonLdGlosarium(DAFTAR_ISTILAH.slice(0, 2));
     expect(glosarium["@type"]).toBe("DefinedTermSet");
@@ -200,6 +209,9 @@ describe("helper SEO & metadata terstruktur", () => {
     );
     expect(urls).toContain(urlPublik("/fitur/telegram"));
     expect(urls).toContain(urlPublik("/fitur/mcp"));
+    expect(urls).toContain(urlPublik("/bantuan/19-panduan-realisasi-tw4-tutup-tahun-2026"));
+    expect(urls).toContain(urlPublik("/bantuan/20-panduan-rencana-skp-2027"));
+    expect(urls).toContain(urlPublik("/bantuan/21-panduan-ekinerja-dosen-triwulan"));
     for (const a of daftarArtikel()) {
       expect(urls).toContain(urlPublik(`/bantuan/${a.slug}`));
     }
@@ -247,6 +259,9 @@ describe("helper SEO & metadata terstruktur", () => {
     expect(teks).toContain("11-contoh-log-harian-skp");
     expect(teks).toContain("12-panduan-narasi-realisasi-triwulan");
     expect(teks).toContain("13-bukti-dukung-skp-google-drive");
+    expect(teks).toContain("19-panduan-realisasi-tw4-tutup-tahun-2026");
+    expect(teks).toContain("20-panduan-rencana-skp-2027");
+    expect(teks).toContain("21-panduan-ekinerja-dosen-triwulan");
     expect(teks).toContain("/sitemap.xml");
     expect(teks).toContain("/api/mcp");
     expect(teks).toContain("OAuth 2.1");

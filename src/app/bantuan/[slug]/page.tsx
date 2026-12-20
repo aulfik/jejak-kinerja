@@ -50,8 +50,14 @@ export default async function HalamanArtikel({ params }: { params: Promise<{ slu
       judul: a.judul,
       deskripsi: a.ringkasan,
       jalur: `/bantuan/${a.slug}`,
+      diperbarui: a.diperbarui,
     }),
   ];
+  const labelDiperbarui = a.diperbarui
+    ? new Intl.DateTimeFormat("id-ID", { month: "long", year: "numeric", timeZone: "UTC" }).format(
+        new Date(`${a.diperbarui}T00:00:00Z`),
+      )
+    : null;
   if (a.slug === "10-faq") {
     const daftarFaq = ekstrakFaqDariMarkdown(a.isi);
     if (daftarFaq.length > 0) {
@@ -66,7 +72,14 @@ export default async function HalamanArtikel({ params }: { params: Promise<{ slu
       </Link>
       <article className="mt-4">
         <h1 className="text-3xl font-bold tracking-tight text-slate-900">{a.judul}</h1>
-        <p className="mb-6 mt-2 text-[14px] text-slate-600">{a.ringkasan}</p>
+        <p className="mt-2 text-[14px] text-slate-600">{a.ringkasan}</p>
+        {a.diperbarui && labelDiperbarui ? (
+          <p className="mb-6 mt-2 text-[12px] text-slate-500">
+            Diperbarui <time dateTime={a.diperbarui}>{labelDiperbarui}</time>
+          </p>
+        ) : (
+          <div className="mb-6" />
+        )}
         <Markdown blok={uraiMarkdown(a.isi)} />
       </article>
       {terkait.length > 0 && (

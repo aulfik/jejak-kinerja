@@ -16,10 +16,12 @@ const KATEGORI_ARTIKEL: Record<string, KategoriBantuan> = {
   "02-impor-rencana-skp": "mulai",
   "08-pergantian-tahun": "mulai",
   "14-pohon-kinerja-dan-arsip": "mulai",
+  "20-panduan-rencana-skp-2027": "mulai",
   "03-mencatat-kegiatan": "log",
   "04-log-dan-salin-berurutan": "log",
   "05-realisasi": "log",
   "15-impor-log-dan-petakan-rhk": "log",
+  "19-panduan-realisasi-tw4-tutup-tahun-2026": "log",
   "07-ekstensi-portal": "ekstensi",
   "13-bukti-dukung-skp-google-drive": "ekstensi",
   "16-integrasi-telegram-drive-mcp": "ekstensi",
@@ -30,12 +32,14 @@ const KATEGORI_ARTIKEL: Record<string, KategoriBantuan> = {
   "11-contoh-log-harian-skp": "akun",
   "12-panduan-narasi-realisasi-triwulan": "akun",
   "17-pengaturan-asisten-dan-byok": "akun",
+  "21-panduan-ekinerja-dosen-triwulan": "akun",
 };
 
 export type Artikel = {
   slug: string;
   judul: string;
   ringkasan: string;
+  diperbarui?: string;
   kategori: KategoriBantuan;
   isi: string;
   teks: string;
@@ -51,10 +55,14 @@ export function daftarArtikel(): Artikel[] {
     .map((f) => {
       const slug = f.replace(/\.md$/, "");
       const { data, isi } = bacaFrontmatter(readFileSync(path.join(FOLDER(), f), "utf8"));
+      const diperbarui = typeof data.diperbarui === "string" && /^\d{4}-\d{2}-\d{2}$/.test(data.diperbarui.trim())
+        ? data.diperbarui.trim()
+        : undefined;
       return {
         slug,
         judul: String(data.judul ?? f),
         ringkasan: String(data.ringkasan ?? ""),
+        ...(diperbarui ? { diperbarui } : {}),
         kategori: KATEGORI_ARTIKEL[slug] ?? "akun",
         isi,
         teks: teksPolos(isi),
@@ -74,17 +82,20 @@ const PETA_TERKAIT: Record<string, readonly string[]> = {
   "05-realisasi": ["12-panduan-narasi-realisasi-triwulan", "14-pohon-kinerja-dan-arsip", "/fitur/realisasi"],
   "06-kredit-dan-paket": ["17-pengaturan-asisten-dan-byok", "07-ekstensi-portal", "/fitur"],
   "07-ekstensi-portal": ["04-log-dan-salin-berurutan", "16-integrasi-telegram-drive-mcp", "/fitur/ekstensi"],
-  "08-pergantian-tahun": ["02-impor-rencana-skp", "15-impor-log-dan-petakan-rhk", "14-pohon-kinerja-dan-arsip"],
+  "08-pergantian-tahun": ["20-panduan-rencana-skp-2027", "02-impor-rencana-skp", "14-pohon-kinerja-dan-arsip"],
   "09-privasi-data": ["13-bukti-dukung-skp-google-drive", "17-pengaturan-asisten-dan-byok", "/privasi"],
   "10-faq": ["01-memulai", "06-kredit-dan-paket", "/bantuan/istilah"],
   "11-contoh-log-harian-skp": ["03-mencatat-kegiatan", "12-panduan-narasi-realisasi-triwulan", "/fitur/catat"],
-  "12-panduan-narasi-realisasi-triwulan": ["05-realisasi", "13-bukti-dukung-skp-google-drive", "/fitur/realisasi"],
+  "12-panduan-narasi-realisasi-triwulan": ["19-panduan-realisasi-tw4-tutup-tahun-2026", "05-realisasi", "13-bukti-dukung-skp-google-drive"],
   "13-bukti-dukung-skp-google-drive": ["16-integrasi-telegram-drive-mcp", "09-privasi-data", "/bantuan/istilah"],
   "14-pohon-kinerja-dan-arsip": ["02-impor-rencana-skp", "05-realisasi", "08-pergantian-tahun"],
   "15-impor-log-dan-petakan-rhk": ["04-log-dan-salin-berurutan", "02-impor-rencana-skp", "08-pergantian-tahun"],
   "16-integrasi-telegram-drive-mcp": ["18-panduan-mcp-asisten-ai", "/fitur/mcp", "07-ekstensi-portal"],
   "17-pengaturan-asisten-dan-byok": ["03-mencatat-kegiatan", "06-kredit-dan-paket", "09-privasi-data"],
   "18-panduan-mcp-asisten-ai": ["16-integrasi-telegram-drive-mcp", "/fitur/mcp", "17-pengaturan-asisten-dan-byok"],
+  "19-panduan-realisasi-tw4-tutup-tahun-2026": ["12-panduan-narasi-realisasi-triwulan", "05-realisasi", "14-pohon-kinerja-dan-arsip"],
+  "20-panduan-rencana-skp-2027": ["02-impor-rencana-skp", "08-pergantian-tahun", "13-bukti-dukung-skp-google-drive"],
+  "21-panduan-ekinerja-dosen-triwulan": ["11-contoh-log-harian-skp", "12-panduan-narasi-realisasi-triwulan", "07-ekstensi-portal"],
 };
 
 const TAUTAN_STATIS: Record<string, TautanTerkait> = {

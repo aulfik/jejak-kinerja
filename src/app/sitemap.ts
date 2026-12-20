@@ -6,6 +6,7 @@ import { urlPublik } from "@/lib/seo";
 export default function sitemap(): MetadataRoute.Sitemap {
   const artikel = daftarArtikel().map((a) => ({
     url: urlPublik(`/bantuan/${a.slug}`),
+    ...(a.diperbarui ? { lastModified: new Date(`${a.diperbarui}T00:00:00Z`) } : {}),
     changeFrequency: "monthly" as const,
     priority: 0.7,
   }));

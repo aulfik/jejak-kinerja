@@ -1,6 +1,7 @@
 ---
 judul: Panduan menyusun narasi realisasi SKP triwulan
 ringkasan: Cara merangkum log harian menjadi narasi realisasi per RHK untuk TW1 sampai TW4 dan Tahunan lengkap dengan bukti dukung.
+diperbarui: 2026-12-19
 ---
 Setiap akhir triwulan (TW1 sampai TW4) dan akhir tahun anggaran, pegawai ASN mengisi capaian realisasi pada tiap RHK di portal e-Kinerja. Narasi realisasi merangkum kumpulan log harian pada periode itu menjadi laporan padat. Setiap klaim mengacu ke indikator kinerja individu (IKI).
 
@@ -28,7 +29,8 @@ Sebelum menekan Simpan di portal e-Kinerja, periksa empat hal ini pada draf real
 
 - Pastikan semua log triwulan sudah disetujui. Jangan biarkan ada log tertinggal di status menunggu RHK.
 - Gunakan saringan **Duplikat** dan **Tanpa Bukti** di [Log Harian](/log) supaya hitungan volume tetap akurat.
+- Periksa panel **Audit Konsistensi** di halaman [Realisasi](/realisasi) untuk melihat kecocokan target, narasi realisasi, bukti dukung di log, dan tindak lanjut umpan balik atasan sebelum menyalin.
 - Jika belum ada kegiatan untuk suatu RHK pada triwulan berjalan, kosongkan atau beri keterangan belum ada pelaksanaan tanpa mengarang capaian.
 - Cocokkan daftar bukti pada narasi dengan berkas di [Menyiapkan bukti dukung SKP dan tautan Google Drive](/bantuan/13-bukti-dukung-skp-google-drive).
 
-> Jejak Kinerja menyusun draf narasi langsung dari catatan log Anda melalui [Fitur Realisasi](/fitur/realisasi). Baca langkah pemakaiannya di [Menyusun realisasi triwulan dan tahunan](/bantuan/05-realisasi) serta definisi periode triwulan di [Daftar Istilah Kinerja](/bantuan/istilah).
+> Jejak Kinerja menyusun draf narasi langsung dari catatan log Anda melalui [Fitur Realisasi](/fitur/realisasi). Baca langkah pemakaiannya di [Menyusun realisasi triwulan dan tahunan](/bantuan/05-realisasi), langkah tutup tahun di [Panduan realisasi TW4 dan tutup tahun SKP 2026](/bantuan/19-panduan-realisasi-tw4-tutup-tahun-2026), serta definisi periode triwulan di [Daftar Istilah Kinerja](/bantuan/istilah).
