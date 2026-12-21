@@ -6,8 +6,10 @@ import { bersihkanEventPostHog, pasangPengirimAnalitik } from "./lib/analitik";
 // Inisialisasi Sentry di browser. Tanpa NEXT_PUBLIC_SENTRY_DSN, SDK non-aktif.
 Sentry.init(opsiSentry(process.env.NEXT_PUBLIC_SENTRY_DSN));
 
-// Inisialisasi PostHog (analytics produk). Tanpa NEXT_PUBLIC_POSTHOG_KEY tidak ada yang dikirim.
-const kunciPostHog = process.env.NEXT_PUBLIC_POSTHOG_KEY?.trim();
+// Inisialisasi PostHog (analytics produk). Tanpa project token tidak ada yang dikirim.
+const kunciPostHog = (
+  process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN ?? process.env.NEXT_PUBLIC_POSTHOG_KEY
+)?.trim();
 if (kunciPostHog) {
   posthog.init(kunciPostHog, {
     api_host: process.env.NEXT_PUBLIC_POSTHOG_HOST?.trim() || "https://us.i.posthog.com",
