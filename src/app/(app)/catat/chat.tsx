@@ -25,6 +25,7 @@ import { mundurHari } from "@/lib/periode";
 import { ambilContohCatat } from "@/lib/contoh-catat";
 import type { RumpunPeran } from "@/lib/peran-pengguna";
 import { deteksiDataSensitif, formatRingkasRedaksi } from "@/lib/privasi";
+import { catat } from "@/lib/analitik";
 import { tahunDari } from "@/lib/tahun";
 import type { UsulanLog } from "@/lib/usulan-log";
 
@@ -1222,6 +1223,11 @@ function KartuEntri(props: {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.galat ?? "Gagal menyimpan.");
+      catat("log_dibuat", {
+        hari_libur: e.isHoliday,
+        punya_rhk: !e.isHoliday && Boolean(rhkSah),
+        dengan_bukti: bukti.trim().length > 0,
+      });
       props.onTersimpan(json.id);
     } catch (err) {
       setGalat(err instanceof Error ? err.message : "Gagal menyimpan.");

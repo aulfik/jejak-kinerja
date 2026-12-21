@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import {
   cocokkanPaketMayar,
   deteksiTargetWebhookMayar,
@@ -8,6 +8,7 @@ import {
   verifikasiInvoiceMayarTerbayar,
   verifikasiTokenMayar,
 } from "@/lib/mayar";
+import { catatPembayaranSukses, kunciPostHog } from "@/lib/analitik-server";
 import { serviceSupabase } from "@/lib/supabase/service";
 
 function upstreamUrlForTarget(target: Exclude<TargetWebhookMayar, "jejak-kinerja">): string {
@@ -178,6 +179,14 @@ export async function POST(request: Request) {
     paket: paket.nama,
     nominal: nominalTercatat,
   });
+
+  // Analitik konversi paket: kirim setelah respons, tanpa menahan pembayaran dan tanpa PII pembeli.
+  if (kunciPostHog() && hasil.status !== "duplikat") {
+    after(async () => {
+      await catatPembayaranSukses({ paket: paket.nama, kredit: paket.kredit, referensi });
+    });
+  }
+
   return NextResponse.json({
     ok: true,
     status: hasil.status ?? "tercatat",

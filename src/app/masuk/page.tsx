@@ -5,6 +5,7 @@ import { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { LogoJejakKinerja } from "@/components/logo";
 import { tujuanNextAman } from "@/lib/mcp-oauth";
+import { catat } from "@/lib/analitik";
 
 function FormMasuk() {
   const router = useRouter();
@@ -67,6 +68,8 @@ function FormMasuk() {
       setPesan(json?.galat ?? "Kode salah atau sudah kedaluwarsa.");
       return;
     }
+    // Akun baru dibuat otomatis saat pertama kali masuk; server menandainya lewat `baru`.
+    if (json?.baru) catat("daftar_berhasil", { metode: "email" });
     router.replace(nextAman);
     router.refresh();
   }

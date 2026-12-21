@@ -59,6 +59,30 @@ SENTRY_PROJECT=
 
 Buat project Sentry (platform **Next.js**), salin DSN dari *Project Settings → Client Keys*, lalu isi `.env.local` (jangan di-commit). Privasi otomatis: NIP/NIK/email/HP/NPWP disamarkan dan token/sandi/OTP/authorization/cookie dibuang sebelum event dikirim (lihat `src/lib/sentry-privasi.ts`).
 
+### Analytics produk (opsional)
+
+PostHog dipakai untuk web analytics dan funnel event produk. Tanpa kunci, analytics non-aktif (no-op) dan aplikasi berjalan normal.
+
+```bash
+# .env.local
+NEXT_PUBLIC_POSTHOG_KEY=        # Project API Key (phc_...) dari PostHog
+NEXT_PUBLIC_POSTHOG_HOST=https://us.i.posthog.com
+```
+
+Buat project PostHog, salin *Project API Key* dari *Project Settings*, lalu isi `.env.local` (jangan di-commit). Event yang dikirim (`src/lib/analitik.ts`):
+
+| Event | Kapan | Properti |
+|---|---|---|
+| `demo_dibuka` | Halaman demo dibuka | `utm_source`, `utm_medium`, `utm_campaign` (bila ada di URL) |
+| `daftar_berhasil` | Akun baru aktif lewat kode email | `metode` |
+| `log_dibuat` | Log harian disetujui & tersimpan | `hari_libur`, `punya_rhk`, `dengan_bukti` |
+| `rencana_skp_diimpor` | Rencana SKP hasil impor disimpan | `jumlah_rhk`, `tahun` |
+| `pembayaran_sukses` | Webhook pembayaran menambah kredit | `paket`, `kredit` |
+
+Privasi: `person_profiles: "identified_only"` (aplikasi tidak pernah memanggil `identify`), session recording dimatikan, dan setiap event dibersihkan dari NIP/NIK/NPWP/email/HP/nama serta kredensial sebelum dikirim; parameter URL selain `utm_*` juga dibuang. Disarankan mematikan *GeoIP* di pengaturan project PostHog.
+
+Melihat data: buka PostHog → *Product analytics* → buat insight *Funnels* dengan urutan `demo_dibuka` → `daftar_berhasil` → (`log_dibuat` atau `rencana_skp_diimpor`) → `pembayaran_sukses`; pecah `demo_dibuka` per `utm_source` untuk mengukur CTR konten per kanal.
+
 ---
 
 ## Daftar Perintah Penting

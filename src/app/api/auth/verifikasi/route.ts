@@ -37,7 +37,7 @@ export async function POST(request: Request) {
 
   try {
     const supabase = await createClient();
-    const { error } = await supabase.auth.verifyOtp({
+    const { data, error } = await supabase.auth.verifyOtp({
       email: emailNormal,
       token: body.data.token,
       type: "email",
@@ -47,7 +47,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ galat: "Kode salah atau sudah kedaluwarsa." }, { status: 400 });
     }
 
-    return NextResponse.json({ ok: true });
+    // Akun baru dibuat otomatis saat OTP pertama; tandai untuk analitik pendaftaran.
+    const dibuatPada = data.user?.created_at ? new Date(data.user.created_at).getTime() : NaN;
+    const baru = Number.isFinite(dibuatPada) && Date.now() - dibuatPada < 10 * 60_000;
+
+    return NextResponse.json({ ok: true, baru });
   } finally {
     slotEmail.lepas();
     slotIp.lepas();

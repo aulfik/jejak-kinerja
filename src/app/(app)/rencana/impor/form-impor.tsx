@@ -15,6 +15,7 @@ import {
   type IsianMetadataDraf,
 } from "@/lib/draf-impor";
 import { COOKIE_TAHUN } from "@/lib/tata-letak";
+import { catat } from "@/lib/analitik";
 import { PanelChat, type RiwayatChat } from "@/components/panel-chat";
 import { Progres } from "@/components/progres";
 import { bacaResponSseAtauJson } from "@/lib/sse-klien";
@@ -163,6 +164,10 @@ export function FormImpor({ userId = null }: { userId?: string | null }) {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.galat ?? "Gagal menyimpan.");
+      catat("rencana_skp_diimpor", {
+        jumlah_rhk: draf.rhk.length,
+        tahun: draf.tahun ?? undefined,
+      });
       hapusDrafImporLokal(userId);
       setDrafLokal(null);
       setBelumDisimpanDraf(false);
