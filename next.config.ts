@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs/config";
 
 const isDev = process.env.NODE_ENV !== "production";
 const isLocalHttpApp = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(process.env.APP_URL || "");
@@ -16,11 +17,14 @@ function asalUrl(nilai: string | undefined): string | null {
 }
 
 const supabaseOrigin = asalUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
+// Event browser Sentry dikirim langsung ke ingest DSN; izinkan origin itu di CSP.
+const sentryOrigin = asalUrl(process.env.NEXT_PUBLIC_SENTRY_DSN || process.env.SENTRY_DSN);
 const connectSrc = Array.from(
   new Set([
     "'self'",
     "https://*.supabase.co",
     ...(supabaseOrigin && !supabaseOrigin.endsWith(".supabase.co") ? [supabaseOrigin] : []),
+    ...(sentryOrigin ? [sentryOrigin] : []),
     ...(drivePickerAktif ? ["https://apis.google.com", "https://*.googleapis.com"] : []),
     ...(isDev ? ["http://127.0.0.1:*", "http://localhost:*"] : []),
   ]),
@@ -79,4 +83,20 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default withSentryConfig(nextConfig, {
+  // Source map hanya diunggah bila ketiga nilai tersedia; tanpa itu build tetap normal.
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  sourcemaps: {
+    disable: !(
+      process.env.SENTRY_AUTH_TOKEN &&
+      process.env.SENTRY_ORG &&
+      process.env.SENTRY_PROJECT
+    ),
+  },
+  telemetry: false,
+  widenClientFileUpload: false,
+  silent: !process.env.CI,
+  // tunnelRoute sengaja tidak dipakai: event browser dikirim langsung ke ingest Sentry.
+});

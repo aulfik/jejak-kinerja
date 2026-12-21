@@ -43,6 +43,22 @@ npm run dev                 # Buka http://localhost:3000
 
 Kotak surat OTP email lokal tersedia di Mailpit (`http://127.0.0.1:54324`), dan dashboard database di Supabase Studio (`http://127.0.0.1:54323`).
 
+### Monitoring error (opsional)
+
+Sentry dipakai untuk error tracking dan performance. Tanpa DSN, SDK non-aktif dan aplikasi berjalan normal.
+
+```bash
+# .env.local
+NEXT_PUBLIC_SENTRY_DSN=   # DSN klien (browser)
+SENTRY_DSN=              # DSN server/edge (boleh sama dengan di atas)
+# Opsional, untuk unggah source map saat build:
+SENTRY_AUTH_TOKEN=
+SENTRY_ORG=
+SENTRY_PROJECT=
+```
+
+Buat project Sentry (platform **Next.js**), salin DSN dari *Project Settings → Client Keys*, lalu isi `.env.local` (jangan di-commit). Privasi otomatis: NIP/NIK/email/HP/NPWP disamarkan dan token/sandi/OTP/authorization/cookie dibuang sebelum event dikirim (lihat `src/lib/sentry-privasi.ts`).
+
 ---
 
 ## Daftar Perintah Penting
