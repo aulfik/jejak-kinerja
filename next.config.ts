@@ -94,7 +94,7 @@ export default withSentryConfig(nextConfig, {
   project: process.env.SENTRY_PROJECT,
   authToken: process.env.SENTRY_AUTH_TOKEN,
   sourcemaps: {
-    disable: !(
+    upload: Boolean(
       process.env.SENTRY_AUTH_TOKEN &&
       process.env.SENTRY_ORG &&
       process.env.SENTRY_PROJECT
