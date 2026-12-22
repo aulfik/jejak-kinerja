@@ -1,4 +1,5 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { SUPPORTED_PROTOCOL_VERSIONS } from "@modelcontextprotocol/sdk/types.js";
 import { NextResponse } from "next/server";
 import { asalPublik } from "@/lib/asal";
 import { verifikasiTokenMcp } from "@/lib/mcp-auth";
@@ -112,6 +113,25 @@ async function tanganiMcp(request: Request): Promise<Response> {
         ...corsHeaders,
         "WWW-Authenticate": `Bearer realm="jejak-kinerja-mcp", resource_metadata="${resourceMeta}"`,
       },
+    );
+  }
+
+  // Tolak versi protokol MCP yang tidak didukung dengan 400 JSON-RPC yang rapi.
+  // Tanpa ini, SDK melempar error di dalam transport sehingga tercatat sebagai
+  // isu "unhandled" oleh auto-instrumentasi MCP di Sentry.
+  const versiProtokol = request.headers.get("mcp-protocol-version");
+  if (versiProtokol && !(SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(versiProtokol)) {
+    return responsJsonRpc(
+      {
+        jsonrpc: "2.0",
+        error: {
+          code: -32000,
+          message: `Versi protokol MCP tidak didukung: ${versiProtokol} (didukung: ${SUPPORTED_PROTOCOL_VERSIONS.join(", ")}).`,
+        },
+        id: null,
+      },
+      400,
+      corsHeaders,
     );
   }
 

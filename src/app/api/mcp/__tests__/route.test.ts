@@ -13,7 +13,7 @@ vi.mock("@/lib/mcp-server", () => ({
   buatServerMcp: buatServerMcpMock,
 }));
 
-import { DELETE, GET } from "../route";
+import { DELETE, GET, POST } from "../route";
 
 describe("GET dan DELETE /api/mcp (server MCP stateless)", () => {
   beforeEach(() => {
@@ -112,5 +112,35 @@ describe("GET dan DELETE /api/mcp (server MCP stateless)", () => {
       id: null,
     });
     expect(verifikasiTokenMcpMock).not.toHaveBeenCalled();
+  });
+
+  it("POST dengan versi protokol MCP tak didukung ditolak 400 JSON-RPC sebelum server dibuat", async () => {
+    verifikasiTokenMcpMock.mockResolvedValue({
+      ok: true,
+      userId: "u1",
+      tokenId: "t1",
+      scope: "mcp",
+      nama: "uji",
+      supabase: {},
+    });
+    const req = new Request("https://jejakkinerja.id/api/mcp", {
+      method: "POST",
+      headers: {
+        "mcp-protocol-version": "2026-07-28",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(400);
+    const json = await res.json();
+    expect(json).toMatchObject({
+      jsonrpc: "2.0",
+      error: { code: -32000 },
+      id: null,
+    });
+    expect(String(json.error.message)).toContain("2026-07-28");
+    expect(buatServerMcpMock).not.toHaveBeenCalled();
   });
 });
