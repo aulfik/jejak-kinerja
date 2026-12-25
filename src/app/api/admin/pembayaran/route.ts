@@ -11,7 +11,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ galat: masukan.error.issues[0]?.message || "Isian pembayaran tidak valid." }, { status: 400 });
   }
 
-  const { email, paket, kredit, nominal, metode, referensi } = masukan.data;
+  const { email, paket, kredit, nominal, metode, referensi, idempotencyKey } = masukan.data;
   const { data, error } = await auth.supabase.rpc("panel_admin_catat_pembayaran", {
     p_email: email,
     p_paket: paket,
@@ -19,10 +19,18 @@ export async function POST(request: Request) {
     p_nominal: nominal,
     p_metode: metode,
     p_referensi: referensi ?? null,
+    p_idempotency_key: idempotencyKey ?? null,
   });
 
   if (error) {
     const tidakAda = /tidak ditemukan/i.test(error.message);
+    const duplikat = error.code === "23505" || /duplicate key/i.test(error.message);
+    if (duplikat) {
+      return NextResponse.json(
+        { galat: "Pembayaran dengan referensi atau kunci idempotensi ini sudah pernah dicatat." },
+        { status: 409 },
+      );
+    }
     return NextResponse.json(
       { galat: tidakAda ? `Pengguna ${email} tidak ditemukan.` : "Gagal mencatat pembayaran." },
       { status: tidakAda ? 404 : 500 },

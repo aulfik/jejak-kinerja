@@ -94,7 +94,12 @@ export async function POST(request: Request) {
     ? new Date(Date.now() + parsed.data.hariBerlaku * 86_400_000).toISOString()
     : null;
 
-  const { data, error } = await supabase
+  const klienService = serviceSupabase();
+  if (!klienService) {
+    return NextResponse.json({ galat: "Layanan token MCP belum dikonfigurasi di server." }, { status: 503 });
+  }
+
+  const { data, error } = await klienService
     .from("mcp_token")
     .insert({
       user_id: user.id,
@@ -143,7 +148,10 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ ok: true });
   }
 
-  const klienService = serviceSupabase() ?? supabase;
+  const klienService = serviceSupabase();
+  if (!klienService) {
+    return NextResponse.json({ galat: "Layanan token MCP belum dikonfigurasi di server." }, { status: 503 });
+  }
   const { error } = await klienService
     .from("mcp_token")
     .update({ revoked_at: new Date().toISOString() })

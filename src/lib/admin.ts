@@ -25,6 +25,7 @@ export const SkemaCatatPembayaran = z.object({
     .optional()
     .nullable()
     .transform((v) => (v ? v : null)),
+  idempotencyKey: z.string().trim().min(8).max(120).optional(),
 });
 
 export const SkemaKoreksiKredit = z.object({
@@ -36,6 +37,7 @@ export const SkemaKoreksiKredit = z.object({
     .max(1_000_000)
     .refine((n) => n !== 0, "Jumlah koreksi tidak boleh nol."),
   keterangan: z.string().trim().min(3, "Keterangan minimal 3 karakter.").max(200),
+  idempotencyKey: z.string().trim().min(8).max(120).optional(),
 });
 
 export function bersihkanCariAdmin(s?: string | null): string {

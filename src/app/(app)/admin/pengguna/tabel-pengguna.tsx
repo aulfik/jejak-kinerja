@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Tag, inputClass } from "@/components/notion/ui";
 import type { BarisPenggunaAdmin } from "@/lib/admin";
@@ -24,6 +24,8 @@ export function TabelPenggunaAdmin({ pengguna }: { pengguna: BarisPenggunaAdmin[
   const [sibuk, setSibuk] = useState(false);
   const [galat, setGalat] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const kunciIdemRef = useRef<string | null>(null);
+  const sidikRef = useRef<string>("");
 
   async function kirimKoreksi(e: React.FormEvent) {
     e.preventDefault();
@@ -32,6 +34,11 @@ export function TabelPenggunaAdmin({ pengguna }: { pengguna: BarisPenggunaAdmin[
     setGalat(null);
     setStatus(null);
     try {
+      const sidik = `${targetEmail.toLowerCase()}|${jumlah}|${keterangan.trim()}`;
+      if (!kunciIdemRef.current || sidikRef.current !== sidik) {
+        kunciIdemRef.current = crypto.randomUUID();
+        sidikRef.current = sidik;
+      }
       const res = await fetch("/api/admin/kredit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -39,11 +46,14 @@ export function TabelPenggunaAdmin({ pengguna }: { pengguna: BarisPenggunaAdmin[
           email: targetEmail,
           jumlah: Number(jumlah),
           keterangan,
+          idempotencyKey: kunciIdemRef.current,
         }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.galat ?? "Gagal mengoreksi kredit.");
       setStatus(`Saldo ${targetEmail} diperbarui menjadi ${Number(json.saldo ?? 0).toLocaleString("id-ID")} kredit.`);
+      kunciIdemRef.current = null;
+      sidikRef.current = "";
       setTargetEmail(null);
       setKeterangan("");
       router.refresh();

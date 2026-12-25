@@ -18,7 +18,11 @@ function cocokAllowlistEnv(email: string): boolean {
   return daftar.length === 0 || daftar.includes(email.toLowerCase());
 }
 
-/** Cek apakah pengguna masuk terdaftar sebagai admin (verifikasi DB via RPC + env ADMIN_EMAILS opsional). */
+/**
+ * Cek apakah pengguna masuk terdaftar sebagai admin.
+ * `public.admin_users` adalah sumber kebenaran tunggal pencabutan akses admin di lapisan database/PostgREST.
+ * Env `ADMIN_EMAILS` hanya menjadi lapis allowlist tambahan di Next.js; untuk mencabut akses penuh, hapus baris di `public.admin_users`.
+ */
 export const adalahAdminCached = cache(async (): Promise<boolean> => {
   const user = await ambilUserCached();
   if (!user?.email || !cocokAllowlistEnv(user.email)) return false;

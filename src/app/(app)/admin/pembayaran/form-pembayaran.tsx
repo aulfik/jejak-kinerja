@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, inputClass, selectClass } from "@/components/notion/ui";
 import { LABEL_METODE_BAYAR, METODE_BAYAR, type MetodeBayar } from "@/lib/admin";
@@ -18,6 +18,8 @@ export function FormPembayaranAdmin() {
   const [sibuk, setSibuk] = useState(false);
   const [galat, setGalat] = useState<string | null>(null);
   const [sukses, setSukses] = useState<string | null>(null);
+  const kunciIdemRef = useRef<string | null>(null);
+  const sidikRef = useRef<string>("");
 
   function ubahPaketPreset(nama: string) {
     setPilihanPaket(nama);
@@ -37,6 +39,11 @@ export function FormPembayaranAdmin() {
     setGalat(null);
     setSukses(null);
     try {
+      const sidik = `${email.trim().toLowerCase()}|${paket.trim()}|${kredit}|${nominal}|${metode}|${referensi.trim()}`;
+      if (!kunciIdemRef.current || sidikRef.current !== sidik) {
+        kunciIdemRef.current = crypto.randomUUID();
+        sidikRef.current = sidik;
+      }
       const res = await fetch("/api/admin/pembayaran", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -47,6 +54,7 @@ export function FormPembayaranAdmin() {
           nominal: Number(nominal),
           metode,
           referensi: referensi.trim() || null,
+          idempotencyKey: kunciIdemRef.current,
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -54,6 +62,8 @@ export function FormPembayaranAdmin() {
       setSukses(
         `Tercatat kuitansi ${json.nomor}: saldo ${email} kini ${Number(json.saldo ?? 0).toLocaleString("id-ID")} kredit.`,
       );
+      kunciIdemRef.current = null;
+      sidikRef.current = "";
       setReferensi("");
       router.refresh();
     } catch (err) {

@@ -74,6 +74,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ galat: rhk.galat }, { status: 400 });
     }
 
+    const kunciIdem = `ext:${pesanId}:${indeks}`;
     const { data: log, error: errInsert } = await supabase
       .from("logs")
       .insert({
@@ -88,9 +89,33 @@ export async function POST(request: Request) {
         dokumen_pendukung: entri.dokumenPendukung ?? [],
         is_holiday: entri.isHoliday,
         sumber_chat_id: pesanId,
+        idempotency_key: kunciIdem,
       })
       .select("id, tanggal, rhk_id, menunggu_rhk, nama_aktivitas")
       .single();
+
+    if (errInsert?.code === "23505") {
+      const { data: sudahAda } = await supabase
+        .from("logs")
+        .select("id, tanggal, rhk_id, menunggu_rhk, nama_aktivitas")
+        .eq("user_id", user.id)
+        .eq("idempotency_key", kunciIdem)
+        .maybeSingle();
+      if (sudahAda) {
+        const tersimpanBaru = { ...(draf.tersimpan ?? {}), [indeks]: sudahAda.id as string };
+        await supabase
+          .from("chat_messages")
+          .update({ draf: { ...draf, tersimpan: tersimpanBaru } })
+          .eq("id", pesanId)
+          .eq("user_id", user.id);
+        return NextResponse.json({
+          ok: true,
+          duplikat: true,
+          logId: sudahAda.id,
+          log: sudahAda,
+        });
+      }
+    }
 
     if (errInsert || !log) {
       return NextResponse.json({ galat: "Gagal menyimpan log kegiatan." }, { status: 500 });
