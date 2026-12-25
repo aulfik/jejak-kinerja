@@ -53,6 +53,26 @@ describe("format pesan notifikasi Sentry", () => {
     expect(pesan).toContain("https://jejak-kinerja.sentry.io/issues/1/");
   });
 
+  it("merangkum resource error (event error baru) dengan judul dan tautan", () => {
+    const pesan = formatPesanSentry(
+      {
+        action: "created",
+        data: {
+          error: {
+            event_id: "abc123def456",
+            title: "Error: Uji ketiga",
+            web_url: "https://sentry.io/e/4/",
+            metadata: { type: "Error", value: "Uji ketiga" },
+          },
+        },
+      },
+      "error",
+    );
+    expect(pesan).toContain("🐞");
+    expect(pesan).toContain("Uji ketiga");
+    expect(pesan).toContain("https://sentry.io/e/4/");
+  });
+
   it("merangkum event_alert dengan nama aturan dan tautan event", () => {
     const pesan = formatPesanSentry(
       {

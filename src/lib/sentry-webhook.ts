@@ -77,6 +77,25 @@ export function formatPesanSentry(payload: unknown, resource: string | null): st
     );
   }
 
+  if (res === "error") {
+    const err = objek(data?.error);
+    if (!err) return null;
+    const metadata = objek(err.metadata);
+    const judul = teks(err.title) ?? teks(metadata?.value) ?? "Error baru";
+    const url = teks(err.web_url) ?? teks(err.url);
+    const eventId = teks(err.event_id);
+    return potongPesanSentry(
+      [
+        "🐞 Sentry · error baru",
+        judul,
+        eventId ? `event ${eventId.slice(0, 8)}` : null,
+        url,
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    );
+  }
+
   if (res === "event_alert") {
     const event = objek(data?.event);
     const aturan = teks(data?.triggered_rule);
