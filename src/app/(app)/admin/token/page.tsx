@@ -1,4 +1,6 @@
+import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/notion/ui";
+import { adalahAdminCached } from "@/lib/admin-server";
 import { ambilRiwayatCronAdmin } from "@/lib/cron-server";
 import {
   ambilDataTokenAdmin,
@@ -11,6 +13,9 @@ import { KartuCronAdmin } from "./kartu-cron-admin";
 export const metadata = { title: "Token & Biaya AI · Admin · Jejak Kinerja" };
 
 export default async function HalamanAdminToken() {
+  const admin = await adalahAdminCached();
+  if (!admin) notFound();
+
   const [data, riverAwal, hargaLayananAwal, riwayatCronAwal] = await Promise.all([
     ambilDataTokenAdmin(30),
     ambilSnapshotRiverConsole(),

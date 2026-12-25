@@ -47,24 +47,22 @@ export async function POST() {
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ galat: "Silakan masuk dulu." }, { status: 401 });
 
-  // Hapus kode lama yang belum terpakai agar setiap pengguna hanya memiliki satu kode aktif terbaru.
-  await supabase.from("telegram_kode_tautan").delete().eq("user_id", user.id).is("dipakai_at", null);
-
   const kode = buatKodeTautanTelegram();
-  const berlakuSampai = new Date(Date.now() + 15 * 60 * 1000).toISOString();
-
-  const { error } = await supabase.from("telegram_kode_tautan").insert({
-    kode,
-    user_id: user.id,
-    berlaku_sampai: berlakuSampai,
+  const { data, error } = await supabase.rpc("buat_kode_tautan_telegram", {
+    p_kode: kode,
+    p_berlaku_menit: 15,
   });
 
-  if (error) {
-    console.error("Gagal membuat kode tautan Telegram:", error.message);
+  if (error || !data || typeof data !== "object") {
+    console.error("Gagal membuat kode tautan Telegram:", error?.message ?? "respons kosong");
     return NextResponse.json({ galat: "Gagal membuat kode tautan Telegram." }, { status: 500 });
   }
 
-  return NextResponse.json({ kode, berlakuSampai });
+  const hasil = data as { kode?: string; berlakuSampai?: string };
+  return NextResponse.json({
+    kode: hasil.kode ?? kode,
+    berlakuSampai: hasil.berlakuSampai ?? null,
+  });
 }
 
 export async function PATCH(request: Request) {
