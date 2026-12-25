@@ -138,8 +138,9 @@ export async function POST(request: Request) {
 
   const adminDb = serviceSupabase();
   if (!adminDb) {
+    console.error("[mayar/webhook] SUPABASE_SERVICE_ROLE_KEY belum dikonfigurasi.");
     return NextResponse.json(
-      { galat: "SUPABASE_SERVICE_ROLE_KEY belum dikonfigurasi di server." },
+      { galat: "Layanan belum diaktifkan di server ini." },
       { status: 503 },
     );
   }

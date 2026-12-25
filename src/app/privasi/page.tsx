@@ -20,7 +20,7 @@ export default function HalamanPrivasi() {
         ])}
       />
       <h1 className="text-3xl font-bold tracking-tight text-slate-900 mb-2">Kebijakan Privasi</h1>
-      <p className="text-sm text-slate-600 mb-8">Terakhir diperbarui: 16 Desember 2026</p>
+      <p className="text-sm text-slate-600 mb-8">Terakhir diperbarui: 25 Desember 2026</p>
 
       <div className="space-y-6 text-[14px] leading-relaxed text-slate-700">
         <section className="space-y-2">
@@ -129,6 +129,17 @@ export default function HalamanPrivasi() {
               <li>
                 <strong>Google APIs &amp; Telegram API (opsional):</strong> Aktif hanya bila Anda menautkan Google Drive (
                 <code>drive.file</code>) atau Bot Telegram secara eksplisit.
+              </li>
+              <li>
+                <strong>Sentry:</strong> Pemantauan galat dan kinerja aplikasi tanpa data pribadi (PII) dan kredensial,
+                yang disaring sebelum dikirim.
+              </li>
+              <li>
+                <strong>PostHog:</strong> Analitik produk tanpa rekaman sesi, tanpa autocapture teks bebas, dan dengan
+                pembersihan data pribadi.
+              </li>
+              <li>
+                <strong>Mayar:</strong> Pemrosesan pembayaran dan penerbitan tautan tagihan pembelian paket kredit.
               </li>
             </ul>
           </div>

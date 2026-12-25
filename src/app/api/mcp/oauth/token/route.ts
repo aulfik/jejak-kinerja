@@ -55,8 +55,9 @@ export async function POST(request: Request) {
 
     const service = serviceSupabase();
     if (!service) {
+      console.error("[mcp/oauth/token] SUPABASE_SERVICE_ROLE_KEY belum diatur.");
       return NextResponse.json(
-        { error: "server_error", error_description: "SUPABASE_SERVICE_ROLE_KEY belum diatur." },
+        { error: "server_error", error_description: "Layanan belum diaktifkan di server ini." },
         { status: 503, headers: HEADER_TOKEN },
       );
     }

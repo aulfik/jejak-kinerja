@@ -124,11 +124,12 @@ export async function transkripAudioServer(params: {
 
   const konfig = await resolusiKonfigStt(params.supabase, params.userId);
   if (!konfig) {
+    console.error("[transkrip-server] STT_API_KEY/OPENAI_API_KEY belum dikonfigurasi.");
     return {
       ok: false,
       status: 503,
       galat:
-        "Transkripsi audio server belum aktif. Gunakan tombol mikrofon dikte langsung di Chrome, Edge, atau Safari, atau atur STT_API_KEY di server.",
+        "Transkripsi audio server belum aktif. Gunakan tombol mikrofon dikte langsung di Chrome, Edge, atau Safari.",
     };
   }
 

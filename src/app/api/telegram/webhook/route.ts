@@ -50,8 +50,9 @@ export async function POST(request: Request) {
 
   const supabase = serviceSupabase();
   if (!supabase) {
+    console.error("[telegram/webhook] SUPABASE_SERVICE_ROLE_KEY belum diatur.");
     return NextResponse.json(
-      { galat: "SUPABASE_SERVICE_ROLE_KEY belum diatur untuk memproses webhook Telegram." },
+      { galat: "Layanan belum diaktifkan di server ini." },
       { status: 503 },
     );
   }

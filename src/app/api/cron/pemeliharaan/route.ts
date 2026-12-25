@@ -7,8 +7,9 @@ export const maxDuration = 60;
 async function tanganiCron(request: Request) {
   const secretDiharapkan = process.env.CRON_SECRET?.trim();
   if (!secretDiharapkan) {
+    console.error("[cron/pemeliharaan] CRON_SECRET belum dikonfigurasi.");
     return NextResponse.json(
-      { galat: "CRON_SECRET belum dikonfigurasi di server." },
+      { galat: "Layanan pemeliharaan belum diaktifkan di server ini." },
       { status: 503 },
     );
   }

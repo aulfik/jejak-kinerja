@@ -498,13 +498,14 @@ export async function jalankanPemeliharaanHarian(opsi?: {
   const supabase = serviceSupabase();
 
   if (!supabase) {
+    console.error("[cron-server] SUPABASE_SERVICE_ROLE_KEY belum dikonfigurasi.");
     return {
       ok: false,
       status: "gagal",
       tugas,
       durasiMs: 0,
       ringkasan: { pemicu },
-      galat: "SUPABASE_SERVICE_ROLE_KEY belum dikonfigurasi.",
+      galat: "Layanan pemeliharaan belum diaktifkan di server ini.",
     };
   }
 

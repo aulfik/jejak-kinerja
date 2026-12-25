@@ -41,10 +41,11 @@ export async function verifikasiTokenMcp(headerAuth: string | null): Promise<Has
 
   const supabase = serviceSupabase();
   if (!supabase) {
+    console.error("[mcp-auth] SUPABASE_SERVICE_ROLE_KEY belum diatur.");
     return {
       ok: false,
       status: 503,
-      galat: "Server MCP memerlukan SUPABASE_SERVICE_ROLE_KEY untuk memverifikasi token.",
+      galat: "Layanan MCP belum diaktifkan di server ini.",
     };
   }
 

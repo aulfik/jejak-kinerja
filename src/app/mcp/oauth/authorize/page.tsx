@@ -75,9 +75,10 @@ export default async function HalamanAuthorizeMcp({
 
   const service = serviceSupabase();
   if (!service) {
+    console.error("[mcp/oauth/authorize] SUPABASE_SERVICE_ROLE_KEY belum diatur.");
     return pesanGalatOtorisasi(
       "Layanan OAuth MCP belum siap",
-      "Server belum mengaktifkan SUPABASE_SERVICE_ROLE_KEY untuk memverifikasi klien OAuth.",
+      "Layanan belum diaktifkan di server ini.",
     );
   }
 
