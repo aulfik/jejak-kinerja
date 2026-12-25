@@ -186,11 +186,11 @@ function SidebarDemo() {
             </Link>
           </div>
 
-          <div className="grid grid-cols-2 gap-x-1 gap-y-0.5 py-1.5">
+          <div className="grid grid-cols-1 gap-y-0.5 py-1.5">
             <Link
               href="/demo/integrasi"
               onClick={tutupDiPonsel}
-              className="inline-flex w-full items-center gap-1.5 whitespace-nowrap rounded px-1.5 py-1 text-[11.5px] text-slate-600 transition-colors hover:bg-default/5 hover:text-slate-900"
+              className="inline-flex w-full min-w-0 items-center gap-1.5 rounded px-1.5 py-1 text-[11.5px] text-slate-600 transition-colors hover:bg-default/5 hover:text-slate-900"
             >
               <Plug className="size-3 shrink-0" aria-hidden="true" />
               <span>Integrasi</span>
@@ -201,7 +201,7 @@ function SidebarDemo() {
                 tutupDiPonsel();
                 mulaiTur(true);
               }}
-              className="inline-flex w-full items-center gap-1.5 whitespace-nowrap rounded px-1.5 py-1 text-left text-[11.5px] text-slate-600 transition-colors hover:bg-default/5 hover:text-slate-900"
+              className="inline-flex w-full min-w-0 items-center gap-1.5 rounded px-1.5 py-1 text-left text-[11.5px] text-slate-600 transition-colors hover:bg-default/5 hover:text-slate-900"
             >
               <Compass className="size-3 shrink-0" aria-hidden="true" />
               <span>Tur interaktif 10 langkah</span>

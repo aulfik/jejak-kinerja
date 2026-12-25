@@ -11,6 +11,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { DemoProvider, TOTAL_LANGKAH_TUR_DEMO, useDemo } from "../demo-provider";
+import { DemoShell } from "../demo-shell";
 import { LANGKAH_TUR_DEMO, ModalSambutanDemo, TurDemoOverlay } from "../tur-demo";
 
 afterEach(() => {
@@ -92,5 +93,42 @@ describe("Komponen Mode Demo", () => {
     fireEvent.click(screen.getByText("Ke Dosen"));
     expect(screen.getByTestId("peran-aktif").textContent).toBe("dosen");
     expect(Number(screen.getByTestId("jumlah-log").textContent)).toBe(18);
+  });
+
+  it("tautan footer Tur interaktif 10 langkah di sidebar demo tidak dipaksa nowrap dalam grid 2 kolom sempit (UI-03)", () => {
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation(() => ({
+        matches: false,
+        media: "",
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+
+    render(
+      <DemoProvider>
+        <DemoShell>
+          <div>Konten Demo</div>
+        </DemoShell>
+      </DemoProvider>,
+    );
+
+    const aside = document.querySelector("aside")!;
+    const tombolTur = aside.querySelector("button")!;
+    const semuaTombolTur = [...aside.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("Tur interaktif 10 langkah"),
+    )!;
+    expect(semuaTombolTur).toBeTruthy();
+    const gridWadah = semuaTombolTur.parentElement!;
+    // Tidak boleh memakai grid-cols-2 sekaligus whitespace-nowrap yang meluber keluar 260px
+    const duaKolom = gridWadah.className.includes("grid-cols-2");
+    const tanpaWrap = semuaTombolTur.className.includes("whitespace-nowrap");
+    expect(duaKolom && tanpaWrap).toBe(false);
+    expect(tombolTur).toBeTruthy();
   });
 });

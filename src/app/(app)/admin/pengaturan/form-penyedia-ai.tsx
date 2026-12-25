@@ -692,11 +692,11 @@ export function FormPenyediaAi({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
             <button
               type="submit"
               disabled={sibukId === "simpan-form"}
-              className="rounded-md bg-slate-900 px-3.5 py-1.5 font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+              className="col-span-2 rounded-md bg-slate-900 px-3.5 py-1.5 font-medium text-white hover:bg-slate-800 disabled:opacity-50 sm:col-span-1"
             >
               {sibukId === "simpan-form" ? "Menyimpan…" : "Simpan Penyedia"}
             </button>
@@ -704,7 +704,7 @@ export function FormPenyediaAi({
               type="button"
               disabled={sibukId === "uji-form"}
               onClick={() => void ujiForm()}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             >
               <Play className="size-3.5" />
               {sibukId === "uji-form" ? "Menguji…" : "Uji Koneksi"}
@@ -715,7 +715,7 @@ export function FormPenyediaAi({
                 setForm(null);
                 setHasilUjiForm(null);
               }}
-              className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-slate-600 hover:bg-slate-50"
+              className="inline-flex items-center justify-center rounded-md border border-slate-200 bg-white px-3 py-1.5 text-slate-600 hover:bg-slate-50"
             >
               Batal
             </button>
