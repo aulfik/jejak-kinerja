@@ -4,6 +4,10 @@ import { updateSession } from "@/lib/supabase/middleware";
 
 const METODE_MUTASI = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
+// Rute yang mengelola sesinya sendiri: updateSession tidak boleh menyegarkan token di sini,
+// karena Set-Cookie hasil refresh bisa menimpa penghapusan cookie sesi oleh /auth/keluar.
+const RUTE_TANPA_SEGER = ["/auth/keluar"];
+
 const AWALAN_TANPA_CSRF_COOKIE = [
   "/api/mcp",
   "/api/telegram/webhook",
@@ -35,7 +39,7 @@ export async function proxy(request: NextRequest) {
   }
 
   const path = request.nextUrl.pathname;
-  if (path.startsWith("/api/")) {
+  if (path.startsWith("/api/") || RUTE_TANPA_SEGER.includes(path)) {
     return NextResponse.next({ request });
   }
 
