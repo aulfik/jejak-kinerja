@@ -7,7 +7,7 @@ import { ambilKredit } from "./kredit-server";
 // menggantikan langganan bermasa Q25/Q28).
 
 export type HasilAutentikasi =
-  | { ok: true; supabase: SupabaseClient; user: User; saldo: number }
+  | { ok: true; supabase: SupabaseClient; user: User; saldo: number; token: string }
   | { ok: false; status: 401 | 402; galat: string; kode: "masuk" | "langganan" };
 
 export async function autentikasiEkstensi(request: Request): Promise<HasilAutentikasi> {
@@ -32,5 +32,5 @@ export async function autentikasiEkstensi(request: Request): Promise<HasilAutent
       kode: "langganan",
     };
   }
-  return { ok: true, supabase, user, saldo: kredit.saldo };
+  return { ok: true, supabase, user, saldo: kredit.saldo, token };
 }

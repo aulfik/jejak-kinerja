@@ -38,6 +38,7 @@ export async function POST(request: Request) {
       supabase: auth.supabase,
       userId: auth.user.id,
       pesan: parsed.data.pesan,
+      bearerToken: auth.token,
       saluran: "ekstensi",
     });
 

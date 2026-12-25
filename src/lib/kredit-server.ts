@@ -18,6 +18,26 @@ export type HasilKreditAtauByok =
   | { ok: true; kunciAktif: KunciAiAktif | null }
   | { ok: false; response: NextResponse };
 
+export interface OpsiKredit {
+  /** Paksa penahanan & penagihan kredit platform meski pengguna menyalakan BYOK (mis. STT platform). */
+  abaikanByok?: boolean;
+  /** ID pengguna terverifikasi untuk scoping lookup BYOK saat klien tidak menyimpan sesi cookie. */
+  userId?: string;
+  /** Access token Bearer terverifikasi (mis. ekstensi stateless) agar tidak memanggil getSession/refreshSession. */
+  bearerToken?: string;
+}
+
+function ekstrakExpJwt(token: string): number | null {
+  const bagian = token.split(".");
+  if (bagian.length !== 3 || !bagian[1]) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(bagian[1], "base64url").toString("utf8")) as { exp?: unknown };
+    return typeof payload.exp === "number" && Number.isFinite(payload.exp) ? payload.exp : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Tahan perkiraan kredit sekaligus ikat keputusan BYOK (`kunciAktif`) dalam satu langkah
  * agar perubahan pengaturan kunci pribadi di tengah eksekusi tidak menyebabkan ketidaksinkronan tagihan.
@@ -27,31 +47,48 @@ export async function siapkanKreditAtauTolak(
   fitur: FiturKredit,
   permintaanId: string,
   userIdService?: string,
+  opsi?: OpsiKredit,
 ): Promise<HasilKreditAtauByok> {
   // Pastikan JWT belum mendekati kedaluwarsa sebelum panggilan AI (hingga 300 detik) supaya pencatatan
   // ai_usage setelah AI selesai tidak ditolak 401 (KRITIS-01).
-  if (!userIdService && supabase.auth?.getSession) {
+  if (!userIdService) {
     const batasSegar = Math.floor(Date.now() / 1000) + 600;
-    const { data: sesiAwal } = await supabase.auth.getSession();
-    let exp = sesiAwal.session?.expires_at ?? 0;
-    if (!sesiAwal.session || exp < batasSegar) {
-      const { data: segar, error: eSegar } = await supabase.auth.refreshSession();
-      exp = segar.session?.expires_at ?? 0;
-      if (eSegar || !segar.session || exp < batasSegar) {
+    if (opsi?.bearerToken) {
+      const exp = ekstrakExpJwt(opsi.bearerToken);
+      if (!exp || exp < batasSegar) {
         return {
           ok: false,
           response: NextResponse.json(
-            { galat: "Sesi Anda hampir berakhir. Silakan muat ulang halaman atau masuk kembali." },
+            { galat: "Sesi Anda hampir berakhir. Silakan masuk kembali di ekstensi." },
             { status: 401 },
           ),
         };
       }
+    } else if (supabase.auth?.getSession) {
+      const { data: sesiAwal } = await supabase.auth.getSession();
+      let exp = sesiAwal.session?.expires_at ?? 0;
+      if (!sesiAwal.session || exp < batasSegar) {
+        const { data: segar, error: eSegar } = await supabase.auth.refreshSession();
+        exp = segar.session?.expires_at ?? 0;
+        if (eSegar || !segar.session || exp < batasSegar) {
+          return {
+            ok: false,
+            response: NextResponse.json(
+              { galat: "Sesi Anda hampir berakhir. Silakan muat ulang halaman atau masuk kembali." },
+              { status: 401 },
+            ),
+          };
+        }
+      }
     }
   }
 
-  // Pengguna yang mengaktifkan kunci API pribadi (BYOK) tidak ditahan atau dipotong kredit platform.
-  const kunciPribadi = await ambilKunciAiAktif(supabase, userIdService);
-  if (kunciPribadi) return { ok: true, kunciAktif: kunciPribadi };
+  // Pengguna yang mengaktifkan kunci API pribadi (BYOK) tidak ditahan atau dipotong kredit platform,
+  // kecuali jalur tersebut tetap memakai kunci platform (mis. STT Whisper untuk BYOK non-OpenAI).
+  if (!opsi?.abaikanByok) {
+    const kunciPribadi = await ambilKunciAiAktif(supabase, userIdService ?? opsi?.userId);
+    if (kunciPribadi) return { ok: true, kunciAktif: kunciPribadi };
+  }
 
   const { data, error } = userIdService
     ? await supabase.rpc("telegram_tahan_kredit", {

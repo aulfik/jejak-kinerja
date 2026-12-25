@@ -70,14 +70,15 @@ export async function ambilKunciAiAktif(supabase: SupabaseClient, userId?: strin
     } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
     uid = user?.id;
   }
+  if (!uid) return null;
   const klien = serviceSupabase() ?? supabase;
-  let kueri = klien
+  const { data, error } = await klien
     .from("pengguna_kunci_ai")
     .select(
       "penyedia, model_anthropic, model_openai, anthropic_ciphertext, openai_ciphertext, kustom_base_url, model_kustom, kustom_ciphertext",
-    );
-  if (uid) kueri = kueri.eq("user_id", uid);
-  const { data, error } = await kueri.maybeSingle();
+    )
+    .eq("user_id", uid)
+    .maybeSingle();
 
   if (error || !data) return null;
   const baris = data as unknown as BarisKunciDb;

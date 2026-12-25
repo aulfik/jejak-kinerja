@@ -68,11 +68,12 @@ async function catatPemakaianStt(params: {
   durasiMs: number;
   statusPanggilan: "sukses" | "gagal_api";
   providerRequestId?: string | null;
-}) {
-  const target = serviceSupabase() ?? params.supabase;
+}): Promise<boolean> {
+  const service = serviceSupabase();
+  const target = service ?? params.supabase;
   const inputTokens = params.tagih && params.statusPanggilan === "sukses" ? Math.max(200, Math.round(params.panjangTeks * 1.5)) : 0;
   const outputTokens = params.tagih && params.statusPanggilan === "sukses" ? Math.max(80, params.panjangTeks) : 0;
-  const { error } = await target.from("ai_usage").insert({
+  const baris = {
     user_id: params.userId,
     fitur: "log",
     saluran: params.saluran,
@@ -86,10 +87,20 @@ async function catatPemakaianStt(params: {
     provider_request_id: params.providerRequestId ?? null,
     status_panggilan: params.statusPanggilan,
     durasi_ms: Math.max(0, Math.round(params.durasiMs)),
-  });
-  if (error) {
+  };
+  let { error } = await target.from("ai_usage").insert(baris);
+  if (!error) return true;
+  if (!params.tagih) {
     console.error("Gagal mencatat pemakaian STT:", error.message);
+    return true;
   }
+  if (!service && params.supabase.auth?.refreshSession) {
+    await params.supabase.auth.refreshSession().catch(() => null);
+    ({ error } = await params.supabase.from("ai_usage").insert(baris));
+    if (!error) return true;
+  }
+  console.error("Gagal mencatat pemakaian STT:", error.message);
+  return false;
 }
 
 export async function transkripAudioServer(params: {
@@ -135,6 +146,7 @@ export async function transkripAudioServer(params: {
       "log",
       permintaanId,
       params.gunakanServiceScope ? params.userId : undefined,
+      { abaikanByok: true, userId: params.userId },
     );
     if (!kredit.ok) {
       const jsonTolak = (await kredit.response.json().catch(() => ({}))) as { galat?: string };
@@ -186,7 +198,7 @@ export async function transkripAudioServer(params: {
     }
 
     const bersih = redaksiSensitif(teksMentah).slice(0, 4000);
-    await catatPemakaianStt({
+    const tercatat = await catatPemakaianStt({
       supabase: params.supabase,
       userId: params.userId,
       saluran,
@@ -198,6 +210,13 @@ export async function transkripAudioServer(params: {
       statusPanggilan: "sukses",
       providerRequestId: request_id ?? response.headers.get("x-request-id"),
     });
+    if (!tercatat && !konfig.pakaiByok) {
+      return {
+        ok: false,
+        status: 500,
+        galat: "Pemakaian kredit gagal dicatat. Silakan muat ulang dan coba lagi.",
+      };
+    }
     return { ok: true, teks: bersih, model: konfig.model };
   } catch (e) {
     console.error("Gagal mentranskrip audio:", e instanceof Error ? e.message : e);

@@ -127,6 +127,7 @@ export async function jalankanCatat(p: {
   ringkasanRedaksiLampiran?: RingkasanRedaksi;
   peringatanLampiran?: string[];
   gunakanServiceScope?: boolean;
+  bearerToken?: string;
   saluran?: SaluranAi;
   signal?: AbortSignal;
   onTahap?: (tahap: string, pesan: string) => void;
@@ -141,6 +142,7 @@ export async function jalankanCatat(p: {
     ringkasanRedaksiLampiran,
     peringatanLampiran = [],
     gunakanServiceScope = false,
+    bearerToken,
     saluran = "web",
     signal,
     onTahap,
@@ -173,7 +175,10 @@ export async function jalankanCatat(p: {
 
   onTahap?.("kredit", "Memeriksa Rencana SKP dan saldo kredit…");
   const permintaanId = crypto.randomUUID();
-  const kredit = await siapkanKreditAtauTolak(supabase, "log", permintaanId, uidFilter);
+  const kredit = await siapkanKreditAtauTolak(supabase, "log", permintaanId, uidFilter, {
+    userId,
+    bearerToken,
+  });
   if (!kredit.ok) {
     const jsonTolak = (await kredit.response.json().catch(() => ({}))) as {
       galat?: string;
