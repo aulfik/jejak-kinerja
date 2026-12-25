@@ -216,7 +216,7 @@ export function hitungKesiapanPeriode(o: {
   });
 
   const totalRhk = o.rhk.length;
-  const persenSiap = totalRhk === 0 ? 100 : Math.round((rhkSiap / totalRhk) * 100);
+  const persenSiap = totalRhk === 0 ? 0 : Math.round((rhkSiap / totalRhk) * 100);
   const logTanpaBukti = audit.tanpaBuktiIds.size;
   const logDuplikat = audit.duplikatIds.size;
   const totalGap = rhkTanpaLog + rhkTanpaNarasi + logTanpaBukti + logMenungguRhk + logDuplikat;

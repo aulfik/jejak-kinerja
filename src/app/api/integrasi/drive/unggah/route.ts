@@ -13,6 +13,7 @@ import {
   MAKS_UKURAN_BERKAS_CATAT,
 } from "@/lib/lampiran-catat";
 import { ambilSlotRateLimit, BATAS_DRIVE_UNGGAH } from "@/lib/rate-limit";
+import { hariIniJakarta } from "@/lib/periode";
 import { tahunDari } from "@/lib/tahun";
 
 export const maxDuration = 60;
@@ -74,7 +75,7 @@ export async function POST(request: Request) {
   const tahun =
     Number.isInteger(tahunMentah) && tahunMentah >= 2000 && tahunMentah <= 2100
       ? tahunMentah
-      : tahunDari(new Date().toISOString().slice(0, 10));
+      : tahunDari(hariIniJakarta());
 
   let kodeRhk: string | null = null;
   let folderKhususRhkId: string | null = null;

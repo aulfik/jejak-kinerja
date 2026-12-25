@@ -262,4 +262,17 @@ describe("susunPentingTertunda", () => {
     expect(kesiapan.daftarRhk[0]?.nonaktif).toBe(false);
     expect(kesiapan.daftarRhk[0]?.siap).toBe(false);
   });
+
+  it("mengembalikan persenSiap 0 saat belum ada RHK (REAUDIT-28)", () => {
+    const kosong = hitungKesiapanPeriode({
+      periode: "TW1",
+      tahun: 2026,
+      hariIni: "2026-03-10",
+      rhk: [],
+      logs: [],
+      tersimpan: {},
+    });
+    expect(kosong.totalRhk).toBe(0);
+    expect(kosong.persenSiap).toBe(0);
+  });
 });

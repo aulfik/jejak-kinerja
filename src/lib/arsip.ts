@@ -1,5 +1,5 @@
 // Utilitas murni untuk merangkum dan menyiapkan arsip & laporan tahunan SKP (PDF/JSON).
-import { triwulanDari, type Periode } from "@/lib/periode";
+import { hariIniJakarta, triwulanDari, type Periode } from "@/lib/periode";
 
 export type ArsipProfil = {
   nama: string | null;
@@ -111,8 +111,12 @@ function twKosong(): TwBreakdownRhk {
   };
 }
 
-export function susunRingkasanArsip(data: DataArsipTahunan): RingkasanArsipTahunan {
+export function susunRingkasanArsip(
+  data: DataArsipTahunan,
+  hariIni: string = hariIniJakarta(),
+): RingkasanArsipTahunan {
   const idRhkAktif = new Set(data.rhk.map((r) => r.id));
+  const logsTerealisasi = data.logs.filter((l) => l.is_holiday || l.tanggal <= hariIni);
   const realisasiIsi = data.realisasi.filter(
     (r) => idRhkAktif.has(r.rhk_id) && r.teks.trim().length > 0,
   );
@@ -121,10 +125,10 @@ export function susunRingkasanArsip(data: DataArsipTahunan): RingkasanArsipTahun
     let jumlahLog = 0;
     let totalKuantitas = 0;
 
-    for (const l of data.logs) {
+    for (const l of logsTerealisasi) {
       if (l.is_holiday || l.rhk_id !== r.id) continue;
       jumlahLog += 1;
-      const q = l.kuantitas ?? 0;
+      const q = l.kuantitas ?? 1;
       totalKuantitas += q;
       try {
         const tw = triwulanDari(l.tanggal);
@@ -148,9 +152,9 @@ export function susunRingkasanArsip(data: DataArsipTahunan): RingkasanArsipTahun
     return { rhk: r, jumlahLog, totalKuantitas, perTw, realisasiTerakhir };
   });
 
-  const totalLogKerja = data.logs.filter((l) => !l.is_holiday).length;
-  const totalHariLibur = data.logs.filter((l) => l.is_holiday).length;
-  const totalMenungguRhk = data.logs.filter((l) => !l.is_holiday && l.menunggu_rhk).length;
+  const totalLogKerja = logsTerealisasi.filter((l) => !l.is_holiday).length;
+  const totalHariLibur = logsTerealisasi.filter((l) => l.is_holiday).length;
+  const totalMenungguRhk = logsTerealisasi.filter((l) => !l.is_holiday && l.menunggu_rhk).length;
 
   return {
     totalRhk: data.rhk.length,

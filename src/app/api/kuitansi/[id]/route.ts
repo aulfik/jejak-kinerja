@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { buatKuitansiPdf } from "@/lib/kuitansi";
+import { buatKuitansiPdf, sanitasiNamaBerkasKuitansi } from "@/lib/kuitansi";
+import { SkemaUuid } from "@/lib/validasi";
 
-// Kuitansi PDF satu pembayaran. RLS memastikan pengguna hanya bisa mengunduh pembayarannya sendiri.
+// Kuitansi PDF satu pembayaran. RLS dan filter user_id memastikan pengguna hanya mengunduh pembayarannya sendiri.
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ galat: "Kuitansi tidak ditemukan." }, { status: 404 });
+  if (!SkemaUuid.safeParse(id).success) {
+    return NextResponse.json({ galat: "Kuitansi tidak ditemukan." }, { status: 404 });
+  }
 
   const supabase = await createClient();
   const {
@@ -13,10 +16,18 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ galat: "Silakan masuk dulu." }, { status: 401 });
 
-  const [{ data: bayar }, { data: profil }] = await Promise.all([
-    supabase.from("pembayaran").select("nomor, paket, kredit, nominal, metode, referensi, created_at").eq("id", id).maybeSingle(),
+  const [{ data: bayar, error: errBayar }, { data: profil, error: errProfil }] = await Promise.all([
+    supabase
+      .from("pembayaran")
+      .select("nomor, paket, kredit, nominal, metode, referensi, created_at")
+      .eq("id", id)
+      .eq("user_id", user.id)
+      .maybeSingle(),
     supabase.from("profiles").select("nama, nip").eq("id", user.id).maybeSingle(),
   ]);
+  if (errBayar || errProfil) {
+    return NextResponse.json({ galat: "Gagal memuat kuitansi." }, { status: 500 });
+  }
   if (!bayar) return NextResponse.json({ galat: "Kuitansi tidak ditemukan." }, { status: 404 });
 
   const pdf = await buatKuitansiPdf({
@@ -31,7 +42,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     metode: bayar.metode,
     referensi: bayar.referensi,
   });
-  const berkas = `kuitansi-${bayar.nomor.replace(/\//g, "-")}.pdf`;
+  const berkas = sanitasiNamaBerkasKuitansi(bayar.nomor);
   return new NextResponse(Buffer.from(pdf), {
     headers: {
       "Content-Type": "application/pdf",

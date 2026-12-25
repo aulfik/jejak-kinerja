@@ -71,6 +71,7 @@ describe("mulaiPeriodeRencana", () => {
     expect(mulaiPeriodeRencana(null, 2026)).toBe("2026-01-01");
     expect(mulaiPeriodeRencana("Tahun 2026", 2026)).toBe("2026-01-01");
     expect(mulaiPeriodeRencana("1 Juli 2025 - 30 Juni 2026", 2026)).toBe("2026-01-01");
+    expect(mulaiPeriodeRencana("31 Februari 2026 - 31 Desember 2026", 2026)).toBe("2026-01-01");
   });
 });
 
@@ -142,6 +143,31 @@ describe("kalender mingguan & deteksi hari kerja kosong", () => {
     expect(r.totalHariKerjaSampaiHariIni).toBe(2);
     expect(pesanBannerMingguKosong(r.kosong)).toBe("Minggu ini 1 hari kerja belum ada log");
     expect(pesanBannerMingguKosong([])).toBeNull();
+  });
+
+  it("ringkasHariKerjaMingguIni dengan sertakanHariIni=false tetap melabeli log hari ini sebagai terisi", () => {
+    // Senin 14 Des 2026 ada log kerja: tidak boleh dilabeli mendatang.
+    const r = ringkasHariKerjaMingguIni({
+      hariIni: "2026-12-14",
+      mulaiPeriode: "2026-01-01",
+      logs: [{ tanggal: "2026-12-14", is_holiday: false }],
+      libur: [],
+      sertakanHariIni: false,
+    });
+    expect(r.hari[0]?.status).toBe("terisi");
+    expect(r.terisi).toBe(1);
+    expect(r.kosong).toEqual([]);
+
+    // Kamis 17 Des 2026 tanpa log: tidak masuk kosong saat sertakanHariIni=false.
+    const r2 = ringkasHariKerjaMingguIni({
+      hariIni: "2026-12-17",
+      mulaiPeriode: "2026-01-01",
+      logs: [{ tanggal: "2026-12-14", is_holiday: false }],
+      libur: [],
+      sertakanHariIni: false,
+    });
+    expect(r2.kosong).toEqual(["2026-12-15", "2026-12-16"]);
+    expect(r2.hari[3]?.status).toBe("belum_diisi");
   });
 
   it("daftarHariKerjaKosongRentang dan tanggalSingkat bekerja sesuai format", () => {

@@ -19,11 +19,21 @@ export type DataKuitansi = {
 
 const LABEL_METODE: Record<string, string> = {
   transfer: "Transfer bank",
+  mayar: "Mayar",
   qris: "QRIS",
   ewallet: "Dompet digital",
   tunai: "Tunai",
   lainnya: "Lainnya",
 };
+
+/** Sanitasi nama berkas unduhan kuitansi agar bebas kutip, backslash, CRLF, dan karakter tak aman. */
+export function sanitasiNamaBerkasKuitansi(nomor: string): string {
+  const bersih = nomor
+    .replace(/\//g, "-")
+    .replace(/["\\\r\n]/g, "")
+    .replace(/[^A-Za-z0-9._-]/g, "");
+  return `kuitansi-${bersih || "dokumen"}.pdf`;
+}
 
 /** Teks aman untuk font standar PDF (WinAnsi): karakter di luar Latin-1 diganti tanda tanya. */
 function aman(teks: string): string {
@@ -48,7 +58,9 @@ function bungkus(teks: string, font: PDFFont, ukuran: number, lebar: number): st
 export async function buatKuitansiPdf(d: DataKuitansi): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   pdf.setTitle(`Kuitansi ${d.nomor}`);
-  pdf.setAuthor("Jejak Kinerja");
+  pdf.setAuthor("jejakkinerja");
+  pdf.setCreator("jejakkinerja");
+  pdf.setProducer("jejakkinerja");
   pdf.setSubject(`Pembayaran ${d.paket}`);
   const hal = pdf.addPage([595.28, 419.53]);
   const biasa = await pdf.embedFont(StandardFonts.Helvetica);

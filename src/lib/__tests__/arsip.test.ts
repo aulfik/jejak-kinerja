@@ -115,6 +115,44 @@ describe("arsip & laporan tahunan", () => {
     expect(r.perRhk[0].perTw.TW1).toEqual({ jumlahLog: 1, kuantitas: 2 });
   });
 
+  it("mengecualikan log terjadwal dan memakai default kuantitas 1 bila null (REAUDIT-28)", () => {
+    const r = susunRingkasanArsip(
+      {
+        ...CONTOH_DATA,
+        logs: [
+          {
+            id: "l-null",
+            tanggal: "2026-02-01",
+            rhk_id: "r1",
+            nama_aktivitas: "Log tanpa kuantitas",
+            deskripsi: "Kegiatan kerja valid tanpa kolom kuantitas.",
+            kuantitas: null,
+            satuan: "Kegiatan",
+            dokumen_pendukung: [],
+            is_holiday: false,
+            menunggu_rhk: false,
+          },
+          {
+            id: "l-jadwal",
+            tanggal: "2026-12-30",
+            rhk_id: "r1",
+            nama_aktivitas: "Log terjadwal masa depan",
+            deskripsi: "Rencana kegiatan di masa depan.",
+            kuantitas: 5,
+            satuan: "Kegiatan",
+            dokumen_pendukung: [],
+            is_holiday: false,
+            menunggu_rhk: false,
+          },
+        ],
+      },
+      "2026-12-25",
+    );
+    expect(r.totalLogKerja).toBe(1);
+    expect(r.perRhk[0].jumlahLog).toBe(1);
+    expect(r.perRhk[0].totalKuantitas).toBe(1);
+  });
+
   it("menghasilkan PDF valid meski profil kosong dan mendukung multi-halaman untuk banyak log", async () => {
     const pdfSingkat = await buatArsipTahunanPdf({
       ...CONTOH_DATA,

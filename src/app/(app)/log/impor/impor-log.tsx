@@ -158,6 +158,9 @@ export function ImporLog({
       if (WAJIB.every((k) => p[k] >= 0)) await pratinjau(t.slice(1).map((b) => barisKeMentah(b, p)));
       return;
     }
+    if (file.size > 4 * 1024 * 1024) {
+      return setGalat("Ukuran berkas PDF melebihi 4 MB. Kompres berkas PDF lebih dulu.");
+    }
     setMembacaPdf(true);
     setTahapPdf(0);
     setProgresPdfTeks("Mengirim berkas PDF ke server…");

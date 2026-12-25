@@ -237,8 +237,9 @@ const DRAF_SKP = {
   const { error: errUpdLangganan, data: dUpdLangganan } = await A.sb.from("langganan").update({ berbayar_sampai: "2099-01-01" }).eq("user_id", A.user.id).select();
   cek("RLS UPDATE: Pengguna biasa tidak bisa mengubah baris langganan", !!errUpdLangganan || !dUpdLangganan || dUpdLangganan.length === 0);
 
-  // 1.5 Tabel ai_usage tidak bisa dihapus dan created_at tidak bisa diisi pengguna
-  await A.sb.from("ai_usage").insert({ user_id: A.user.id, fitur: "log", model: "uji", input_tokens: 1, permintaan_id: crypto.randomUUID() });
+  // 1.5 Tabel ai_usage tidak bisa disisipkan/dihapus dan created_at tidak bisa diisi pengguna
+  const { error: errInsUsage } = await A.sb.from("ai_usage").insert({ user_id: A.user.id, fitur: "log", model: "uji", input_tokens: 1, permintaan_id: crypto.randomUUID() });
+  cek("RLS/Hak INSERT: Pengguna biasa tidak bisa menyisipkan ai_usage langsung", !!errInsUsage);
   const { data: delUsage } = await A.sb.from("ai_usage").delete().eq("user_id", A.user.id).select();
   cek("RLS DELETE: Pengguna tidak bisa menghapus ai_usage", (!delUsage || delUsage.length === 0));
 
@@ -516,9 +517,9 @@ const DRAF_SKP = {
   const { data: s0 } = await A.sb.rpc("saldo_kredit");
   const saldoA = Number(s0?.saldo ?? 0) - Number(s0?.ditahan ?? 0);
   if (saldoA > 3) {
-    await A.sb.from("ai_usage").insert({
-      user_id: A.user.id, fitur: "log", model: "uji", output_tokens: (saldoA - 3) * 1000, permintaan_id: crypto.randomUUID(),
-    });
+    querySql(
+      `INSERT INTO public.ai_usage (user_id, fitur, model, output_tokens, permintaan_id) VALUES ('${A.user.id}', 'log', 'uji', ${(saldoA - 3) * 1000}, '${crypto.randomUUID()}');`,
+    );
   }
   const paralel = await Promise.all(
     Array.from({ length: 5 }, () => A.sb.rpc("tahan_kredit", { p_fitur: "log", p_permintaan_id: crypto.randomUUID() })),
@@ -562,7 +563,30 @@ const DRAF_SKP = {
   try {
     const outGrep = execSync('git grep -ohE "NEXT_PUBLIC_[A-Z0-9_]+" src/', { encoding: "utf8" });
     const keys = [...new Set(outGrep.trim().split("\n").filter(Boolean))];
-    const allowed = ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "NEXT_PUBLIC_WA_ADMIN", "NEXT_PUBLIC_TELEGRAM_ADMIN", "NEXT_PUBLIC_URL_PORTAL"];
+    const allowed = [
+      "NEXT_PUBLIC_APP_URL",
+      "NEXT_PUBLIC_EMAIL_KONTAK",
+      "NEXT_PUBLIC_GOOGLE_PICKER_API_KEY",
+      "NEXT_PUBLIC_POSTHOG_HOST",
+      "NEXT_PUBLIC_POSTHOG_KEY",
+      "NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN",
+      "NEXT_PUBLIC_SENTRY_DSN",
+      "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+      "NEXT_PUBLIC_SUPABASE_URL",
+      "NEXT_PUBLIC_TELEGRAM_ADMIN",
+      "NEXT_PUBLIC_URL_BAYAR_DASAR",
+      "NEXT_PUBLIC_URL_BAYAR_HEMAT",
+      "NEXT_PUBLIC_URL_EKSTENSI",
+      "NEXT_PUBLIC_URL_FACEBOOK",
+      "NEXT_PUBLIC_URL_GITHUB",
+      "NEXT_PUBLIC_URL_INSTAGRAM",
+      "NEXT_PUBLIC_URL_LINKEDIN",
+      "NEXT_PUBLIC_URL_PORTAL",
+      "NEXT_PUBLIC_URL_TIKTOK",
+      "NEXT_PUBLIC_URL_X",
+      "NEXT_PUBLIC_URL_YOUTUBE",
+      "NEXT_PUBLIC_WA_ADMIN",
+    ];
     publicKeysBocor = keys.some((k) => !allowed.includes(k));
   } catch {
     publicKeysBocor = false;
@@ -616,7 +640,10 @@ const DRAF_SKP = {
   // 9.2 Privasi: NIP 18 digit diredaksi sebelum dikirim ke penyedia AI
   const isiImpor = fs.readFileSync(path.join(REPO, "src/app/api/impor/route.ts"), "utf8");
   const isiPrivasiLib = fs.readFileSync(path.join(REPO, "src/lib/privasi.ts"), "utf8");
-  const nipBelumRedaksi = !isiImpor.includes("redaksiNip") || !isiPrivasiLib.includes("PENANDA_NIP");
+  const nipBelumRedaksi =
+    (!isiImpor.includes("redaksiSensitif") && !isiImpor.includes("redaksiNip")) ||
+    !isiPrivasiLib.includes("redaksiNip") ||
+    !isiPrivasiLib.includes("PENANDA_NIP");
   temuan(
     "AMAN-09",
     "sedang",

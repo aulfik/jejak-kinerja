@@ -66,4 +66,22 @@ describe("ImporLog tombol unduh template CSV", () => {
     fireEvent.click(screen.getByRole("tab", { name: /PDF e-Kinerja/i }));
     expect(screen.queryByRole("button", { name: "Unduh template CSV" })).toBeNull();
   });
+
+  it("menolak berkas PDF di atas 4 MB di sisi klien tanpa memanggil fetch (REAUDIT-29)", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const { container } = render(<ImporLog rhkPerTahun={{ 2026: RHK_2026 }} waAdmin={null} />);
+    fireEvent.click(screen.getByRole("tab", { name: /PDF e-Kinerja/i }));
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    expect(input).toBeTruthy();
+
+    const besar = new File([new Uint8Array(4 * 1024 * 1024 + 1)], "besar.pdf", {
+      type: "application/pdf",
+    });
+    fireEvent.change(input, { target: { files: [besar] } });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/4 MB/i);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
 });

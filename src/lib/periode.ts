@@ -56,8 +56,8 @@ export function hariIniJakarta(sekarang?: Date): string {
 function tanggalUji(): string | null {
   const nilai = typeof process === "undefined" ? undefined : process.env.JEJAK_HARI_INI;
   if (!nilai) return null;
-  if (process.env.VERCEL) {
-    console.error("JEJAK_HARI_INI diabaikan di Vercel.");
+  if (process.env.VERCEL || process.env.NODE_ENV === "production") {
+    console.error("JEJAK_HARI_INI diabaikan di lingkungan produksi.");
     return null;
   }
   return /^\d{4}-\d{2}-\d{2}$/.test(nilai) ? nilai : null;

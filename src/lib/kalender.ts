@@ -107,7 +107,8 @@ export function mulaiPeriodeRencana(periode: string | null | undefined, tahun: n
   if (idx < 0 || hari < 1 || hari > 31) return awal;
   const th = m[3] ? Number(m[3]) : tahun;
   if (th !== tahun) return awal;
-  return `${tahun}-${dua(idx + 1)}-${dua(hari)}`;
+  const kandidat = `${tahun}-${dua(idx + 1)}-${dua(hari)}`;
+  return bacaTanggal(kandidat) ?? awal;
 }
 
 /** "Senin, 3 November 2026" untuk isian awal Catat. */
@@ -225,7 +226,7 @@ export function ringkasHariKerjaMingguIni(o: {
   sertakanHariIni?: boolean;
 }): RingkasanMingguIni {
   const minggu = rentangMingguIni(o.hariIni);
-  const batasHariIni = o.sertakanHariIni === false ? geserTanggalIso(o.hariIni, -1) : o.hariIni;
+  const sertakanHariIni = o.sertakanHariIni !== false;
   const { logPer, liburPer } = kelompokkanKalender(o.logs, o.libur);
 
   const hari: HariMinggu[] = [];
@@ -238,7 +239,7 @@ export function ringkasHariKerjaMingguIni(o: {
     const logsT = logPer.get(t) ?? [];
     const liburT = liburPer.get(t) ?? null;
     const st = statusHari(t, {
-      hariIni: batasHariIni,
+      hariIni: o.hariIni,
       mulaiPeriode: o.mulaiPeriode,
       logs: logsT,
       libur: liburT,
@@ -250,8 +251,9 @@ export function ringkasHariKerjaMingguIni(o: {
       jumlahLog,
       namaLibur: liburT?.nama ?? null,
     });
-    if (st === "belum_diisi") kosong.push(t);
-    else if (st === "terisi") terisi += 1;
+    if (st === "belum_diisi") {
+      if (sertakanHariIni || t !== o.hariIni) kosong.push(t);
+    } else if (st === "terisi") terisi += 1;
     else if (st === "libur") libur += 1;
     else if (st === "cuti") cuti += 1;
   }

@@ -167,7 +167,7 @@ export default async function Beranda() {
   for (const r of rencana.rhk) {
     const rhkRealized = realizedLogs.filter((l) => l.rhk_id === r.id);
     const rhkScheduled = scheduledLogs.filter((l) => l.rhk_id === r.id);
-    const totalOutput = rhkRealized.reduce((acc, cur) => acc + (cur.kuantitas ?? 0), 0);
+    const totalOutput = rhkRealized.reduce((acc, cur) => acc + (cur.kuantitas ?? 1), 0);
     statsPerRhk.set(r.id, {
       totalLogs: rhkRealized.length,
       totalOutput,
@@ -375,7 +375,7 @@ export default async function Beranda() {
           <div className="min-w-0">
             <span className="text-slate-500 block text-[11px] uppercase tracking-wider">Pangkat / Golongan</span>
             <span className="font-medium text-slate-700 truncate block">
-              {"-"}
+              {rencana.pangkat_gol || "-"}
             </span>
           </div>
         </div>
@@ -395,7 +395,11 @@ export default async function Beranda() {
           <div className="min-w-0">
             <span className="text-slate-500 block text-[11px] uppercase tracking-wider">Periode SKP</span>
             <span className="font-medium text-slate-700 block">
-              Tahun {tahun} (01 Jan – 31 Des)
+              {rencana.periode
+                ? rencana.periode.includes(String(tahun))
+                  ? rencana.periode
+                  : `Tahun ${tahun} (${rencana.periode})`
+                : `Tahun ${tahun}`}
             </span>
           </div>
         </div>

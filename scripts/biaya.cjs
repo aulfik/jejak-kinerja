@@ -75,7 +75,13 @@ const querySql = `
 WITH sumber AS (
   SELECT * FROM ai_usage
   WHERE model != 'reservasi'
-    AND (model NOT IN ('uji', 'palsu') OR NOT EXISTS (SELECT 1 FROM ai_usage WHERE model NOT IN ('uji', 'palsu', 'reservasi')))
+    AND (
+      (model NOT IN ('uji', 'palsu') AND model NOT LIKE 'palsu-byok-%')
+      OR NOT EXISTS (
+        SELECT 1 FROM ai_usage
+        WHERE model NOT IN ('uji', 'palsu', 'reservasi') AND model NOT LIKE 'palsu-byok-%'
+      )
+    )
 ),
 per_req AS (
   SELECT fitur, permintaan_id,

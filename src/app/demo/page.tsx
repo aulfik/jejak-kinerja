@@ -49,7 +49,7 @@ export default function HalamanBerandaDemo() {
     const stats = new Map<string, { totalLogs: number; totalOutput: number }>();
     for (const r of rhk) {
       const logRhk = realized.filter((l) => l.rhk_id === r.id);
-      const totalOutput = logRhk.reduce((acc, cur) => acc + (cur.kuantitas ?? 0), 0);
+      const totalOutput = logRhk.reduce((acc, cur) => acc + (cur.kuantitas ?? 1), 0);
       stats.set(r.id, { totalLogs: logRhk.length, totalOutput });
     }
 

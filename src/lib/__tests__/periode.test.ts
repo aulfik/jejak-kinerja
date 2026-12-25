@@ -53,6 +53,12 @@ describe("hariIniJakarta", () => {
       const err = console.error;
       console.error = () => {};
       expect(hariIniJakarta()).not.toBe("2027-01-05");
+      delete process.env.VERCEL;
+      const envMut = process.env as Record<string, string | undefined>;
+      const nodeEnvAsli = envMut.NODE_ENV;
+      envMut.NODE_ENV = "production";
+      expect(hariIniJakarta()).not.toBe("2027-01-05");
+      envMut.NODE_ENV = nodeEnvAsli;
       console.error = err;
     } finally {
       if (asal.uji === undefined) delete process.env.JEJAK_HARI_INI;
