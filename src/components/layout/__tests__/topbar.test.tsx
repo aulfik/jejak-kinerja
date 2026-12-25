@@ -1,0 +1,72 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import React from "react";
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/admin",
+  useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn() }),
+}));
+
+import { SidebarProvider } from "../sidebar";
+import { Topbar } from "../topbar";
+
+function kelasDari(el: Element | null): string[] {
+  return (el?.className || "").split(/\s+/).filter(Boolean);
+}
+
+describe("Topbar", () => {
+  beforeEach(() => {
+    // jsdom tidak menyediakan matchMedia; SidebarProvider memakainya untuk deteksi layar ponsel.
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: true,
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })) as unknown as typeof window.matchMedia;
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  function renderTopbar() {
+    return render(
+      <SidebarProvider>
+        <Topbar tahun={2026} pilihanTahun={[2026]} isFullWidth={false} onToggleFullWidth={() => {}} />
+      </SidebarProvider>,
+    );
+  }
+
+  it("menampilkan label halaman dan hanya kontrol esensial di layar ponsel", () => {
+    renderTopbar();
+
+    const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumb" });
+    expect(breadcrumb.textContent).toContain("Admin");
+
+    // Tautan portal OSDM disembunyikan di bawah sm agar topbar tidak melebar ke luar layar 360px.
+    const portal = screen.getByRole("link", { name: /Buka portal/i });
+    expect(kelasDari(portal)).toContain("hidden");
+    expect(kelasDari(portal)).toContain("sm:inline-flex");
+
+    // Tombol tema disembunyikan di bawah sm (masih tersedia di halaman Pengaturan).
+    const tema = screen.getByRole("button", { name: /^Tema:/ });
+    expect(kelasDari(tema.closest("span"))).toContain("hidden");
+    expect(kelasDari(tema.closest("span"))).toContain("sm:inline-flex");
+
+    // Tombol Layar Penuh/Boxed disembunyikan di bawah md.
+    const layarPenuh = screen.getByRole("button", { name: /Beralih ke tampilan/i });
+    expect(kelasDari(layarPenuh.closest("span"))).toContain("hidden");
+    expect(kelasDari(layarPenuh.closest("span"))).toContain("md:inline-flex");
+
+    // Kontrol esensial tetap tampil.
+    expect(screen.getByRole("link", { name: /Aktivitas & notifikasi/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Pilih tahun SKP" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Catat Log/i })).toBeTruthy();
+  });
+});

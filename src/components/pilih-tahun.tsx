@@ -156,7 +156,7 @@ export function PilihTahun({
           id={menuId}
           role="menu"
           aria-label="Daftar tahun SKP"
-          className="absolute right-0 top-full z-50 mt-1 w-60 rounded-lg border border-slate-200 bg-white py-1.5 shadow-md"
+          className="fixed inset-x-3 top-[52px] z-50 max-h-[calc(100dvh-64px)] overflow-y-auto rounded-lg border border-slate-200 bg-white py-1.5 shadow-md sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-1 sm:max-h-[70vh] sm:w-60"
         >
           <div className="px-3 pb-1 text-[11px] font-medium text-slate-400">Tahun SKP</div>
           {daftarUtama.map(renderOpsi)}

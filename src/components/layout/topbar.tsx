@@ -55,7 +55,7 @@ export function Topbar({
   const currentPage = HALAMAN_TAMBAHAN.find(cocok) || MENU_ITEMS.find(cocok) || { label: "Halaman", icon: "📄" };
 
   return (
-    <div className="sticky top-0 z-30 flex h-11 items-center gap-2 border-b border-slate-200/80 bg-white/95 px-3 backdrop-blur">
+    <div className="sticky top-0 z-30 flex h-11 items-center gap-1.5 border-b border-slate-200/80 bg-white/95 px-2 backdrop-blur sm:gap-2 sm:px-3">
       {showOpen && (
         <button
           type="button"
@@ -74,13 +74,16 @@ export function Topbar({
       >
         <span className="hidden truncate px-1 sm:inline">SKP {tahun}</span>
         <span className="hidden text-slate-300 sm:inline">/</span>
-        <span className="flex min-w-0 items-center gap-1.5 truncate rounded-md px-1.5 py-0.5 text-slate-800">
+        <span
+          className="flex min-w-0 items-center gap-1 truncate rounded-md px-1 py-0.5 text-slate-800 sm:gap-1.5 sm:px-1.5"
+          title={currentPage.label}
+        >
           <span className="select-none text-[15px] leading-none">{currentPage.icon}</span>
-          <span className="truncate font-medium">{currentPage.label}</span>
+          <span className="hidden truncate font-medium min-[360px]:inline">{currentPage.label}</span>
         </span>
       </nav>
 
-      <div className="ml-auto flex items-center gap-1.5">
+      <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
         <PilihTahun
           tahun={tahun}
           pilihan={pilihanTahun}
@@ -92,7 +95,7 @@ export function Topbar({
           href={URL_PORTAL}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex h-7 items-center gap-1.5 rounded-sm px-2 text-[13px] text-slate-600 hover:bg-default/5"
+          className="hidden h-7 items-center gap-1.5 rounded-sm px-2 text-[13px] text-slate-600 hover:bg-default/5 sm:inline-flex"
           title={`Buka portal SKP ${NAMA_PORTAL} di tab baru`}
           aria-label={`Buka portal ${NAMA_PORTAL} (tab baru)`}
         >
@@ -100,24 +103,28 @@ export function Topbar({
           <span className="hidden sm:inline">{NAMA_PORTAL}</span>
         </a>
         <LoncengNotifikasi awalBelumDibaca={notifBelumDibaca} />
-        <TombolTema />
-        <Button
-          variant="hint"
-          size="sm"
-          className="h-7 px-2 text-[13px] font-normal text-slate-600"
-          onClick={onToggleFullWidth}
-          title={
-            isFullWidth
-              ? "Beralih ke tampilan normal (boxed)"
-              : "Beralih ke tampilan layar penuh"
-          }
-          aria-label={
-            isFullWidth ? "Beralih ke tampilan Boxed" : "Beralih ke tampilan Layar Penuh"
-          }
-        >
-          {isFullWidth ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
-          <span className="hidden xl:inline">{isFullWidth ? "Boxed" : "Layar Penuh"}</span>
-        </Button>
+        <span className="hidden sm:inline-flex">
+          <TombolTema />
+        </span>
+        <span className="hidden md:inline-flex">
+          <Button
+            variant="hint"
+            size="sm"
+            className="h-7 px-2 text-[13px] font-normal text-slate-600"
+            onClick={onToggleFullWidth}
+            title={
+              isFullWidth
+                ? "Beralih ke tampilan normal (boxed)"
+                : "Beralih ke tampilan layar penuh"
+            }
+            aria-label={
+              isFullWidth ? "Beralih ke tampilan Boxed" : "Beralih ke tampilan Layar Penuh"
+            }
+          >
+            {isFullWidth ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+            <span className="hidden xl:inline">{isFullWidth ? "Boxed" : "Layar Penuh"}</span>
+          </Button>
+        </span>
 
         <Link href="/catat">
           <Button variant="blue" size="sm" className="h-7 px-2.5 text-[13px] font-medium">
