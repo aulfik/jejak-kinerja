@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { autentikasiEkstensi } from "@/lib/ekstensi";
+import { ambilSlotRateLimit, BATAS_EKSTENSI_IMPOR } from "@/lib/rate-limit";
 import { simpanRencanaDariDraf } from "@/lib/rencana-server";
 import type { DrafRencana } from "@/lib/ai/impor";
 
@@ -176,6 +177,15 @@ export async function POST(request: Request) {
   const auth = await autentikasiEkstensi(request);
   if (!auth.ok) return NextResponse.json({ galat: auth.galat, kode: auth.kode }, { status: auth.status });
 
+  const slot = ambilSlotRateLimit(BATAS_EKSTENSI_IMPOR, `ext-impor-rhk:${auth.user.id}`);
+  if (!slot.ok) {
+    return NextResponse.json(
+      { galat: slot.pesan },
+      { status: 429, headers: { "Retry-After": String(slot.retryAfterDetik) } },
+    );
+  }
+
+  try {
   const body = await request.json().catch(() => null);
   const hasil = Masukan.safeParse(body);
   if (!hasil.success) {
@@ -556,4 +566,7 @@ export async function POST(request: Request) {
     pindah: simpan.pindah,
     mode: mode === "sinkron" ? "ganti" : mode,
   });
+  } finally {
+    slot.lepas();
+  }
 }

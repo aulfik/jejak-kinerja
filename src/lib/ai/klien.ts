@@ -16,6 +16,7 @@ import { redaksiDenganGlinerOpsional } from "@/lib/privasi-gliner";
 import { kirimAlertAdmin } from "@/lib/alert-admin";
 import { MODEL_BAWAAN_OPENAI, type KunciAiAktif } from "@/lib/kunci-ai";
 import { ambilKunciAiAktif } from "@/lib/kunci-ai-server";
+import { lepasKreditTahan } from "@/lib/kredit-server";
 import { BASE_URL_BAWAAN, MODEL_BAWAAN_PENYEDIA } from "@/lib/ai-penyedia";
 import { buatFetchAmanTersemat } from "@/lib/ssrf-fetch";
 import {
@@ -350,7 +351,12 @@ async function susunKandidatSistem(supabase: SupabaseClient): Promise<
  * Pemakaian token dicatat ke tabel ai_usage milik pengguna (fail-closed saat ditagih).
  */
 export async function panggilTerstruktur<S extends z.ZodType>(opsi: Opsi<S>): Promise<z.infer<S>> {
-  if (opsi.signal?.aborted) throw new GalatDibatalkan();
+  if (opsi.signal?.aborted) {
+    if (opsi.permintaanId && !opsi.kunciAktifTerikat) {
+      await lepasKreditTahan(opsi.supabase, opsi.permintaanId, opsi.userId);
+    }
+    throw new GalatDibatalkan();
+  }
   const permintaanId = opsi.permintaanId ?? crypto.randomUUID();
   const kunciAktif =
     opsi.kunciAktifTerikat !== undefined
@@ -358,20 +364,32 @@ export async function panggilTerstruktur<S extends z.ZodType>(opsi: Opsi<S>): Pr
       : await ambilKunciAiAktif(opsi.supabase, opsi.userId);
   const harusTagih = !kunciAktif;
   const opsiDenganId = { ...opsi, permintaanId };
-  const pertama = await sekali(opsiDenganId, 1, null, kunciAktif);
-  if (opsi.signal?.aborted) throw new GalatDibatalkan();
+  const pertama = await sekali(opsiDenganId, 1, null, kunciAktif).catch(async (e) => {
+    if (harusTagih) await lepasKreditTahan(opsi.supabase, permintaanId, opsi.userId);
+    throw e;
+  });
+  if (opsi.signal?.aborted) {
+    if (harusTagih) await lepasKreditTahan(opsi.supabase, permintaanId, opsi.userId);
+    throw new GalatDibatalkan();
+  }
   const keluaran = pertama.keluaran;
   const masalah = opsi.periksa?.(keluaran) ?? null;
   pertama.rekaman.masalahPeriksa = masalah;
   simpanRekaman(pertama.rekaman);
   if (!masalah) {
-    await catatPemakaianAi(opsiDenganId, pertama.pemakaian, harusTagih);
+    await catatPemakaianAi(opsiDenganId, pertama.pemakaian, harusTagih).catch(async (e) => {
+      if (harusTagih) await lepasKreditTahan(opsi.supabase, permintaanId, opsi.userId);
+      throw e;
+    });
     return keluaran;
   }
 
   // Percobaan pertama dibuang, jadi tidak memotong kredit pengguna.
   await catatPemakaianAi(opsiDenganId, { ...pertama.pemakaian, statusPanggilan: "gagal_skema" }, false);
-  if (opsi.signal?.aborted) throw new GalatDibatalkan();
+  if (opsi.signal?.aborted) {
+    if (harusTagih) await lepasKreditTahan(opsi.supabase, permintaanId, opsi.userId);
+    throw new GalatDibatalkan();
+  }
 
   // Model kadang menjawab sah secara format tetapi tidak lengkap; ulangi sekali dengan umpan balik.
   console.warn(`AI ${opsi.fitur} tidak lengkap, diulang:`, masalah);
@@ -389,16 +407,23 @@ export async function panggilTerstruktur<S extends z.ZodType>(opsi: Opsi<S>): Pr
     2,
     masalah,
     kunciAktif,
-  );
+  ).catch(async (e) => {
+    if (harusTagih) await lepasKreditTahan(opsi.supabase, permintaanId, opsi.userId);
+    throw e;
+  });
   const ulang = kedua.keluaran;
   const masalahUlang = opsi.periksa?.(ulang) ?? null;
   kedua.rekaman.masalahPeriksa = masalahUlang;
   simpanRekaman(kedua.rekaman);
   if (masalahUlang && !opsi.periksaLunak) {
     await catatPemakaianAi(opsiDenganId, { ...kedua.pemakaian, statusPanggilan: "gagal_skema" }, false);
+    if (harusTagih) await lepasKreditTahan(opsi.supabase, permintaanId, opsi.userId);
     throw new GalatAI(`Hasil AI belum lengkap (${masalahUlang}). Coba lagi, atau gunakan pilihan tempel teks.`);
   }
-  await catatPemakaianAi(opsiDenganId, kedua.pemakaian, harusTagih);
+  await catatPemakaianAi(opsiDenganId, kedua.pemakaian, harusTagih).catch(async (e) => {
+    if (harusTagih) await lepasKreditTahan(opsi.supabase, permintaanId, opsi.userId);
+    throw e;
+  });
   return ulang;
 }
 
@@ -648,7 +673,7 @@ async function lewatAnthropic<S extends z.ZodType>(
       const outTok = cur?.usage?.output_tokens ?? 0;
       const cacheTok = cur?.usage?.cache_read_input_tokens ?? 0;
       if (inTok + outTok > 0) {
-        void catatPemakaianAi(
+        await catatPemakaianAi(
           opsi,
           {
             model,
@@ -662,13 +687,13 @@ async function lewatAnthropic<S extends z.ZodType>(
             durasiMs: Date.now() - mulai,
           },
           !kunciAktif,
-        );
+        ).catch((errCatat) => console.error("Gagal mencatat pemakaian AI (abort anthropic):", errCatat));
       }
       throw new GalatDibatalkan();
     }
     const durasiMs = Date.now() - mulai;
     const reqErrId = ekstrakRequestIdGalat(e);
-    void catatPemakaianAi(
+    await catatPemakaianAi(
       opsi,
       {
         model,
@@ -946,13 +971,19 @@ async function bacaOpenAiKompatibel<S extends z.ZodType>(
     }
   } catch (e) {
     if (e instanceof GalatDibatalkan || adalahGalatAbort(e, opsi.signal)) {
-      if (h.input + h.output > 0) {
-        void catatPemakaianAi(
+      const outputEstimasi =
+        h.input + h.output > 0
+          ? h.output
+          : h.isi.length + h.penalaran.length > 0
+            ? Math.max(1, Math.ceil((h.isi.length + h.penalaran.length) / 4))
+            : 0;
+      if (h.input + outputEstimasi > 0) {
+        await catatPemakaianAi(
           opsi,
           {
             model: h.model,
             input: h.input,
-            output: h.output,
+            output: outputEstimasi,
             cache: h.cache,
             penyedia: konfig.penyedia,
             konfigPenyediaId: konfig.id,
@@ -960,14 +991,14 @@ async function bacaOpenAiKompatibel<S extends z.ZodType>(
             statusPanggilan: "gagal_api",
             durasiMs: Date.now() - mulai,
           },
-          true,
-        );
+          h.input + h.output > 0,
+        ).catch((errCatat) => console.error("Gagal mencatat pemakaian AI (abort openai):", errCatat));
       }
       throw new GalatDibatalkan();
     }
     const durasiMs = Date.now() - mulai;
     const reqErrId = h.requestId ?? ekstrakRequestIdGalat(e);
-    void catatPemakaianAi(
+    await catatPemakaianAi(
       opsi,
       {
         model: h.model,
@@ -1124,7 +1155,7 @@ async function lewatOpenAiByok<S extends z.ZodType>(
   } catch (e) {
     if (e instanceof GalatDibatalkan || adalahGalatAbort(e, opsi.signal)) {
       if (input + output > 0) {
-        void catatPemakaianAi(
+        await catatPemakaianAi(
           opsi,
           {
             model: modelAsli,
@@ -1138,11 +1169,11 @@ async function lewatOpenAiByok<S extends z.ZodType>(
             durasiMs: Date.now() - mulai,
           },
           false,
-        );
+        ).catch((errCatat) => console.error("Gagal mencatat pemakaian AI (abort byok):", errCatat));
       }
       throw new GalatDibatalkan();
     }
-    void catatPemakaianAi(
+    await catatPemakaianAi(
       opsi,
       {
         model,

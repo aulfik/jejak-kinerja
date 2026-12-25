@@ -77,7 +77,18 @@ async function tanganiMcp(request: Request): Promise<Response> {
 
   let requestDipakai = request;
   if (request.method === "POST") {
-    const teksBody = await request.text();
+    const teksBody = await request.text().catch(() => null);
+    if (teksBody === null) {
+      return responsJsonRpc(
+        {
+          jsonrpc: "2.0",
+          error: { code: -32700, message: "Gagal membaca body permintaan." },
+          id: null,
+        },
+        400,
+        corsHeaders,
+      );
+    }
     if (Buffer.byteLength(teksBody, "utf8") > MAKS_BODY_MCP_BYTES) {
       return responsJsonRpc(
         {

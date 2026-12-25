@@ -126,7 +126,9 @@ export async function kirimSatuWebhook(params: {
             signal: AbortSignal.timeout(8_000),
           });
           statusHttp = res.status;
-          if (res.ok) {
+          const ok = res.ok;
+          await res.body?.cancel().catch(() => undefined);
+          if (ok) {
             berhasil = true;
             galatAkhir = null;
             break;

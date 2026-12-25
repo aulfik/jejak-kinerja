@@ -10,11 +10,13 @@ import {
 const {
   ambilKunciAiAktifMock,
   siapkanKreditAtauTolakMock,
+  lepasKreditTahanMock,
   insertUsageMock,
   transcribeCreateMock,
 } = vi.hoisted(() => ({
   ambilKunciAiAktifMock: vi.fn(),
   siapkanKreditAtauTolakMock: vi.fn(),
+  lepasKreditTahanMock: vi.fn(),
   insertUsageMock: vi.fn(),
   transcribeCreateMock: vi.fn(),
 }));
@@ -25,6 +27,7 @@ vi.mock("@/lib/kunci-ai-server", () => ({
 }));
 vi.mock("@/lib/kredit-server", () => ({
   siapkanKreditAtauTolak: (...args: unknown[]) => siapkanKreditAtauTolakMock(...args),
+  lepasKreditTahan: (...args: unknown[]) => lepasKreditTahanMock(...args),
 }));
 vi.mock("@/lib/supabase/service", () => ({
   serviceSupabase: () => ({
@@ -75,6 +78,53 @@ describe("validasi berkas audio voice-to-log", () => {
     expect(
       validasiBerkasAudio({ ukuran: 1000, mimeType: "application/pdf", namaBerkas: "dok.pdf" }).ok,
     ).toBe(false);
+  });
+
+  it("memvalidasi magic bytes audio ketika bytes disediakan", () => {
+    expect(
+      validasiBerkasAudio({
+        ukuran: 16,
+        mimeType: "audio/ogg",
+        namaBerkas: "palsu.ogg",
+        bytes: Buffer.from("%PDF-1.7 dokumen palsu"),
+      }).ok,
+    ).toBe(false);
+    expect(
+      validasiBerkasAudio({
+        ukuran: 16,
+        mimeType: "audio/ogg",
+        namaBerkas: "asli.ogg",
+        bytes: Buffer.from("OggS-audio-dummy"),
+      }).ok,
+    ).toBe(true);
+    expect(
+      validasiBerkasAudio({
+        ukuran: 16,
+        mimeType: "audio/mpeg",
+        bytes: Buffer.from([0x49, 0x44, 0x33, 0x04, 0x00, 0x00]),
+      }).ok,
+    ).toBe(true);
+    expect(
+      validasiBerkasAudio({
+        ukuran: 16,
+        mimeType: "audio/wav",
+        bytes: Buffer.from("RIFF\x24\x00\x00\x00WAVEfmt "),
+      }).ok,
+    ).toBe(true);
+    expect(
+      validasiBerkasAudio({
+        ukuran: 16,
+        mimeType: "audio/mp4",
+        bytes: Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x4d, 0x34, 0x41, 0x20]),
+      }).ok,
+    ).toBe(true);
+    expect(
+      validasiBerkasAudio({
+        ukuran: 16,
+        mimeType: "audio/webm",
+        bytes: Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42]),
+      }).ok,
+    ).toBe(true);
   });
 });
 
@@ -147,5 +197,29 @@ describe("transkripAudioServer", () => {
     if (!hasil.ok) {
       expect(hasil.status).toBe(500);
     }
+  });
+
+  it("melepas kredit_tahan bila transkripsi STT gagal pada mode platform", async () => {
+    lepasKreditTahanMock.mockReset();
+    ambilKunciAiAktifMock.mockResolvedValue(null);
+    siapkanKreditAtauTolakMock.mockResolvedValue({ ok: true, kunciAktif: null });
+    transcribeCreateMock.mockReturnValue({
+      withResponse: async () => {
+        throw new Error("upstream 500");
+      },
+    });
+    insertUsageMock.mockResolvedValue({ error: null });
+
+    const supabase = { auth: {} } as unknown as SupabaseClient;
+    const hasil = await transkripAudioServer({
+      buffer: Buffer.from("OggS-audio-dummy"),
+      namaBerkas: "voice.ogg",
+      mimeType: "audio/ogg",
+      supabase,
+      userId: "u-platform",
+    });
+
+    expect(hasil.ok).toBe(false);
+    expect(lepasKreditTahanMock).toHaveBeenCalledTimes(1);
   });
 });

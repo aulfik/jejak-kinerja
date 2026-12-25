@@ -258,13 +258,39 @@ export async function cekDanUnduhEksporRiver(
     return { ok: true, ekspor };
   }
 
+  let urlUnduh: URL;
+  try {
+    urlUnduh = new URL(ekspor.file.url);
+  } catch {
+    return { ok: false, galat: "URL ekspor River tidak valid." };
+  }
+  if (urlUnduh.protocol !== "https:") {
+    return { ok: false, galat: "URL ekspor River wajib memakai HTTPS." };
+  }
+
+  const MAKS_UNDUH_RIVER = 10 * 1024 * 1024;
+  const MAKS_OUTPUT_GZIP = 20 * 1024 * 1024;
+
   // Sesuai dokumentasi River: unduh tautan bertanda tangan TANPA header Authorization.
-  const unduh = await fetch(ekspor.file.url, { cache: "no-store", signal: AbortSignal.timeout(30_000) });
+  const unduh = await fetch(urlUnduh.toString(), { cache: "no-store", signal: AbortSignal.timeout(30_000) });
   if (!unduh.ok) {
     return { ok: false, galat: `Gagal mengunduh berkas ekspor River (HTTP ${unduh.status}).` };
   }
+  const cl = Number(unduh.headers.get("content-length") ?? "0");
+  if (Number.isFinite(cl) && cl > MAKS_UNDUH_RIVER) {
+    await unduh.body?.cancel().catch(() => undefined);
+    return { ok: false, galat: "Ukuran berkas ekspor River melebihi batas 10 MB." };
+  }
   const buf = Buffer.from(await unduh.arrayBuffer());
+  if (buf.byteLength > MAKS_UNDUH_RIVER) {
+    return { ok: false, galat: "Ukuran berkas ekspor River melebihi batas 10 MB." };
+  }
   const isGzip = buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b;
-  const csvTeks = (isGzip ? zlib.gunzipSync(buf) : buf).toString("utf-8");
+  let csvTeks: string;
+  try {
+    csvTeks = (isGzip ? zlib.gunzipSync(buf, { maxOutputLength: MAKS_OUTPUT_GZIP }) : buf).toString("utf-8");
+  } catch {
+    return { ok: false, galat: "Berkas ekspor River korup atau hasil dekompresi melebihi batas 20 MB." };
+  }
   return { ok: true, ekspor, csvTeks };
 }

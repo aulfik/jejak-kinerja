@@ -12,6 +12,7 @@ import {
   MAKS_BERKAS_CATAT,
   MAKS_UKURAN_BERKAS_CATAT,
 } from "@/lib/lampiran-catat";
+import { ambilSlotRateLimit, BATAS_DRIVE_UNGGAH } from "@/lib/rate-limit";
 import { tahunDari } from "@/lib/tahun";
 
 export const maxDuration = 60;
@@ -24,6 +25,15 @@ export async function POST(request: Request) {
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ galat: "Silakan masuk dulu." }, { status: 401 });
 
+  const slot = ambilSlotRateLimit(BATAS_DRIVE_UNGGAH, user.id);
+  if (!slot.ok) {
+    return NextResponse.json(
+      { galat: slot.pesan },
+      { status: 429, headers: { "Retry-After": String(slot.retryAfterDetik) } },
+    );
+  }
+
+  try {
   const contentLength = Number(request.headers.get("content-length") ?? "0");
   if (Number.isFinite(contentLength) && contentLength > MAKS_BODY_UNGGAH_DRIVE) {
     return NextResponse.json({ galat: "Ukuran total unggahan terlalu besar." }, { status: 413 });
@@ -108,5 +118,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ galat: e.message }, { status: e.status });
     }
     return NextResponse.json({ galat: "Gagal mengunggah lampiran ke Google Drive." }, { status: 502 });
+  }
+  } finally {
+    slot.lepas();
   }
 }

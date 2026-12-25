@@ -10,6 +10,8 @@ import { kirimPesanTelegram } from "@/lib/telegram-server";
  * Secret di SENTRY_WEBHOOK_SECRET. Alert admin dikirim ke
  * ADMIN_TELEGRAM_CHAT_ID.
  */
+const MAKS_BODY_SENTRY_BYTES = 512 * 1024;
+
 export async function POST(request: Request) {
   const rahasia = process.env.SENTRY_WEBHOOK_SECRET?.trim();
   if (!rahasia) {
@@ -19,7 +21,21 @@ export async function POST(request: Request) {
     );
   }
 
-  const rawBody = await request.text();
+  const clRaw = request.headers.get("content-length");
+  if (clRaw) {
+    const cl = Number(clRaw);
+    if (Number.isFinite(cl) && cl > MAKS_BODY_SENTRY_BYTES) {
+      return NextResponse.json({ galat: "Payload webhook terlalu besar." }, { status: 413 });
+    }
+  }
+
+  const rawBody = await request.text().catch(() => null);
+  if (rawBody === null) {
+    return NextResponse.json({ galat: "Gagal membaca body webhook." }, { status: 400 });
+  }
+  if (Buffer.byteLength(rawBody, "utf8") > MAKS_BODY_SENTRY_BYTES) {
+    return NextResponse.json({ galat: "Payload webhook terlalu besar." }, { status: 413 });
+  }
   const signature = request.headers.get("sentry-hook-signature");
   if (!verifikasiTandaTanganSentry(rawBody, signature, rahasia)) {
     return NextResponse.json({ galat: "Tanda tangan webhook tidak valid." }, { status: 401 });

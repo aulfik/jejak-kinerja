@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { autentikasiEkstensi } from "@/lib/ekstensi";
+import { ambilSlotRateLimit, BATAS_EKSTENSI_IMPOR } from "@/lib/rate-limit";
 import { adaDuplikat, BATAS_BARIS_IMPOR } from "@/lib/impor-log";
 import { catatNotifikasiImporLog } from "@/lib/notifikasi-server";
 
@@ -43,6 +44,15 @@ export async function POST(request: Request) {
   if (!auth.ok) return NextResponse.json({ galat: auth.galat, kode: auth.kode }, { status: auth.status });
   const { supabase, user } = auth;
 
+  const slot = ambilSlotRateLimit(BATAS_EKSTENSI_IMPOR, `ext-impor-log:${user.id}`);
+  if (!slot.ok) {
+    return NextResponse.json(
+      { galat: slot.pesan },
+      { status: 429, headers: { "Retry-After": String(slot.retryAfterDetik) } },
+    );
+  }
+
+  try {
   const masukan = Masukan.safeParse(await request.json().catch(() => null));
   if (!masukan.success) {
     const isu = masukan.error.issues[0];
@@ -166,4 +176,7 @@ export async function POST(request: Request) {
   }
   const menungguRhk = sisip.filter((s) => s.menunggu_rhk).length;
   return NextResponse.json({ tersimpan, diperbarui: 0, dilewatiDuplikat, menungguRhk, ditolak });
+  } finally {
+    slot.lepas();
+  }
 }

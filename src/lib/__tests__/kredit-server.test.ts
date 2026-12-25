@@ -10,7 +10,7 @@ vi.mock("@/lib/kunci-ai-server", () => ({
   ambilKunciAiAktif: (...args: unknown[]) => ambilKunciAiAktifMock(...args),
 }));
 
-import { siapkanKreditAtauTolak } from "@/lib/kredit-server";
+import { lepasKreditTahan, siapkanKreditAtauTolak } from "@/lib/kredit-server";
 
 function buatJwtUji(expDetik: number): string {
   const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
@@ -102,5 +102,20 @@ describe("siapkanKreditAtauTolak", () => {
     }
     expect(getSession).not.toHaveBeenCalled();
     expect(refreshSession).not.toHaveBeenCalled();
+  });
+
+  it("lepasKreditTahan memanggil RPC lepas_kredit_tahan tanpa melempar galat saat RPC gagal", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: 1, error: null });
+    const supabase = { rpc } as unknown as SupabaseClient;
+    await lepasKreditTahan(supabase, "req-lepas-1", "u-1");
+    expect(rpc).toHaveBeenCalledWith("lepas_kredit_tahan", {
+      p_permintaan_id: "req-lepas-1",
+      p_user_id: "u-1",
+    });
+
+    const rpcFail = vi.fn().mockRejectedValue(new Error("jaringan putus"));
+    await expect(
+      lepasKreditTahan({ rpc: rpcFail } as unknown as SupabaseClient, "req-lepas-2"),
+    ).resolves.toBeUndefined();
   });
 });

@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import OpenAI, { toFile } from "openai";
 import { verifikasiUrlDanDnsAman } from "@/lib/ai-penyedia-server";
 import type { SaluranAi } from "@/lib/ai/klien";
-import { siapkanKreditAtauTolak } from "@/lib/kredit-server";
+import { lepasKreditTahan, siapkanKreditAtauTolak } from "@/lib/kredit-server";
 import { ambilKunciAiAktif } from "@/lib/kunci-ai-server";
 import { redaksiSensitif } from "@/lib/privasi";
 import { buatFetchAmanTersemat } from "@/lib/ssrf-fetch";
@@ -116,6 +116,7 @@ export async function transkripAudioServer(params: {
     ukuran: params.buffer.byteLength,
     mimeType: params.mimeType,
     namaBerkas: params.namaBerkas,
+    bytes: params.buffer,
   });
   if (!cek.ok) {
     return { ok: false, status: 400, galat: cek.galat };
@@ -194,6 +195,9 @@ export async function transkripAudioServer(params: {
         statusPanggilan: "gagal_api",
         providerRequestId: request_id ?? response.headers.get("x-request-id"),
       });
+      if (!konfig.pakaiByok) {
+        await lepasKreditTahan(params.supabase, permintaanId, params.gunakanServiceScope ? params.userId : undefined);
+      }
       return { ok: false, status: 422, galat: "Suara tidak terdengar jelas. Coba rekam ulang." };
     }
 
@@ -231,6 +235,9 @@ export async function transkripAudioServer(params: {
       durasiMs: Date.now() - mulai,
       statusPanggilan: "gagal_api",
     });
+    if (!konfig.pakaiByok) {
+      await lepasKreditTahan(params.supabase, permintaanId, params.gunakanServiceScope ? params.userId : undefined);
+    }
     return { ok: false, status: 502, galat: "Gagal memproses rekaman suara ke teks." };
   }
 }

@@ -40,6 +40,48 @@ export const BATAS_WEBHOOK_UJI: KonfigRateLimit = {
   maksKonkurensi: 2,
 };
 
+export const BATAS_CHECKOUT: KonfigRateLimit = {
+  nama: "checkout",
+  maksPerJendela: 5,
+  jendelaMs: 60_000,
+  maksKonkurensi: 2,
+};
+
+export const BATAS_ARSIP: KonfigRateLimit = {
+  nama: "arsip",
+  maksPerJendela: 6,
+  jendelaMs: 60_000,
+  maksKonkurensi: 2,
+};
+
+export const BATAS_DRIVE_UNGGAH: KonfigRateLimit = {
+  nama: "drive_unggah",
+  maksPerJendela: 10,
+  jendelaMs: 60_000,
+  maksKonkurensi: 3,
+};
+
+export const BATAS_HAPUS_AKUN: KonfigRateLimit = {
+  nama: "hapus_akun",
+  maksPerJendela: 3,
+  jendelaMs: 60_000,
+  maksKonkurensi: 1,
+};
+
+export const BATAS_EKSTENSI_IMPOR: KonfigRateLimit = {
+  nama: "ekstensi_impor",
+  maksPerJendela: 20,
+  jendelaMs: 60_000,
+  maksKonkurensi: 3,
+};
+
+export const BATAS_EKSTENSI_RINGAN: KonfigRateLimit = {
+  nama: "ekstensi_ringan",
+  maksPerJendela: 60,
+  jendelaMs: 60_000,
+  maksKonkurensi: 6,
+};
+
 export const BATAS_OTP_KIRIM_EMAIL: KonfigRateLimit = {
   nama: "otp_kirim_email",
   maksPerJendela: 5,

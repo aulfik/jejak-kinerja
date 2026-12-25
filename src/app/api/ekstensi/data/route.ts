@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { autentikasiEkstensi } from "@/lib/ekstensi";
+import { ambilSlotRateLimit, BATAS_EKSTENSI_RINGAN } from "@/lib/rate-limit";
 import { tautanBukti } from "@/lib/bukti";
 import { hariIniJakarta, rentangPeriode, triwulanDari } from "@/lib/periode";
 import { pilihTahun } from "@/lib/tahun";
@@ -54,6 +55,15 @@ export async function GET(request: Request) {
   if (!auth.ok) return NextResponse.json({ galat: auth.galat, kode: auth.kode }, { status: auth.status });
   const { supabase, user, saldo } = auth;
 
+  const slot = ambilSlotRateLimit(BATAS_EKSTENSI_RINGAN, `ext-data:${user.id}`);
+  if (!slot.ok) {
+    return NextResponse.json(
+      { galat: slot.pesan },
+      { status: 429, headers: { "Retry-After": String(slot.retryAfterDetik) } },
+    );
+  }
+
+  try {
   const sp = new URL(request.url).searchParams;
   const hariIni = hariIniJakarta();
   const twParam = sp.get("tw");
@@ -190,4 +200,7 @@ export async function GET(request: Request) {
         };
       }),
   });
+  } finally {
+    slot.lepas();
+  }
 }

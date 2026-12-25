@@ -3,7 +3,6 @@ import dns from "node:dns/promises";
 import http from "node:http";
 import https from "node:https";
 import type { LookupAddress } from "node:dns";
-import { Readable } from "node:stream";
 import { adalahIpPrivat, sedangProduksi } from "@/lib/ai-penyedia";
 
 interface DnsTersemat {
@@ -196,24 +195,87 @@ export function buatFetchAmanTersemat(opsi?: {
           }
 
           let totalBytes = 0;
+          let streamDitutup = false;
+          let lepasAbortBody: (() => void) | null = null;
+          const tutupStream = (err?: Error) => {
+            if (streamDitutup) return;
+            streamDitutup = true;
+            lepasAbortBody?.();
+            lepasAbortBody = null;
+            if (err) {
+              res.destroy?.(err);
+              req.destroy?.(err);
+              return;
+            }
+          };
+
           const webStream = new ReadableStream<Uint8Array>({
             start(controller) {
+              const onAbortBody = () => {
+                if (streamDitutup) return;
+                const err =
+                  init?.signal?.reason instanceof Error
+                    ? init.signal.reason
+                    : new Error("Permintaan dibatalkan.");
+                tutupStream(err);
+                try {
+                  controller.error(err);
+                } catch {
+                  // Controller mungkin sudah ditutup.
+                }
+              };
+
+              if (init?.signal) {
+                if (init.signal.aborted) {
+                  onAbortBody();
+                  return;
+                }
+                init.signal.addEventListener("abort", onAbortBody, { once: true });
+                lepasAbortBody = () => init.signal?.removeEventListener("abort", onAbortBody);
+              }
+
               res.on("data", (chunk: Buffer) => {
+                if (streamDitutup) return;
                 totalBytes += chunk.byteLength;
                 if (totalBytes > maksByte) {
                   const err = new Error(`Ukuran respons melebihi batas ${maksByte} byte.`);
-                  res.destroy(err);
-                  controller.error(err);
+                  tutupStream(err);
+                  try {
+                    controller.error(err);
+                  } catch {
+                    // Abaikan bila sudah tertutup.
+                  }
                   return;
                 }
-                controller.enqueue(new Uint8Array(chunk));
+                try {
+                  controller.enqueue(new Uint8Array(chunk));
+                } catch {
+                  tutupStream();
+                }
               });
-              res.on("end", () => controller.close());
-              res.on("error", (err) => controller.error(err));
+              res.on("end", () => {
+                if (streamDitutup) return;
+                tutupStream();
+                try {
+                  controller.close();
+                } catch {
+                  // Abaikan bila sudah tertutup.
+                }
+              });
+              res.on("error", (err) => {
+                if (streamDitutup) return;
+                tutupStream();
+                try {
+                  controller.error(err);
+                } catch {
+                  // Abaikan bila sudah tertutup.
+                }
+              });
             },
             cancel() {
-              Readable.from(res).destroy();
-              res.destroy();
+              tutupStream();
+              res.destroy?.();
+              req.destroy?.();
             },
           });
 

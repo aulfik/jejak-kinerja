@@ -129,3 +129,22 @@ export async function tahanKreditAtauTolak(
   const hasil = await siapkanKreditAtauTolak(supabase, fitur, permintaanId, userIdService);
   return hasil.ok ? null : hasil.response;
 }
+
+/**
+ * Lepas hold `kredit_tahan` pada kegagalan atau pembatalan terminal agar saldo pengguna
+ * tidak tertahan 10 menit. Tidak pernah melempar galat.
+ */
+export async function lepasKreditTahan(
+  supabase: SupabaseClient,
+  permintaanId: string,
+  userIdService?: string,
+): Promise<void> {
+  try {
+    await supabase.rpc("lepas_kredit_tahan", {
+      p_permintaan_id: permintaanId,
+      p_user_id: userIdService ?? null,
+    });
+  } catch (e) {
+    console.error("Gagal melepas hold kredit_tahan:", e instanceof Error ? e.message : e);
+  }
+}
