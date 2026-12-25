@@ -46,8 +46,10 @@ function tebakPemisah(baris: string): string {
 
 /** Urai CSV (RFC 4180): BOM, CRLF, kutip ganda, pemisah koma/titik koma/tab. Baris kosong dibuang. */
 export function uraiCsv(teks: string): string[][] {
-  const t = teks.replace(/^﻿/, "");
-  const pemisah = tebakPemisah(t.split(/\r?\n/, 1)[0] ?? "");
+  const t = teks.replace(/^\uFEFF/, "");
+  const barisPertamaIsi =
+    t.split(/\r?\n/).find((b) => b.trim().length > 0) ?? "";
+  const pemisah = tebakPemisah(barisPertamaIsi);
   const baris: string[][] = [];
   let sel = "";
   let kini: string[] = [];
@@ -60,8 +62,10 @@ export function uraiCsv(teks: string): string[][] {
         i++;
       } else if (ch === '"') kutip = false;
       else sel += ch;
-    } else if (ch === '"' && sel === "") kutip = true;
-    else if (ch === pemisah) {
+    } else if (ch === '"' && sel.trim() === "") {
+      sel = "";
+      kutip = true;
+    } else if (ch === pemisah) {
       kini.push(sel);
       sel = "";
     } else if (ch === "\n" || ch === "\r") {
@@ -103,9 +107,11 @@ export function tebakPemetaan(judul: string[]): Pemetaan {
 // ---------- Nilai ----------
 
 const BULAN: Record<string, number> = {
-  jan: 1, januari: 1, feb: 2, februari: 2, mar: 3, maret: 3, apr: 4, april: 4, mei: 5, jun: 6, juni: 6,
-  jul: 7, juli: 7, agu: 8, agt: 8, agustus: 8, ags: 8, sep: 9, september: 9, okt: 10, oktober: 10,
-  nov: 11, nopember: 11, november: 11, des: 12, desember: 12,
+  jan: 1, januari: 1, january: 1, feb: 2, februari: 2, february: 2, mar: 3, maret: 3, march: 3,
+  apr: 4, april: 4, mei: 5, may: 5, jun: 6, juni: 6, june: 6,
+  jul: 7, juli: 7, july: 7, agu: 8, agt: 8, agustus: 8, ags: 8, aug: 8, august: 8,
+  sep: 9, september: 9, okt: 10, oktober: 10, oct: 10, october: 10,
+  nov: 11, nopember: 11, november: 11, des: 12, desember: 12, dec: 12, december: 12,
 };
 
 function isoSah(y: number, m: number, d: number): string | null {
@@ -115,10 +121,22 @@ function isoSah(y: number, m: number, d: number): string | null {
   return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
 
-/** 2026-11-03, 03/11/2026, 3-11-2026, 3 November 2026, Senin, 3 Nov 2026 → ISO. Format lain → null. */
+/** 2026-11-03, 2026-12-01T20:30:00Z (konversi ke WIB), 03/11/2026, 3-11-2026, 3 November 2026, Senin, 3 Nov 2026 → ISO. */
 export function uraiTanggal(s: string): string | null {
-  const t = s.trim().toLowerCase().replace(/^[a-z]+,\s*/, "");
-  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t);
+  const t = s.trim().toLowerCase().replace(/^[a-z']+[,\s]+(?=\d)/, "");
+  const mIsoTs = /^(\d{4})-(\d{1,2})-(\d{1,2})[t\s](\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(z|[+-]\d{2}:?\d{2})$/.exec(t);
+  if (mIsoTs) {
+    const tanggal = isoSah(+mIsoTs[1], +mIsoTs[2], +mIsoTs[3]);
+    if (!tanggal) return null;
+    const raw = s.trim();
+    const ms = Date.parse(raw);
+    if (Number.isFinite(ms)) {
+      const wib = new Date(ms + 7 * 3600_000).toISOString();
+      return wib.slice(0, 10);
+    }
+    return tanggal;
+  }
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:$|[t\s])/.exec(t);
   if (m) return isoSah(+m[1], +m[2], +m[3]);
   m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(t);
   if (m) return isoSah(+m[3], +m[2], +m[1]);

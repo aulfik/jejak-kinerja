@@ -158,10 +158,10 @@ export function Realisasi(props: {
     if (props.periode === "Tahunan") return new Set<string>();
     return new Set(
       (props.nonaktif ?? [])
-        .filter((n) => n.periode === props.periode)
+        .filter((n) => n.periode === props.periode && (props.logsByRhk?.[n.rhk_id]?.length ?? 0) === 0)
         .map((n) => n.rhk_id),
     );
-  }, [props.nonaktif, props.periode]);
+  }, [props.nonaktif, props.periode, props.logsByRhk]);
 
   const narasiUntukAudit = useMemo(() => {
     const m: Record<string, string> = {};
@@ -191,8 +191,9 @@ export function Realisasi(props: {
 
   const tampilKartu = (r: Rhk) => {
     if (!cocokTeks(cari, r.code, r.shortTitle, r.title)) return false;
-    if (status === "tersimpan") return Boolean(tersimpan[r.id]);
-    if (status === "belum") return !tersimpan[r.id];
+    const adaTeks = Boolean(tersimpan[r.id]?.trim());
+    if (status === "tersimpan") return adaTeks;
+    if (status === "belum") return !adaTeks && !nonaktifIds.has(r.id);
     if (status === "kesenjangan") return Boolean(ringkasanAudit.hasilPerRhk[r.id]?.kesenjangan.length);
     return true;
   };

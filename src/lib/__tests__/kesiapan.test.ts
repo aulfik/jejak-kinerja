@@ -237,4 +237,29 @@ describe("susunPentingTertunda", () => {
     }
     expect(tertunda.some((t) => t.id === "hari-kosong-minggu-ini" && t.tautan.includes("2026-12-19"))).toBe(true);
   });
+
+  it("aturan kanonik: RHK bertanda nonaktif yang memiliki log kerja tetap dianggap aktif", () => {
+    const kesiapan = hitungKesiapanPeriode({
+      periode: "TW4",
+      tahun: 2026,
+      hariIni: "2026-12-20",
+      rhk: [{ id: "r1", code: "U-1", shortTitle: "Pengajaran", jenis: "Utama", linkBukti: null }],
+      logs: [
+        {
+          id: "l1",
+          tanggal: "2026-12-10",
+          rhk_id: "r1",
+          nama_aktivitas: "Mengajar",
+          dokumen_pendukung: [],
+        },
+      ],
+      tersimpan: {},
+      nonaktif: [{ rhk_id: "r1", periode: "TW4", alasan: "Cuti" }],
+      jumlahMenungguRhk: 0,
+    });
+
+    expect(kesiapan.rhkNonaktif).toBe(0);
+    expect(kesiapan.daftarRhk[0]?.nonaktif).toBe(false);
+    expect(kesiapan.daftarRhk[0]?.siap).toBe(false);
+  });
 });

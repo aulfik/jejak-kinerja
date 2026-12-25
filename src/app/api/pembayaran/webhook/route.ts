@@ -58,7 +58,10 @@ export async function POST(request: Request) {
       p.data.signature_key,
     );
     if (!sah) return NextResponse.json({ galat: "Signature tidak valid." }, { status: 401 });
-    return NextResponse.json({ ok: true, status: "terverifikasi", orderId: p.data.order_id });
+    return NextResponse.json(
+      { galat: "Webhook otomatis untuk gateway ini belum didukung. Gunakan Mayar atau pencatatan admin." },
+      { status: 501 },
+    );
   }
 
   if (penyedia === "xendit") {
@@ -68,7 +71,10 @@ export async function POST(request: Request) {
     }
     const p = SkemaXendit.safeParse(jsonBody);
     if (!p.success) return NextResponse.json({ galat: "Payload Xendit tidak valid." }, { status: 400 });
-    return NextResponse.json({ ok: true, status: "terverifikasi", orderId: p.data.external_id });
+    return NextResponse.json(
+      { galat: "Webhook otomatis untuk gateway ini belum didukung. Gunakan Mayar atau pencatatan admin." },
+      { status: 501 },
+    );
   }
 
   const sig = request.headers.get("x-callback-signature");
@@ -77,5 +83,8 @@ export async function POST(request: Request) {
   }
   const p = SkemaTripay.safeParse(jsonBody);
   if (!p.success) return NextResponse.json({ galat: "Payload Tripay tidak valid." }, { status: 400 });
-  return NextResponse.json({ ok: true, status: "terverifikasi", orderId: p.data.merchant_ref });
+  return NextResponse.json(
+    { galat: "Webhook otomatis untuk gateway ini belum didukung. Gunakan Mayar atau pencatatan admin." },
+    { status: 501 },
+  );
 }

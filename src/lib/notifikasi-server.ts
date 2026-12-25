@@ -1,12 +1,12 @@
 import "server-only";
 import { cache } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ambilRencanaAktifCached } from "@/lib/data";
+import { ambilRencanaAktif } from "@/lib/data";
 import { ambilHariLiburRentang } from "@/lib/libur-server";
 import { mulaiPeriodeRencana, rentangBulan } from "@/lib/kalender";
 import { ambilKredit } from "@/lib/kredit-server";
 import { hitungPengingatOtomatis, type NotifikasiBaris } from "@/lib/notifikasi";
-import { hariIniJakarta, triwulanDari } from "@/lib/periode";
+import { hariIniJakarta, rentangPeriode, triwulanDari } from "@/lib/periode";
 import { serverSupabase } from "@/lib/sesi-server";
 
 export async function ambilNotifikasiPengguna(
@@ -44,19 +44,41 @@ export async function sinkronkanNotifikasiPengguna(
     const { mulai, akhir } = rentangBulan(yr, mo);
     const tw = triwulanDari(hariIni);
 
-    const [rencana, { data: logsBulan }, liburBulan, { data: realisasiTw }, { data: ingatanList }, kredit] =
+    const { mulai: mulaiTw, akhir: akhirTw } = rentangPeriode(tw, tahun);
+    const [rencana, { data: logsBulan }, { data: logsTw }, liburBulan, { data: realisasiTw }, { data: ingatanList }, kredit] =
       await Promise.all([
-        ambilRencanaAktifCached(tahun),
+        ambilRencanaAktif(supabase, tahun),
         supabase.from("logs").select("tanggal, is_holiday").gte("tanggal", mulai).lte("tanggal", akhir),
+        supabase.from("logs").select("rhk_id, is_holiday").gte("tanggal", mulaiTw).lte("tanggal", akhirTw),
         ambilHariLiburRentang(supabase, mulai, akhir),
-        supabase.from("realisasi").select("rhk_id").eq("tahun", tahun).eq("periode", tw),
+        supabase.from("realisasi").select("rhk_id, teks").eq("tahun", tahun).eq("periode", tw),
         supabase.from("ingatan").select("id, aktif, berlaku_sampai"),
         ambilKredit(supabase),
       ]);
 
-    const realisasiSet = new Set((realisasiTw ?? []).map((r) => r.rhk_id as string));
+    const rhkIds = rencana?.rhk.map((r) => r.id) ?? [];
+    const { data: nonaktifTwRaw } =
+      rhkIds.length > 0
+        ? await supabase.from("rhk_nonaktif").select("rhk_id").eq("periode", tw).in("rhk_id", rhkIds)
+        : { data: [] };
+    const logTwIds = new Set(
+      (logsTw ?? [])
+        .filter((l) => !l.is_holiday && l.rhk_id)
+        .map((l) => l.rhk_id as string),
+    );
+    const nonaktifEfektif = new Set(
+      (nonaktifTwRaw ?? [])
+        .map((n) => n.rhk_id as string)
+        .filter((id) => !logTwIds.has(id)),
+    );
+
+    const realisasiSet = new Set(
+      (realisasiTw ?? [])
+        .filter((r) => String(r.teks ?? "").trim().length > 0)
+        .map((r) => r.rhk_id as string),
+    );
     const rhkAktifTanpaRealisasiTw = rencana
-      ? rencana.rhk.filter((r) => !realisasiSet.has(r.id)).length
+      ? rencana.rhk.filter((r) => !nonaktifEfektif.has(r.id) && !realisasiSet.has(r.id)).length
       : 0;
     const jumlahIngatanKedaluwarsa = (ingatanList ?? []).filter(
       (i) => i.aktif && i.berlaku_sampai && i.berlaku_sampai < hariIni,

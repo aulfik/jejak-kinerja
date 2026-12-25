@@ -217,8 +217,10 @@ export async function buatArsipTahunanPdf(data: DataArsipTahunan): Promise<Uint8
   }
 
   // Narasi Realisasi Periodik
-  const realisasiIsi = data.realisasi.filter((r) => r.teks.trim().length > 0);
   const petaRhk = new Map(data.rhk.map((r) => [r.id, r]));
+  const realisasiIsi = data.realisasi.filter(
+    (r) => petaRhk.has(r.rhk_id) && r.teks.trim().length > 0,
+  );
   p.judulBagian(barisProfil.length > 0 ? "3. Narasi Realisasi Periodik" : "2. Narasi Realisasi Periodik");
   if (realisasiIsi.length === 0) {
     p.teksTerbungkus("Belum ada narasi realisasi tersimpan untuk tahun ini.", {

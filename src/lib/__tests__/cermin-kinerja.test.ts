@@ -79,4 +79,28 @@ describe("hitungCerminKinerja", () => {
 
     expect(hasil.sorotanUtama).toContain("U-1 (Pengajaran Sarjana) menyerap 75% energi kerja");
   });
+
+  it("aturan kanonik: RHK bertanda nonaktif yang memiliki log kerja tidak dianggap nonaktif", () => {
+    const hasil = hitungCerminKinerja({
+      periode: "TW4",
+      tahun: 2026,
+      hariIni: "2026-12-20",
+      rhk: [{ id: "r1", code: "U-1", shortTitle: "Pengajaran", jenis: "Utama", linkBukti: null }],
+      logs: [
+        {
+          id: "l1",
+          tanggal: "2026-12-10",
+          rhk_id: "r1",
+          nama_aktivitas: "Mengajar",
+          dokumen_pendukung: [],
+        },
+      ],
+      tersimpan: {},
+      nonaktif: [{ rhk_id: "r1", periode: "TW4", alasan: "Cuti" }],
+    });
+
+    expect(hasil.daftarRhk[0]?.nonaktif).toBe(false);
+    expect(hasil.daftarRhk[0]?.status).not.toBe("belum_aktif");
+    expect(hasil.daftarRhk[0]?.skorDampak).toBeLessThan(100);
+  });
 });

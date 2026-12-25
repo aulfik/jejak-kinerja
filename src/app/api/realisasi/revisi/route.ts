@@ -21,7 +21,7 @@ const Masukan = z.object({
   /** Tahun SKP yang dibuka di halaman; tanpa ini dipakai tahun terpilih (cookie). */
   tahun: z.number().int().min(2000).max(2100).optional(),
   rhkCode: z.string(),
-  narasi: z.string().max(5000),
+  narasi: z.string().max(10000),
   pesan: z.string().trim().min(1).max(4000),
   riwayat: SkemaRiwayat,
 });

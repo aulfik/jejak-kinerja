@@ -174,9 +174,10 @@ export function hitungKesiapanPeriode(o: {
 
   const daftarRhk: StatusRhkKesiapan[] = o.rhk.map((r) => {
     const logsRhk = logsPerRhk.get(r.id) ?? [];
-    const alasanNonaktif = nonaktifMap.get(r.id) ?? null;
-    const nonaktif = alasanNonaktif !== null;
     const jumlahLog = logsRhk.length;
+    const alasanNonaktif = nonaktifMap.get(r.id) ?? null;
+    // Aturan kanonik: log kerja mengalahkan tanda nonaktif pada periode yang sama.
+    const nonaktif = alasanNonaktif !== null && jumlahLog === 0;
     const jumlahLogTanpaBukti = logsRhk.filter((l) => audit.tanpaBuktiIds.has(l.id)).length;
     const jumlahLogPortal = logsRhk.filter((l) => Boolean(l.diinput_portal_at)).length;
 

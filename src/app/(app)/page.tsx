@@ -110,7 +110,7 @@ export default async function Beranda() {
   const mingguIni = tahun === tahunIni ? rentangMingguIni(hariIni) : null;
   const awalPeriksa = mundurHari(hariIni, HARI_DIPERIKSA);
   const awalLintasTahun = mingguIni && mingguIni.mulai < awalPeriksa ? mingguIni.mulai : awalPeriksa;
-  const perluLogLintasTahun = awalLintasTahun < `${tahun}-01-01`;
+  const perluLogLintasTahun = tahun === tahunIni && awalLintasTahun < `${tahun}-01-01`;
   const awalLibur = [awalPeriksa, mingguIni?.mulai ?? bulanKalender.mulai, bulanKalender.mulai].sort()[0];
   const akhirLibur = [hariIni, mingguIni?.akhir ?? bulanKalender.akhir, bulanKalender.akhir].sort().at(-1)!;
 
@@ -125,7 +125,14 @@ export default async function Beranda() {
       .gte("tanggal", `${tahun}-01-01`)
       .lte("tanggal", `${tahun}-12-31`),
     ambilHariLiburRentang(supabase, awalLibur, akhirLibur),
-    supabase.from("realisasi").select("rhk_id, periode, teks").eq("tahun", tahun).neq("teks", ""),
+    rhkIds.length > 0
+      ? supabase
+          .from("realisasi")
+          .select("rhk_id, periode, teks")
+          .eq("tahun", tahun)
+          .in("rhk_id", rhkIds)
+          .neq("teks", "")
+      : Promise.resolve({ data: [] }),
     rhkIds.length > 0
       ? supabase.from("rhk_nonaktif").select("rhk_id, periode, alasan").in("rhk_id", rhkIds)
       : Promise.resolve({ data: [] }),
@@ -170,18 +177,29 @@ export default async function Beranda() {
 
   // Pengingat (setara HEARTBEAT.md): hari kerja tanpa log dan tenggat realisasi triwulan.
   const mulaiPeriode = mulaiPeriodeRencana(rencana.periode, tahun);
-  const logTerakhir = perluLogLintasTahun
-    ? (logLintasTahun.data ?? []).filter((l) => l.tanggal >= awalPeriksa && l.tanggal <= hariIni)
-    : logs.filter((l) => l.tanggal >= awalPeriksa && l.tanggal <= hariIni);
-  const pengingat = susunPengingat({
-    hariIni,
-    mulaiPeriode,
-    tahun,
-    logs: logTerakhir,
-    libur,
-    realisasiAda: new Set((realisasiAda ?? []).map((r) => r.periode as string)),
-    jumlahRhk: rencana.rhk.length,
-  });
+  const logTerakhir =
+    tahun === tahunIni
+      ? perluLogLintasTahun
+        ? (logLintasTahun.data ?? []).filter((l) => l.tanggal >= awalPeriksa && l.tanggal <= hariIni)
+        : logs.filter((l) => l.tanggal >= awalPeriksa && l.tanggal <= hariIni)
+      : [];
+  const realisasiPeriodeSet = new Set(
+    (realisasiAda ?? [])
+      .filter((r) => String(r.teks ?? "").trim().length > 0)
+      .map((r) => r.periode as string),
+  );
+  const pengingat =
+    tahun === tahunIni
+      ? susunPengingat({
+          hariIni,
+          mulaiPeriode,
+          tahun,
+          logs: logTerakhir,
+          libur,
+          realisasiAda: realisasiPeriodeSet,
+          jumlahRhk: rencana.rhk.length,
+        })
+      : [];
 
   const ringkasanMinggu =
     tahun === tahunIni && mingguIni
@@ -516,7 +534,7 @@ export default async function Beranda() {
                     </div>
 
                     <Link
-                      href={`/log?rhk_id=${r.id}`}
+                      href={`/log?rhk=${r.id}`}
                       className="rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[12px] text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors"
                     >
                       Buka Log
@@ -565,7 +583,7 @@ export default async function Beranda() {
                       </div>
 
                       <Link
-                        href={`/log?rhk_id=${r.id}`}
+                        href={`/log?rhk=${r.id}`}
                         className="rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[12px] text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors"
                       >
                         Buka Log

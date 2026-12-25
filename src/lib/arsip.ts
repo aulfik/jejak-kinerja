@@ -112,7 +112,10 @@ function twKosong(): TwBreakdownRhk {
 }
 
 export function susunRingkasanArsip(data: DataArsipTahunan): RingkasanArsipTahunan {
-  const realisasiIsi = data.realisasi.filter((r) => r.teks.trim().length > 0);
+  const idRhkAktif = new Set(data.rhk.map((r) => r.id));
+  const realisasiIsi = data.realisasi.filter(
+    (r) => idRhkAktif.has(r.rhk_id) && r.teks.trim().length > 0,
+  );
   const perRhk: RingkasanRhkArsip[] = data.rhk.map((r) => {
     const perTw = twKosong();
     let jumlahLog = 0;

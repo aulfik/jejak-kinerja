@@ -108,9 +108,10 @@ export function hitungCerminKinerja(o: {
 
   const daftarRhk: ItemCerminRhk[] = o.rhk.map((r) => {
     const logsRhk = logsPerRhk.get(r.id) ?? [];
-    const nonaktif = nonaktifMap.has(r.id);
-    const jenis = r.jenis ?? "Utama";
     const jumlahLog = logsRhk.length;
+    // Aturan kanonik: log kerja mengalahkan tanda nonaktif pada periode yang sama.
+    const nonaktif = nonaktifMap.has(r.id) && jumlahLog === 0;
+    const jenis = r.jenis ?? "Utama";
     const jumlahLogMingguIni = logsRhk.filter(
       (l) => l.tanggal >= minggu.mulai && l.tanggal <= minggu.akhir,
     ).length;

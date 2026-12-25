@@ -55,4 +55,32 @@ describe("impor kalender .ics (RFC 5545)", () => {
     expect(cerita).toContain("jangan mengarang bukti dokumen");
     expect(susunCeritaDariAcara([])).toBe("");
   });
+
+  it("mengabaikan blok VALARM, melakukan unescape single-pass, dan mengonversi TZID non-UTC ke WIB", () => {
+    const sample = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:ev-tz-1",
+      "DTSTART;TZID=Asia/Makassar:20261201T100000",
+      "DTEND;TZID=Asia/Makassar:20261201T120000",
+      "SUMMARY:Kuliah Umum \\\\n Sesi 1",
+      "DESCRIPTION:Materi utama\\, bukan reminder",
+      "BEGIN:VALARM",
+      "ACTION:DISPLAY",
+      "SUMMARY:Pengingat 15 menit",
+      "DESCRIPTION:This is an event reminder",
+      "END:VALARM",
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ].join("\r\n");
+
+    const hasil = uraiIcal(sample, "2026-12-02");
+    expect(hasil).toHaveLength(1);
+    expect(hasil[0].judul).toBe("Kuliah Umum \\n Sesi 1");
+    expect(hasil[0].deskripsi).toBe("Materi utama, bukan reminder");
+    // 10:00 WITA (UTC+8) = 09:00 WIB (UTC+7)
+    expect(hasil[0].jamMulai).toBe("09:00");
+    expect(hasil[0].jamSelesai).toBe("11:00");
+  });
 });

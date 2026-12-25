@@ -141,4 +141,22 @@ describe("arsip & laporan tahunan", () => {
     const dokumen = await PDFDocument.load(pdfPanjang);
     expect(dokumen.getPageCount()).toBeGreaterThan(1);
   });
+
+  it("mengabaikan realisasi yatim dari versi RHK lama dalam ringkasan arsip", () => {
+    const r = susunRingkasanArsip({
+      ...CONTOH_DATA,
+      realisasi: [
+        ...CONTOH_DATA.realisasi,
+        {
+          rhk_id: "rhk-lama-arsip",
+          periode: "TW1",
+          teks: "Realisasi lama yang tidak boleh ikut dihitung.",
+          updated_at: "2026-03-31T00:00:00Z",
+        },
+      ],
+    });
+    expect(r.totalRealisasi).toBe(
+      CONTOH_DATA.realisasi.filter((x) => x.teks.trim().length > 0).length,
+    );
+  });
 });

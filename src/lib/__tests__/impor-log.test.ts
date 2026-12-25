@@ -215,4 +215,16 @@ describe("buatTemplateCsvImpor", () => {
     expect(tabel[1]?.[1]).toBe("U-1");
     expect(tabel[2]?.[1]).toBe("T-1");
   });
+
+  it("menebak delimiter meski baris pertama kosong, mendukung spasi sebelum kutip, konversi ISO UTC ke WIB, dan bulan Inggris", () => {
+    const tabel = uraiCsv('\nTanggal;Aktivitas\n2026-12-01; "Rapat; Evaluasi"');
+    expect(tabel[0]).toEqual(["Tanggal", "Aktivitas"]);
+    expect(tabel[1]).toEqual(["2026-12-01", "Rapat; Evaluasi"]);
+
+    expect(uraiTanggal("2026-12-01T20:30:00Z")).toBe("2026-12-02");
+    expect(uraiTanggal("15 May 2026")).toBe("2026-05-15");
+    expect(uraiTanggal("10 Aug 2026")).toBe("2026-08-10");
+    expect(uraiTanggal("5 Oct 2026")).toBe("2026-10-05");
+    expect(uraiTanggal("20 Dec 2026")).toBe("2026-12-20");
+  });
 });

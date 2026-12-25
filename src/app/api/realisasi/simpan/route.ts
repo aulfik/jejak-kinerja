@@ -26,15 +26,29 @@ export async function POST(request: Request) {
   if (!hasil.success) return NextResponse.json({ galat: "Data realisasi tidak valid." }, { status: 400 });
   const m = hasil.data;
 
-  const { data: rhk } = await supabase.from("rhk").select("id").eq("id", m.rhkId).maybeSingle();
+  const { data: rhk } = await supabase
+    .from("rhk")
+    .select("id, rencana_skp!inner(status, tahun)")
+    .eq("id", m.rhkId)
+    .maybeSingle();
   if (!rhk) return NextResponse.json({ galat: "RHK tidak ditemukan." }, { status: 400 });
+  const rel = (rhk as { rencana_skp?: { status?: string; tahun?: number } | { status?: string; tahun?: number }[] })
+    .rencana_skp;
+  const rencanaMeta = Array.isArray(rel) ? rel[0] : rel;
+  if (!rencanaMeta || rencanaMeta.status !== "aktif" || rencanaMeta.tahun !== m.tahun) {
+    return NextResponse.json(
+      { galat: "Realisasi hanya dapat disimpan pada RHK milik rencana SKP aktif tahun yang sama." },
+      { status: 400 },
+    );
+  }
 
+  const teksBersih = m.teks.trim() === "" ? "" : m.teks;
   const dataDasar = {
     user_id: user.id,
     rhk_id: m.rhkId,
     periode: m.periode,
     tahun: m.tahun,
-    teks: m.teks,
+    teks: teksBersih,
   };
   const adaUmpanBalik = m.umpanBalikAtasan !== undefined || m.umpanBalikDitindaklanjuti !== undefined;
   const dataUpsert: Record<string, unknown> = { ...dataDasar };
@@ -70,7 +84,7 @@ export async function POST(request: Request) {
       rhkId: m.rhkId,
       periode: m.periode,
       tahun: m.tahun,
-      panjangKarakter: m.teks.length,
+      panjangKarakter: teksBersih.length,
       saluran: "web",
     },
     ringkasan: `${m.periode} ${m.tahun} · RHK ${m.rhkId.slice(0, 8)}`,
