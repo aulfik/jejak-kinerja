@@ -2,7 +2,11 @@ import crypto from "node:crypto";
 
 const AWALAN_V1 = "v1";
 const AWALAN_V2 = "v2";
+const AWALAN_V3 = "v3";
 const KUNCI_LOKAL_FALLBACK = "jejak-kinerja-local-dev-byok-secret-only";
+const HKDF_SALT = Buffer.from("jejak-kinerja-kripto-v1", "utf8");
+const HKDF_INFO_AES = Buffer.from("aes-256-gcm-byok", "utf8");
+const HKDF_INFO_HMAC_OAUTH = Buffer.from("hmac-sha256-oauth-cookie", "utf8");
 
 function apakahOriginLokalUntukFallback(): boolean {
   const appUrl = (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || "").trim();
@@ -10,48 +14,61 @@ function apakahOriginLokalUntukFallback(): boolean {
   return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(appUrl);
 }
 
-function kunciEnkripsi(): Buffer {
+function ambilRahasiaMaster(): string {
   const rahasia = process.env.BYOK_ENCRYPTION_KEY?.trim();
-  if (!rahasia) {
-    const fallbackDiizinkan =
-      !process.env.VERCEL &&
-      process.env.BYOK_ALLOW_DEV_FALLBACK === "1" &&
-      apakahOriginLokalUntukFallback();
-    const produksi =
-      Boolean(process.env.VERCEL) ||
-      (process.env.NODE_ENV === "production" && !fallbackDiizinkan);
-    if (produksi) {
-      throw new Error("Kunci enkripsi BYOK belum diatur di lingkungan produksi.");
-    }
-    return crypto.createHash("sha256").update(KUNCI_LOKAL_FALLBACK).digest();
+  if (rahasia) return rahasia;
+
+  const fallbackDiizinkan =
+    !process.env.VERCEL &&
+    process.env.BYOK_ALLOW_DEV_FALLBACK === "1" &&
+    apakahOriginLokalUntukFallback();
+  if (!fallbackDiizinkan) {
+    throw new Error("Kunci enkripsi BYOK belum diatur di lingkungan produksi.");
   }
-  return crypto.createHash("sha256").update(rahasia).digest();
+  return KUNCI_LOKAL_FALLBACK;
+}
+
+function kunciLegacySha256(): Buffer {
+  return crypto.createHash("sha256").update(ambilRahasiaMaster()).digest();
+}
+
+function turunkanSubKunci(info: Buffer): Buffer {
+  const ikm = Buffer.from(ambilRahasiaMaster(), "utf8");
+  return Buffer.from(crypto.hkdfSync("sha256", ikm, HKDF_SALT, info, 32));
+}
+
+function kunciAesHkdf(): Buffer {
+  return turunkanSubKunci(HKDF_INFO_AES);
+}
+
+function kunciHmacOauthHkdf(): Buffer {
+  return turunkanSubKunci(HKDF_INFO_HMAC_OAUTH);
 }
 
 /**
- * Mengenkripsi plaintext menggunakan AES-256-GCM terautentikasi (IV 12-byte, tag 16-byte).
- * Bila `aad` diberikan, ciphertext berformat `v2` yang mengikat konteks (tabel/pemilik).
+ * Mengenkripsi plaintext menggunakan AES-256-GCM terautentikasi (IV 12-byte, tag 16-byte)
+ * dengan format baru `v3` berbasis sub-kunci HKDF dan AAD wajib (string kosong bila tak diberikan).
  */
 export function enkripsiKunci(plaintext: string, aad?: string): string {
   const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv("aes-256-gcm", kunciEnkripsi(), iv, { authTagLength: 16 });
-  const pakaiV2 = Boolean(aad && aad.length > 0);
-  if (pakaiV2 && aad) {
-    cipher.setAAD(Buffer.from(aad, "utf8"));
-  }
+  const cipher = crypto.createCipheriv("aes-256-gcm", kunciAesHkdf(), iv, { authTagLength: 16 });
+  cipher.setAAD(Buffer.from(aad ?? "", "utf8"));
   const ct = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
   const tag = cipher.getAuthTag();
-  const awalan = pakaiV2 ? AWALAN_V2 : AWALAN_V1;
-  return `${awalan}.${iv.toString("base64url")}.${tag.toString("base64url")}.${ct.toString("base64url")}`;
+  return `${AWALAN_V3}.${iv.toString("base64url")}.${tag.toString("base64url")}.${ct.toString("base64url")}`;
 }
 
 /**
- * Mendekripsi ciphertext v1/v2 AES-256-GCM dengan validasi panjang IV (12B) & authTag (16B).
- * Ciphertext v2 wajib menyertakan `aad` yang cocok dengan konteks saat enkripsi.
+ * Mendekripsi ciphertext AES-256-GCM (`v3` HKDF, serta kompatibilitas mundur `v1`/`v2` legacy).
+ * Ciphertext `v2` dan `v3` terikat pada konteks `aad`.
  */
 export function dekripsiKunci(ciphertext: string, aad?: string): string {
   const bagian = ciphertext.split(".");
-  if (bagian.length !== 4 || (bagian[0] !== AWALAN_V1 && bagian[0] !== AWALAN_V2)) {
+  const versi = bagian[0];
+  if (
+    bagian.length !== 4 ||
+    (versi !== AWALAN_V1 && versi !== AWALAN_V2 && versi !== AWALAN_V3)
+  ) {
     throw new Error("Format ciphertext kunci API tidak valid.");
   }
   const iv = Buffer.from(bagian[1], "base64url");
@@ -60,21 +77,25 @@ export function dekripsiKunci(ciphertext: string, aad?: string): string {
   if (iv.length !== 12 || tag.length !== 16) {
     throw new Error("Format ciphertext kunci API tidak valid.");
   }
-  if (bagian[0] === AWALAN_V2 && (!aad || aad.length === 0)) {
+  if (versi === AWALAN_V2 && (!aad || aad.length === 0)) {
     throw new Error("Konteks AAD wajib untuk ciphertext v2.");
   }
-  const decipher = crypto.createDecipheriv("aes-256-gcm", kunciEnkripsi(), iv, { authTagLength: 16 });
-  if (bagian[0] === AWALAN_V2 && aad) {
+
+  const kunci = versi === AWALAN_V3 ? kunciAesHkdf() : kunciLegacySha256();
+  const decipher = crypto.createDecipheriv("aes-256-gcm", kunci, iv, { authTagLength: 16 });
+  if (versi === AWALAN_V3) {
+    decipher.setAAD(Buffer.from(aad ?? "", "utf8"));
+  } else if (versi === AWALAN_V2 && aad) {
     decipher.setAAD(Buffer.from(aad, "utf8"));
   }
   decipher.setAuthTag(tag);
   return Buffer.concat([decipher.update(ct), decipher.final()]).toString("utf8");
 }
 
-/** Menandatangani payload cookie sementara OAuth menggunakan HMAC-SHA256 terikat kunci server. */
+/** Menandatangani payload cookie sementara OAuth menggunakan sub-kunci HMAC-SHA256 terpisah (HKDF). */
 export function tandaTanganiCookieOauth(payloadJson: string): string {
   const body = Buffer.from(payloadJson, "utf8").toString("base64url");
-  const sig = crypto.createHmac("sha256", kunciEnkripsi()).update(body).digest("base64url");
+  const sig = crypto.createHmac("sha256", kunciHmacOauthHkdf()).update(body).digest("base64url");
   return `${body}.${sig}`;
 }
 
@@ -86,7 +107,7 @@ export function verifikasiCookieOauth(nilaiCookie: string): string | null {
   const sig = nilaiCookie.slice(titik + 1);
   let kunci: Buffer;
   try {
-    kunci = kunciEnkripsi();
+    kunci = kunciHmacOauthHkdf();
   } catch {
     return null;
   }

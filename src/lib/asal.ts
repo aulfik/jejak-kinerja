@@ -72,7 +72,9 @@ export function periksaCsrfOrigin(request: Request): boolean {
   }
 
   const expectedOrigin = asalPublik(request);
+  const punyaAppUrl = Boolean(process.env.APP_URL?.trim());
   const urlOrigin = (() => {
+    if (punyaAppUrl) return null;
     try {
       return new URL(request.url).origin;
     } catch {
@@ -85,7 +87,7 @@ export function periksaCsrfOrigin(request: Request): boolean {
     if (!originHeader || originHeader === "null") return false;
     try {
       const origin = new URL(originHeader).origin;
-      return origin === expectedOrigin || origin === urlOrigin;
+      return origin === expectedOrigin || (urlOrigin !== null && origin === urlOrigin);
     } catch {
       return false;
     }
@@ -95,13 +97,13 @@ export function periksaCsrfOrigin(request: Request): boolean {
   if (refererHeader) {
     try {
       const refererOrigin = new URL(refererHeader).origin;
-      return refererOrigin === expectedOrigin || refererOrigin === urlOrigin;
+      return refererOrigin === expectedOrigin || (urlOrigin !== null && refererOrigin === urlOrigin);
     } catch {
       return false;
     }
   }
 
-  return true;
+  return secFetchSite === "same-origin";
 }
 
 /**

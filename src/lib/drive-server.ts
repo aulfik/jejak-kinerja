@@ -1,4 +1,5 @@
 import "server-only";
+import { asalPublik } from "@/lib/asal";
 import crypto from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { serviceSupabase } from "@/lib/supabase/service";
@@ -56,15 +57,15 @@ export function konfigurasiDriveOauth(): KonfigOauthDrive {
 }
 
 export function asalAplikasiDrive(request: Request): string {
-  const dariEnv = process.env.APP_URL?.trim() || process.env.NEXT_PUBLIC_APP_URL?.trim();
-  if (dariEnv) {
+  const dariEnvPublik = !process.env.APP_URL?.trim() ? process.env.NEXT_PUBLIC_APP_URL?.trim() : "";
+  if (dariEnvPublik) {
     try {
-      return new URL(dariEnv).origin;
+      return new URL(dariEnvPublik).origin;
     } catch {
-      // Gunakan origin request bila env tidak berformat URL.
+      // Lanjut ke asalPublik(request) bila NEXT_PUBLIC_APP_URL tidak valid.
     }
   }
-  return new URL(request.url).origin;
+  return asalPublik(request);
 }
 
 export function bangunUrlOauthDrive(p: {
@@ -101,6 +102,7 @@ export async function tukarCodeDrive(p: {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: body.toString(),
+    signal: AbortSignal.timeout(15_000),
   });
   const json = (await res.json().catch(() => ({}))) as {
     access_token?: string;
@@ -131,6 +133,7 @@ export async function segarkanAccessTokenDrive(p: {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: body.toString(),
+    signal: AbortSignal.timeout(15_000),
   });
   const json = (await res.json().catch(() => ({}))) as {
     access_token?: string;
@@ -149,6 +152,7 @@ export async function ambilEmailAkunDrive(accessToken: string): Promise<string |
   try {
     const res = await fetch(URL_USERINFO_GOOGLE, {
       headers: { Authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) return null;
     const json = (await res.json().catch(() => ({}))) as { email?: string };
@@ -164,6 +168,7 @@ export async function cabutTokenDrive(token: string): Promise<void> {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ token }).toString(),
+      signal: AbortSignal.timeout(15_000),
     });
   } catch {
     // Abaikan kegagalan jaringan saat revoke; token lokal tetap dihapus.
@@ -263,6 +268,7 @@ export async function cariAtauBuatFolderDrive(
 
   const resCari = await fetch(urlCari.toString(), {
     headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(15_000),
   });
   if (resCari.ok) {
     const jsonCari = (await resCari.json().catch(() => ({}))) as { files?: { id?: string }[] };
@@ -283,6 +289,7 @@ export async function cariAtauBuatFolderDrive(
       "Content-Type": "application/json",
     },
     body: JSON.stringify(metadata),
+    signal: AbortSignal.timeout(15_000),
   });
   const jsonBuat = (await resBuat.json().catch(() => ({}))) as { id?: string };
   if (!resBuat.ok || !jsonBuat.id) {
@@ -324,6 +331,7 @@ export async function unggahBerkasKeDrive(p: {
       "Content-Type": `multipart/related; boundary=${boundary}`,
     },
     body: new Uint8Array(body),
+    signal: AbortSignal.timeout(30_000),
   });
 
   const json = (await res.json().catch(() => ({}))) as {

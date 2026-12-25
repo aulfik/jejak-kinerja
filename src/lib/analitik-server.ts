@@ -9,7 +9,9 @@ import { bersihkanPropertiAnalitik, type PropertiBersih } from "./analitik";
 export const HOST_POSTHOG_BAWAAN = "https://us.i.posthog.com";
 
 export function kunciPostHog(): string | null {
-  const kunci = process.env.NEXT_PUBLIC_POSTHOG_KEY?.trim();
+  const kunci = (
+    process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN || process.env.NEXT_PUBLIC_POSTHOG_KEY
+  )?.trim();
   return kunci ? kunci : null;
 }
 

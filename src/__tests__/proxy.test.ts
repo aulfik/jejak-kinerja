@@ -62,4 +62,14 @@ describe("proxy", () => {
       expect(res.status, path).not.toBe(403);
     }
   });
+
+  it("membebaskan /api/sentry/webhook dari CSRF cookie meski membawa Origin lintas situs", async () => {
+    periksaCsrfOrigin.mockReturnValue(false);
+    const req = new NextRequest("http://localhost:3939/api/sentry/webhook", {
+      method: "POST",
+      headers: { origin: "https://sentry.io" },
+    });
+    const res = await proxy(req);
+    expect(res.status).not.toBe(403);
+  });
 });

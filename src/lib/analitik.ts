@@ -130,6 +130,16 @@ function bersihkanNilai(kunci: string, nilai: unknown, kedalaman: number): unkno
   return undefined;
 }
 
+function kunciAutocaptureDibuang(kunci: string): boolean {
+  const rendah = kunci.toLowerCase();
+  return (
+    rendah === "$el_text" ||
+    rendah === "$elements" ||
+    rendah === "$elements_chain" ||
+    rendah.startsWith("attr__")
+  );
+}
+
 /** Bersihkan properti bertingkat dari PII, kredensial, dan nilai non-skalar berlebihan. */
 export function bersihkanProperti(
   properti: Record<string, unknown> | null | undefined,
@@ -138,7 +148,7 @@ export function bersihkanProperti(
   const hasil: Record<string, unknown> = {};
   if (!properti || kedalaman > BATAS_KEDALAMAN) return hasil;
   for (const [kunci, nilai] of Object.entries(properti)) {
-    if (kunciSensitif(kunci)) continue;
+    if (kunciSensitif(kunci) || kunciAutocaptureDibuang(kunci)) continue;
     const bersih = bersihkanNilai(kunci, nilai, kedalaman);
     if (bersih !== undefined) hasil[kunci] = bersih;
   }

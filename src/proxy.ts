@@ -17,6 +17,7 @@ const RUTE_EXACT_TANPA_CSRF_COOKIE = new Set([
 const AWALAN_TANPA_CSRF_COOKIE = [
   "/api/telegram/webhook",
   "/api/pembayaran/webhook",
+  "/api/sentry/webhook",
   "/api/cron/pemeliharaan",
 ];
 

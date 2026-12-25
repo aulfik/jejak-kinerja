@@ -8,7 +8,7 @@ Sentry.init(opsiSentry(process.env.NEXT_PUBLIC_SENTRY_DSN));
 
 // Inisialisasi PostHog (analytics produk). Tanpa project token tidak ada yang dikirim.
 const kunciPostHog = (
-  process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN ?? process.env.NEXT_PUBLIC_POSTHOG_KEY
+  process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN || process.env.NEXT_PUBLIC_POSTHOG_KEY
 )?.trim();
 if (kunciPostHog) {
   posthog.init(kunciPostHog, {
@@ -17,7 +17,7 @@ if (kunciPostHog) {
     persistence: "localStorage",
     // Profil orang hanya dibuat bila aplikasi memanggil identify (saat ini tidak pernah).
     person_profiles: "identified_only",
-    autocapture: true,
+    autocapture: false,
     // PRIVASI: rekaman sesi dimatikan, dan setiap event dibersihkan dari PII/kredensial sebelum dikirim.
     disable_session_recording: true,
     before_send: (event) => (event ? bersihkanEventPostHog(event) : event),

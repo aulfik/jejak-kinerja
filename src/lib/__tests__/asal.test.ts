@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
 import { asalPublik, klienIpDariRequest, periksaCsrfOrigin } from "@/lib/asal";
+import { asalAplikasiDrive } from "@/lib/drive-server";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -95,6 +97,53 @@ describe("asalPublik", () => {
         }),
       ),
     ).toBe(false);
+  });
+
+  it("bersikap fail-closed bila Origin dan Referer kosong kecuali sec-fetch-site same-origin", () => {
+    vi.stubEnv("APP_URL", "https://app.jejakkinerja.id");
+    expect(
+      periksaCsrfOrigin(
+        new Request("https://app.jejakkinerja.id/api/log", { method: "POST" }),
+      ),
+    ).toBe(false);
+
+    expect(
+      periksaCsrfOrigin(
+        new Request("https://app.jejakkinerja.id/api/log", {
+          method: "POST",
+          headers: { "sec-fetch-site": "same-origin" },
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  it("menolak urlOrigin internal saat APP_URL sudah disetel", () => {
+    vi.stubEnv("APP_URL", "https://jejakkinerja.id");
+    expect(
+      periksaCsrfOrigin(
+        new Request("http://127.0.0.1:3000/api/log", {
+          method: "POST",
+          headers: { origin: "http://127.0.0.1:3000" },
+        }),
+      ),
+    ).toBe(false);
+  });
+
+  it("asalAplikasiDrive mendelegasikan ke asalPublik agar menghormati allowlist proxy", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("APP_URL", "");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
+    vi.stubEnv("ALLOWED_HOSTS", "app.jejakkinerja.id");
+
+    const reqValid = new Request("http://127.0.0.1:3000/api/integrasi/drive/hubungkan", {
+      headers: { "x-forwarded-host": "app.jejakkinerja.id", "x-forwarded-proto": "https" },
+    });
+    expect(asalAplikasiDrive(reqValid)).toBe("https://app.jejakkinerja.id");
+
+    const reqSpoof = new Request("http://127.0.0.1:3000/api/integrasi/drive/hubungkan", {
+      headers: { "x-forwarded-host": "evil.example", "x-forwarded-proto": "https" },
+    });
+    expect(asalAplikasiDrive(reqSpoof)).toBe("http://127.0.0.1:3000");
   });
 });
 

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 const { getUserMock, cookiesGetMock, serviceFromMock } = vi.hoisted(() => ({
@@ -81,11 +81,16 @@ function mockDbTerdaftar() {
 
 describe("POST /api/mcp/oauth/approve", () => {
   beforeEach(() => {
+    vi.stubEnv("BYOK_ENCRYPTION_KEY", "kunci-uji-oauth-approve-panjang-minimal-32");
     getUserMock.mockReset();
     cookiesGetMock.mockReset();
     serviceFromMock.mockReset();
     getUserMock.mockResolvedValue({ data: { user: { id: UID, email: "asn@contoh.go.id" } } });
     mockDbTerdaftar();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("menolak Content-Type selain application/json dengan 415", async () => {

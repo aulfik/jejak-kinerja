@@ -120,17 +120,18 @@ describe("bersihkanEventPostHog", () => {
     expect(hasil.properties?.$referrer).toBe("https://google.com/search");
   });
 
-  it("menyamarkan PII di teks elemen dan struktur bersarang", () => {
+  it("membuang $el_text, $elements, $elements_chain, dan attr__* agar teks bebas SKP tidak bocor", () => {
     const hasil = bersihkanEventPostHog({
       properties: {
-        $el_text: "Email dosen@untan.ac.id",
+        halaman: "/log",
+        $el_text: "Rapat rahasia penyusunan Renstra Prodi",
         $elements: [{ text: "NIP 198001012005011001", attr_class: "btn-primary" }],
+        $elements_chain: 'button:text="Rapat rahasia"',
+        attr__data_rhk: "U-3",
+        "attr__aria-label": "Edit RHK U-3",
       },
     });
-    const teks = JSON.stringify(hasil.properties);
-    expect(teks).not.toContain("dosen@untan.ac.id");
-    expect(teks).not.toContain("198001012005011001");
-    expect(teks).toContain("btn-primary");
+    expect(hasil.properties).toEqual({ halaman: "/log" });
   });
 
   it("membuang $set, $set_once, dan properti berkunci sensitif", () => {

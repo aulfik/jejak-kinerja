@@ -1,9 +1,28 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const rpcMock = vi.fn();
+const { rpcMock, afterMock, kunciPostHogMock, catatPembayaranSuksesMock } = vi.hoisted(() => ({
+  rpcMock: vi.fn(),
+  afterMock: vi.fn(),
+  kunciPostHogMock: vi.fn<() => string | null>(() => null),
+  catatPembayaranSuksesMock: vi.fn().mockResolvedValue(true),
+}));
+
+vi.mock("next/server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next/server")>();
+  return {
+    ...actual,
+    after: afterMock,
+  };
+});
 
 vi.mock("@/lib/supabase/service", () => ({
   serviceSupabase: vi.fn(() => ({ rpc: rpcMock })),
+}));
+
+// Test tidak boleh bergantung pada env PostHog lokal maupun request scope `after()`.
+vi.mock("@/lib/analitik-server", () => ({
+  kunciPostHog: kunciPostHogMock,
+  catatPembayaranSukses: catatPembayaranSuksesMock,
 }));
 
 import { POST } from "../route";
@@ -16,6 +35,9 @@ describe("POST /api/pembayaran/webhook/mayar", () => {
 
   beforeEach(() => {
     rpcMock.mockReset();
+    afterMock.mockReset();
+    kunciPostHogMock.mockReset().mockReturnValue(null);
+    catatPembayaranSuksesMock.mockReset().mockResolvedValue(true);
     process.env.MAYAR_WEBHOOK_TOKEN = "token-uji-mayar";
     delete process.env.MAYAR_API_KEY;
   });
@@ -166,5 +188,70 @@ describe("POST /api/pembayaran/webhook/mayar", () => {
         p_nominal: 1470,
       }),
     );
+  });
+
+  it("menjadwalkan analitik pembayaran_sukses lewat after() saat kunciPostHog() aktif", async () => {
+    kunciPostHogMock.mockReturnValue("phc_uji_aktif");
+    rpcMock.mockResolvedValue({
+      data: { status: "tercatat", nomor: "JK/2026/0014", referensi: "MAYAR:trx-ph-1" },
+      error: null,
+    });
+
+    const req = new Request("https://jejakkinerja.id/api/pembayaran/webhook/mayar?token=token-uji-mayar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        event: "payment.received",
+        data: {
+          transactionId: "trx-ph-1",
+          status: true,
+          amount: 49000,
+          customerEmail: "asn@contoh.go.id",
+          customerName: "Siti Aminah",
+          productName: "Jejak Kinerja: Paket Dasar (2.000 Kredit)",
+        },
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    expect(afterMock).toHaveBeenCalledTimes(1);
+    const tugas = afterMock.mock.calls[0]?.[0] as (() => Promise<void>) | undefined;
+    expect(typeof tugas).toBe("function");
+    await tugas?.();
+    expect(catatPembayaranSuksesMock).toHaveBeenCalledWith({
+      paket: "Paket Dasar",
+      kredit: 2000,
+      referensi: "MAYAR:trx-ph-1",
+    });
+  });
+
+  it("tidak mengirim analitik pembayaran_sukses untuk transaksi duplikat walau kunciPostHog() aktif", async () => {
+    kunciPostHogMock.mockReturnValue("phc_uji_aktif");
+    rpcMock.mockResolvedValue({
+      data: { status: "duplikat", nomor: "JK/2026/0014", referensi: "MAYAR:trx-ph-1" },
+      error: null,
+    });
+
+    const req = new Request("https://jejakkinerja.id/api/pembayaran/webhook/mayar?token=token-uji-mayar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        event: "payment.received",
+        data: {
+          transactionId: "trx-ph-1",
+          status: true,
+          amount: 49000,
+          customerEmail: "asn@contoh.go.id",
+          customerName: "Siti Aminah",
+          productName: "Jejak Kinerja: Paket Dasar (2.000 Kredit)",
+        },
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    expect(afterMock).not.toHaveBeenCalled();
+    expect(catatPembayaranSuksesMock).not.toHaveBeenCalled();
   });
 });

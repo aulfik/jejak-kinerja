@@ -20,7 +20,10 @@ const supabaseOrigin = asalUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
 // Event browser Sentry dikirim langsung ke ingest DSN; izinkan origin itu di CSP.
 const sentryOrigin = asalUrl(process.env.NEXT_PUBLIC_SENTRY_DSN || process.env.SENTRY_DSN);
 // Event analitik PostHog dikirim ke api_host; izinkan origin itu di CSP bila analytics aktif.
-const posthogOrigin = process.env.NEXT_PUBLIC_POSTHOG_KEY
+const kunciPostHogConfig = (
+  process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN || process.env.NEXT_PUBLIC_POSTHOG_KEY
+)?.trim();
+const posthogOrigin = kunciPostHogConfig
   ? asalUrl(process.env.NEXT_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com")
   : null;
 const connectSrc = Array.from(
