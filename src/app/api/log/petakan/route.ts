@@ -138,14 +138,20 @@ export async function PUT(request: Request) {
     return NextResponse.json({ galat: `RHK harus dari Rencana SKP ${tahun} yang aktif.` }, { status: 400 });
   }
 
+  // Deduplikasi berdasarkan log id (pilihan terakhir menang) agar tidak double-update.
+  const pasanganUnik = new Map<string, string>();
+  for (const p of pasangan) pasanganUnik.set(p.id, p.rhkId);
+
   const perRhk = new Map<string, string[]>();
-  for (const p of pasangan) perRhk.set(p.rhkId, [...(perRhk.get(p.rhkId) ?? []), p.id]);
+  for (const [logId, rhkId] of pasanganUnik) {
+    perRhk.set(rhkId, [...(perRhk.get(rhkId) ?? []), logId]);
+  }
 
   let diterapkan = 0;
   for (const [rhkId, ids] of perRhk) {
     const { data, error } = await supabase
       .from("logs")
-      .update({ rhk_id: rhkId, menunggu_rhk: false })
+      .update({ rhk_id: rhkId, menunggu_rhk: false, indikator_teks: null })
       .in("id", ids)
       .eq("is_holiday", false)
       .gte("tanggal", `${tahun}-01-01`)

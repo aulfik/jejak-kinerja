@@ -18,6 +18,7 @@ import {
   type LogKalender,
 } from "@/lib/kalender";
 import { ambilHariLiburRentang } from "@/lib/libur-server";
+import { ambilSemuaHalaman, pecahBatch } from "@/lib/paginasi-supabase";
 import {
   buatKandidatPengingatHarian,
   kunciPengingatHarian,
@@ -285,11 +286,18 @@ export async function kirimPengingatHarianKosong(
     return { ...hasilDasar(), dilewati: true, alasan: `Hari libur: ${liburHariIni.nama}` };
   }
 
-  const { data: rencanaRows, error: errRencana } = await supabase
-    .from("rencana_skp")
-    .select("user_id, periode")
-    .eq("tahun", tahunIni)
-    .eq("status", "aktif");
+  const { data: rencanaRows, error: errRencana } = await ambilSemuaHalaman<{
+    user_id: string;
+    periode?: string | null;
+  }>((dari, sampai) =>
+    supabase
+      .from("rencana_skp")
+      .select("user_id, periode:dokumen->>periode")
+      .eq("tahun", tahunIni)
+      .eq("status", "aktif")
+      .order("id", { ascending: true })
+      .range(dari, sampai),
+  );
 
   if (errRencana) {
     return { ...hasilDasar(), ok: false, galat: errRencana.message };
@@ -299,36 +307,71 @@ export async function kirimPengingatHarianKosong(
   }
 
   const rencanaPerUser = new Map<string, string | null>();
-  for (const row of rencanaRows as { user_id: string; periode?: string | null }[]) {
+  for (const row of rencanaRows) {
     if (!rencanaPerUser.has(row.user_id)) {
       rencanaPerUser.set(row.user_id, row.periode ?? null);
     }
   }
   const userIds = [...rencanaPerUser.keys()];
   const kunciHari = kunciPengingatHarian(hariIni);
+  const batches = pecahBatch(userIds, 100);
 
-  const [resLogs, resTelegram, resProfiles, resNotifAda] = await Promise.all([
-    supabase
-      .from("logs")
-      .select("user_id, tanggal, is_holiday")
-      .in("user_id", userIds)
-      .gte("tanggal", awalRentang)
-      .lte("tanggal", hariIni),
-    supabase
-      .from("telegram_tautan")
-      .select("user_id, chat_id, aktif")
-      .in("user_id", userIds)
-      .eq("aktif", true),
-    supabase.from("profiles").select("id, onboarding").in("id", userIds),
-    supabase
-      .from("notifikasi")
-      .select("user_id")
-      .in("user_id", userIds)
-      .eq("kunci", kunciHari),
-  ]);
+  const logsRows: { user_id: string; tanggal: string; is_holiday: boolean }[] = [];
+  const telegramRows: { user_id: string; chat_id: number; aktif: boolean }[] = [];
+  const profilRows: { id: string; onboarding: unknown }[] = [];
+  const notifAdaRows: { user_id: string }[] = [];
+
+  for (const batch of batches) {
+    const [resLogs, resTelegram, resProfiles, resNotifAda] = await Promise.all([
+      ambilSemuaHalaman<{ user_id: string; tanggal: string; is_holiday: boolean }>((dari, sampai) =>
+        supabase
+          .from("logs")
+          .select("user_id, tanggal, is_holiday")
+          .in("user_id", batch)
+          .gte("tanggal", awalRentang)
+          .lte("tanggal", hariIni)
+          .order("id", { ascending: true })
+          .range(dari, sampai),
+      ),
+      ambilSemuaHalaman<{ user_id: string; chat_id: number; aktif: boolean }>((dari, sampai) =>
+        supabase
+          .from("telegram_tautan")
+          .select("user_id, chat_id, aktif")
+          .in("user_id", batch)
+          .eq("aktif", true)
+          .order("user_id", { ascending: true })
+          .range(dari, sampai),
+      ),
+      ambilSemuaHalaman<{ id: string; onboarding: unknown }>((dari, sampai) =>
+        supabase
+          .from("profiles")
+          .select("id, onboarding")
+          .in("id", batch)
+          .order("id", { ascending: true })
+          .range(dari, sampai),
+      ),
+      ambilSemuaHalaman<{ user_id: string }>((dari, sampai) =>
+        supabase
+          .from("notifikasi")
+          .select("user_id")
+          .in("user_id", batch)
+          .eq("kunci", kunciHari)
+          .order("id", { ascending: true })
+          .range(dari, sampai),
+      ),
+    ]);
+    const errBatch = resLogs.error || resTelegram.error || resProfiles.error || resNotifAda.error;
+    if (errBatch) {
+      return { ...hasilDasar(), ok: false, galat: errBatch.message };
+    }
+    logsRows.push(...(resLogs.data ?? []));
+    telegramRows.push(...(resTelegram.data ?? []));
+    profilRows.push(...(resProfiles.data ?? []));
+    notifAdaRows.push(...(resNotifAda.data ?? []));
+  }
 
   const logsPerUser = new Map<string, LogKalender[]>();
-  for (const row of (resLogs.data ?? []) as { user_id: string; tanggal: string; is_holiday: boolean }[]) {
+  for (const row of logsRows) {
     const arr = logsPerUser.get(row.user_id);
     const entri: LogKalender = { tanggal: row.tanggal, is_holiday: Boolean(row.is_holiday) };
     if (arr) arr.push(entri);
@@ -336,18 +379,16 @@ export async function kirimPengingatHarianKosong(
   }
 
   const telegramPerUser = new Map<string, { chat_id: number; aktif: boolean }>();
-  for (const row of (resTelegram.data ?? []) as { user_id: string; chat_id: number; aktif: boolean }[]) {
+  for (const row of telegramRows) {
     telegramPerUser.set(row.user_id, { chat_id: Number(row.chat_id), aktif: Boolean(row.aktif) });
   }
 
   const profilPerUser = new Map<string, unknown>();
-  for (const row of (resProfiles.data ?? []) as { id: string; onboarding: unknown }[]) {
+  for (const row of profilRows) {
     profilPerUser.set(row.id, row.onboarding);
   }
 
-  const sudahAdaSet = new Set(
-    ((resNotifAda.data ?? []) as { user_id: string }[]).map((r) => r.user_id),
-  );
+  const sudahAdaSet = new Set(notifAdaRows.map((r) => r.user_id));
 
   const hasil = {
     ...hasilDasar(),

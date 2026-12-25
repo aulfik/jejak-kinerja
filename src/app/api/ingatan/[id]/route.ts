@@ -2,20 +2,20 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { BATAS_BUTIR } from "@/lib/ingatan";
+import { SkemaTanggalIso, SkemaUuid } from "@/lib/validasi";
 
 const Ubah = z.object({
   isi: z.string().trim().min(3).max(BATAS_BUTIR).optional(),
   jenis: z.enum(["pengguna", "pelajaran"]).optional(),
   aktif: z.boolean().optional(),
-  berlaku_sampai: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .nullable()
-    .optional(),
+  berlaku_sampai: SkemaTanggalIso.nullable().optional(),
 });
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  if (!SkemaUuid.safeParse(id).success) {
+    return NextResponse.json({ galat: "ID ingatan tidak valid." }, { status: 400 });
+  }
   const supabase = await createClient();
   const {
     data: { user },
@@ -39,6 +39,9 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
 export async function DELETE(_: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  if (!SkemaUuid.safeParse(id).success) {
+    return NextResponse.json({ galat: "ID ingatan tidak valid." }, { status: 400 });
+  }
   const supabase = await createClient();
   const {
     data: { user },

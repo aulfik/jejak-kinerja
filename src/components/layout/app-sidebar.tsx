@@ -155,7 +155,7 @@ export function AppSidebar({ profile, tahun, logCount, kredit, isAdmin = false }
                 onNavigate={tutupDiPonsel}
               >
                 {item.href === "/log" && typeof logCount === "number" && logCount > 0 && (
-                  <span className="ml-auto pl-2 text-[12px] font-normal text-slate-500 tabular-nums">
+                  <span className="ml-auto pl-2 text-[12px] font-normal text-slate-600 tabular-nums">
                     {logCount}
                   </span>
                 )}

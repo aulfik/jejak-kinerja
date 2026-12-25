@@ -965,7 +965,7 @@ export function DashboardToken({
                   <tr key={l.id} className="max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-2">
                     <td className="px-1.5 py-1.5 text-[11px] text-slate-600 sm:px-2.5 sm:text-[12px] sm:whitespace-nowrap max-sm:order-1">
                       {waktuSingkat(l.createdAt)}
-                      {l.durasiMs != null && <span className="hidden text-[10px] text-slate-400 sm:block">{l.durasiMs} ms</span>}
+                      {l.durasiMs != null && <span className="hidden text-[10px] text-slate-600 sm:block">{l.durasiMs} ms</span>}
                     </td>
                     <td className="px-1.5 py-1.5 sm:px-2.5 max-sm:order-3 max-sm:basis-full">
                       <span className="font-medium text-slate-900">{l.fitur}</span>
@@ -982,7 +982,7 @@ export function DashboardToken({
                           {l.providerRequestId.length > 22 ? "…" : ""}
                         </span>
                       ) : (
-                        <span className="text-slate-400">—</span>
+                        <span className="text-slate-600">—</span>
                       )}
                     </td>
                     <td className="px-2.5 py-1.5 text-right text-slate-700 whitespace-nowrap hidden sm:table-cell">
@@ -992,7 +992,7 @@ export function DashboardToken({
                     </td>
                     <td className="px-1.5 py-1.5 text-right text-[11px] font-medium text-slate-900 sm:px-2.5 sm:text-[12px] max-sm:order-5 max-sm:ml-auto">{formatUsd(l.biayaUsd, 5)}</td>
                     <td className="px-2.5 py-1.5 text-right text-slate-700 hidden sm:table-cell">
-                      {l.tagih ? l.kreditTertagih : <span className="text-slate-400">0</span>}
+                      {l.tagih ? l.kreditTertagih : <span className="text-slate-600">0</span>}
                     </td>
                     <td className="px-1.5 py-1.5 sm:px-2.5 max-sm:order-2 max-sm:ml-auto">
                       <Tag color={statusWarna(l.statusPanggilan)} className="max-sm:h-4 max-sm:px-1 max-sm:text-[10px]">{l.statusPanggilan}</Tag>

@@ -2,16 +2,17 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { tentukanRhkLog } from "@/lib/rhk-log";
+import { SkemaTanggalIso, SkemaUuid } from "@/lib/validasi";
 import { picuWebhookPengguna } from "@/lib/webhook-server";
 
 const MasukanEdit = z
   .object({
-    tanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    tanggal: SkemaTanggalIso,
     rhkId: z.string().uuid().nullable().optional(),
     indikatorTeks: z.string().trim().max(500).nullable().optional(),
     namaAktivitas: z.string().trim().min(1).max(300),
     deskripsi: z.string().trim().min(10).max(4000),
-    kuantitas: z.number().nullable().optional(),
+    kuantitas: z.number().finite().min(0).max(1_000_000).nullable().optional(),
     satuan: z.string().trim().max(100).nullable().optional(),
     dokumenPendukung: z.array(z.string().trim().min(1).max(300)).max(30).optional().default([]),
     linkBukti: z.string().trim().url().startsWith("https://").max(500).nullable().optional(),
@@ -20,6 +21,9 @@ const MasukanEdit = z
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  if (!SkemaUuid.safeParse(id).success) {
+    return NextResponse.json({ galat: "ID log tidak valid." }, { status: 400 });
+  }
   const supabase = await createClient();
   const {
     data: { user },
@@ -37,12 +41,13 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
   const m = hasil.data;
 
   // Pastikan log milik pengguna ada.
-  const { data: logAda } = await supabase.from("logs").select("id").eq("id", id).maybeSingle();
+  const { data: logAda } = await supabase.from("logs").select("id, rhk_id").eq("id", id).maybeSingle();
   if (!logAda) return NextResponse.json({ galat: "Log tidak ditemukan." }, { status: 404 });
 
   // RHK harus dari Rencana SKP aktif tahun tanggal log; tanpa Rencana tahun itu → menunggu RHK.
   const rhk = await tentukanRhkLog(supabase, m);
   if (!rhk.ok) return NextResponse.json({ galat: rhk.galat }, { status: 400 });
+  const rhkBerubah = (logAda as { rhk_id?: string | null }).rhk_id !== rhk.rhkId;
 
   // Update log milik pengguna sendiri
   const { error, count } = await supabase
@@ -50,7 +55,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     .update(
       {
         rhk_id: rhk.rhkId,
-        ...(m.indikatorTeks !== undefined || m.isHoliday
+        ...(m.indikatorTeks !== undefined || m.isHoliday || rhkBerubah
           ? { indikator_teks: m.isHoliday ? null : m.indikatorTeks || null }
           : {}),
         menunggu_rhk: rhk.menunggu,
@@ -94,6 +99,9 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 
 export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  if (!SkemaUuid.safeParse(id).success) {
+    return NextResponse.json({ galat: "ID log tidak valid." }, { status: 400 });
+  }
   const supabase = await createClient();
   const {
     data: { user },

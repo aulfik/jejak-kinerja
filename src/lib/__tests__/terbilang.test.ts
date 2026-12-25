@@ -18,4 +18,9 @@ describe("terbilang", () => {
   it("rupiah berhuruf kapital di awal", () => {
     expect(terbilangRupiah(49_000)).toBe("Empat puluh sembilan ribu rupiah");
   });
+  it("menangani NaN dan Infinity dengan aman tanpa stack overflow", () => {
+    expect(terbilang(Number.NaN)).toBe("nol");
+    expect(terbilang(Number.POSITIVE_INFINITY)).toBe("nol");
+    expect(terbilang(Number.NEGATIVE_INFINITY)).toBe("nol");
+  });
 });

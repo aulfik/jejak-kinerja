@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { rentangPeriode, type Periode } from "@/lib/periode";
 import { konteksTahun } from "@/lib/tahun-server";
 import { susunCsvLog, type BarisLogCsv } from "@/lib/csv-log";
+import { ambilSemuaHalaman } from "@/lib/paginasi-supabase";
 
 export async function GET(request: NextRequest) {
   const supabase = await createClient();
@@ -18,49 +19,50 @@ export async function GET(request: NextRequest) {
   const twParam = searchParams.get("tw")?.trim().toUpperCase();
   const tahunParam = searchParams.get("tahun");
 
-  let tahun = tahunParam ? parseInt(tahunParam, 10) : NaN;
+  let tahun = tahunParam && /^\d{4}$/.test(tahunParam.trim()) ? Number(tahunParam.trim()) : NaN;
   if (tahunParam !== null && (!Number.isInteger(tahun) || tahun < 2000 || tahun > 2100)) {
     return Response.json({ galat: "Tahun tidak valid." }, { status: 400 });
   }
   if (isNaN(tahun)) tahun = (await konteksTahun()).tahun;
 
-  let query = supabase
-    .from("logs")
-    .select(
-      `
-      id,
-      tanggal,
-      indikator_teks,
-      nama_aktivitas,
-      deskripsi,
-      kuantitas,
-      satuan,
-      link_bukti,
-      dokumen_pendukung,
-      is_holiday,
-      rhk (
-        code,
-        short_title,
-        title,
-        link_bukti
-      )
-    `,
-    )
-    .order("tanggal", { ascending: true });
-
   const validTw = ["TW1", "TW2", "TW3", "TW4"].includes(twParam || "")
     ? (twParam as Periode)
     : null;
 
-  if (validTw) {
-    const { mulai, akhir } = rentangPeriode(validTw, tahun);
-    query = query.gte("tanggal", mulai).lte("tanggal", akhir);
-  } else if (tahun) {
-    query = query.gte("tanggal", `${tahun}-01-01`).lte("tanggal", `${tahun}-12-31`);
-  }
+  const rentang = validTw
+    ? rentangPeriode(validTw, tahun)
+    : { mulai: `${tahun}-01-01`, akhir: `${tahun}-12-31` };
 
   const [{ data: logs, error }, { data: profil }] = await Promise.all([
-    query,
+    ambilSemuaHalaman<Record<string, unknown>>((dari, sampai) =>
+      supabase
+        .from("logs")
+        .select(
+          `
+          id,
+          tanggal,
+          indikator_teks,
+          nama_aktivitas,
+          deskripsi,
+          kuantitas,
+          satuan,
+          link_bukti,
+          dokumen_pendukung,
+          is_holiday,
+          rhk (
+            code,
+            short_title,
+            title,
+            link_bukti
+          )
+        `,
+        )
+        .gte("tanggal", rentang.mulai)
+        .lte("tanggal", rentang.akhir)
+        .order("tanggal", { ascending: true })
+        .order("id", { ascending: true })
+        .range(dari, sampai),
+    ),
     supabase.from("profiles").select("folder_drive_utama").maybeSingle(),
   ]);
   if (error) {

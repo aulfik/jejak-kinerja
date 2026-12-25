@@ -24,7 +24,9 @@ describe("NavAdmin", () => {
     render(<NavAdmin />);
 
     for (const label of TAB) {
-      expect(screen.getByRole("link", { name: label }).getAttribute("title")).toBe(label);
+      const link = screen.getByRole("link", { name: label });
+      expect(link.getAttribute("title")).toBe(label);
+      expect(link.getAttribute("aria-label")).toBe(label);
     }
 
     const aktif = screen.getByRole("link", { name: "Pengguna" });

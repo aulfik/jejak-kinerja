@@ -3,8 +3,9 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { BATAS_BARIS_IMPOR } from "@/lib/impor-log";
 import { catatNotifikasiImporLog } from "@/lib/notifikasi-server";
+import { SkemaTanggalIso } from "@/lib/validasi";
 
-const Tanggal = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const Tanggal = SkemaTanggalIso;
 
 async function pengguna() {
   const supabase = await createClient();

@@ -27,10 +27,11 @@ describe("bacaSaringan / tulisSaringan", () => {
   it("membaca nilai sah dan membuang yang tidak sah", () => {
     const s = bacaSaringan(new URLSearchParams("cari=rapat&jenis=Utama&urut=rhk&bln=11&rhk=r1"));
     expect(s).toEqual({ cari: "rapat", rhk: "r1", jenis: "Utama", urut: "rhk", bln: 11 });
+    expect(bacaSaringan(new URLSearchParams("rhk_id=r2")).rhk).toBe("r2");
     expect(bacaSaringan(new URLSearchParams("jenis=x&urut=y&bln=13"))).toEqual(SARINGAN_AWAL);
   });
-  it("menulis hanya nilai non-bawaan dan mempertahankan tw", () => {
-    const q = tulisSaringan({ ...SARINGAN_AWAL, cari: " kuis ", bln: 11 }, new URLSearchParams("tw=TW4&cari=lama"));
+  it("menulis hanya nilai non-bawaan, mempertahankan tw, dan menghapus alias lama rhk_id", () => {
+    const q = tulisSaringan({ ...SARINGAN_AWAL, cari: " kuis ", bln: 11 }, new URLSearchParams("tw=TW4&cari=lama&rhk_id=r9"));
     expect(q).toBe("?tw=TW4&cari=kuis&bln=11");
     expect(tulisSaringan(SARINGAN_AWAL, new URLSearchParams(""))).toBe("");
   });

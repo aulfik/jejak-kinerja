@@ -150,7 +150,7 @@ export function EkosistemFiturBeranda() {
                 </div>
                 <span className="shrink-0 tabular-nums">Pesan suara · 0:14</span>
               </div>
-              <p className="text-[11px] leading-snug text-white/95">
+              <p className="text-[11px] leading-snug text-white">
                 &ldquo;Baru selesai rapat revisi SOP dengan bidang teknis&rdquo;
               </p>
             </div>

@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { konteksTahun } from "@/lib/tahun-server";
 import { PageHeader } from "@/components/notion/ui";
 import { labelMetodeMasuk } from "@/lib/profil";
 import { FileDown, LogOut } from "lucide-react";
@@ -15,21 +16,14 @@ export default async function HalamanAkun() {
     {
       data: { user },
     },
-    { data: rencanaRows },
-    { data: logRows },
+    tahunCtx,
   ] = await Promise.all([
     supabase.auth.getUser(),
-    supabase.from("rencana_skp").select("tahun").eq("status", "aktif"),
-    supabase.from("logs").select("tanggal").order("tanggal", { ascending: false }).limit(200),
+    konteksTahun(),
   ]);
   const metode = [...new Set((user?.identities ?? []).map((i) => i.provider))].map(labelMetodeMasuk);
 
-  const tahunSet = new Set<number>();
-  for (const r of rencanaRows ?? []) if (typeof r.tahun === "number") tahunSet.add(r.tahun);
-  for (const l of logRows ?? []) {
-    const t = Number(String(l.tanggal).slice(0, 4));
-    if (Number.isInteger(t) && t >= 2000 && t <= 2100) tahunSet.add(t);
-  }
+  const tahunSet = new Set<number>([...tahunCtx.denganRencana, ...tahunCtx.denganLog]);
   const daftarTahun = [...tahunSet].sort((a, b) => b - a);
 
   return (

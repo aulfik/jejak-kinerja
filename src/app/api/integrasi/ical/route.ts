@@ -4,6 +4,7 @@ import { buatKontenIcal } from "@/lib/ical";
 import { PERIODE, rentangPeriode, hariIniJakarta, type Periode } from "@/lib/periode";
 import { tahunDari } from "@/lib/tahun";
 import { ambilHariLiburRentang } from "@/lib/libur-server";
+import { ambilSemuaHalaman } from "@/lib/paginasi-supabase";
 import type { HariLibur } from "@/lib/kalender";
 
 const PERIODE_TW = PERIODE.filter((p) => p !== "Tahunan") as Exclude<Periode, "Tahunan">[];
@@ -33,18 +34,31 @@ export async function GET(request: Request) {
     ? rentangPeriode(tw, tahunNum)
     : { mulai: `${tahunNum}-01-01`, akhir: `${tahunNum}-12-31` };
 
-  const [{ data: logs }, { data: rhkList }, liburList] = await Promise.all([
-    supabase
-      .from("logs")
-      .select("id, tanggal, nama_aktivitas, kuantitas, satuan, rhk_id, is_holiday")
-      .gte("tanggal", rentang.mulai)
-      .lte("tanggal", rentang.akhir)
-      .order("tanggal", { ascending: true }),
-    supabase.from("rhk").select("id, code, short_title, title"),
+  const [{ data: logs, error: errLogs }, { data: rhkList, error: errRhk }, liburList] = await Promise.all([
+    ambilSemuaHalaman<Record<string, unknown>>((dari, sampai) =>
+      supabase
+        .from("logs")
+        .select("id, tanggal, nama_aktivitas, kuantitas, satuan, rhk_id, is_holiday")
+        .gte("tanggal", rentang.mulai)
+        .lte("tanggal", rentang.akhir)
+        .order("tanggal", { ascending: true })
+        .order("id", { ascending: true })
+        .range(dari, sampai),
+    ),
+    ambilSemuaHalaman<Record<string, unknown>>((dari, sampai) =>
+      supabase
+        .from("rhk")
+        .select("id, code, short_title, title")
+        .order("id", { ascending: true })
+        .range(dari, sampai),
+    ),
     sertakanLibur
       ? ambilHariLiburRentang(supabase, rentang.mulai, rentang.akhir)
       : Promise.resolve([] as HariLibur[]),
   ]);
+  if (errLogs || errRhk) {
+    return NextResponse.json({ galat: "Gagal memuat data kalender." }, { status: 500 });
+  }
 
   const rhkMap = new Map(
     (rhkList ?? []).map((r) => [r.id as string, { code: r.code as string, title: (r.short_title || r.title) as string }]),

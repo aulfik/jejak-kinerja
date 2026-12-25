@@ -131,7 +131,7 @@ export function PilihTahun({
         aria-haspopup="menu"
         aria-expanded={buka}
         aria-controls={buka ? menuId : undefined}
-        aria-label="Pilih tahun SKP"
+        aria-label={`Pilih tahun SKP ${tahun}`}
         title="Ganti tahun SKP"
         onClick={() => setBuka((v) => !v)}
         className="inline-flex h-7 items-center gap-1 rounded-sm border border-slate-200/80 bg-white px-2 text-[13px] font-medium text-slate-700 transition-colors hover:bg-default/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 disabled:opacity-50"
@@ -158,13 +158,13 @@ export function PilihTahun({
           aria-label="Daftar tahun SKP"
           className="fixed inset-x-3 top-[52px] z-50 max-h-[calc(100dvh-64px)] overflow-y-auto rounded-lg border border-slate-200 bg-white py-1.5 shadow-md sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-1 sm:max-h-[70vh] sm:w-60"
         >
-          <div className="px-3 pb-1 text-[11px] font-medium text-slate-400">Tahun SKP</div>
+          <div className="px-3 pb-1 text-[11px] font-medium text-slate-600">Tahun SKP</div>
           {daftarUtama.map(renderOpsi)}
 
           {pilihanTambahan.length > 0 && (
             <>
               <div className="my-1 border-t border-slate-100" />
-              <div className="px-3 pb-1 pt-0.5 text-[11px] font-medium text-slate-400">
+              <div className="px-3 pb-1 pt-0.5 text-[11px] font-medium text-slate-600">
                 Buka tahun lain
               </div>
               {pilihanTambahan.map(renderOpsi)}

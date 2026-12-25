@@ -1,12 +1,16 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { DAFTAR_TW, rapikanAlasan, type TW } from "@/lib/pohon";
+import { SkemaUuid } from "@/lib/validasi";
 
 const twSah = (p: unknown): p is TW => typeof p === "string" && (DAFTAR_TW as string[]).includes(p);
 
 // Tandai RHK tidak aktif pada satu triwulan beserta alasannya (atau perbarui alasannya).
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  if (!SkemaUuid.safeParse(id).success) {
+    return NextResponse.json({ galat: "ID RHK tidak valid." }, { status: 400 });
+  }
   const supabase = await createClient();
   const {
     data: { user },
@@ -31,6 +35,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 // Aktifkan lagi: hapus tanda tidak aktif pada satu triwulan.
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  if (!SkemaUuid.safeParse(id).success) {
+    return NextResponse.json({ galat: "ID RHK tidak valid." }, { status: 400 });
+  }
   const supabase = await createClient();
   const {
     data: { user },

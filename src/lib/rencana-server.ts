@@ -106,21 +106,28 @@ export async function simpanRencanaDariDraf(
   let pindah: { log: number; menunggu: number; realisasi: number } | null = null;
   if (lama) {
     const { data, error } = await supabase.rpc("pindahkan_ke_versi_baru", { p_lama: lama.id, p_baru: rencana.id });
-    if (error) console.error("memindahkan log ke versi baru gagal", error);
-    else pindah = data;
+    if (error) {
+      console.error("memindahkan log ke versi baru gagal", error);
+      return {
+        ok: false,
+        status: 500,
+        galat: "Rencana tersimpan sebagian, tetapi pemindahan log ke versi baru gagal. Silakan coba lagi atau periksa log.",
+      };
+    }
+    pindah = data;
   }
 
   const nipBersih = bersihkanNipDraf(draf.pegawai.nip);
-  await supabase
-    .from("profiles")
-    .update({
-      ...(draf.pegawai.nama ? { nama: draf.pegawai.nama.slice(0, 150) } : {}),
-      ...(nipBersih ? { nip: nipBersih.slice(0, 30) } : {}),
-      ...(draf.pegawai.jabatan ? { jabatan: draf.pegawai.jabatan.slice(0, 150) } : {}),
-      ...(draf.pegawai.unitKerja ? { unit_kerja: draf.pegawai.unitKerja.slice(0, 200) } : {}),
-      ...(draf.instansi ? { instansi: draf.instansi.slice(0, 200) } : {}),
-    })
-    .eq("id", userId);
+  const pembaruanProfil = {
+    ...(draf.pegawai.nama ? { nama: draf.pegawai.nama.slice(0, 150) } : {}),
+    ...(nipBersih ? { nip: nipBersih.slice(0, 30) } : {}),
+    ...(draf.pegawai.jabatan ? { jabatan: draf.pegawai.jabatan.slice(0, 150) } : {}),
+    ...(draf.pegawai.unitKerja ? { unit_kerja: draf.pegawai.unitKerja.slice(0, 200) } : {}),
+    ...(draf.instansi ? { instansi: draf.instansi.slice(0, 200) } : {}),
+  };
+  if (Object.keys(pembaruanProfil).length > 0) {
+    await supabase.from("profiles").update(pembaruanProfil).eq("id", userId);
+  }
 
   return { ok: true, id: rencana.id, jumlahRhk: rhk.length, pindah, diarsipkan: Boolean(lama) };
 }

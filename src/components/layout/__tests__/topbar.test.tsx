@@ -66,7 +66,7 @@ describe("Topbar", () => {
 
     // Kontrol esensial tetap tampil.
     expect(screen.getByRole("link", { name: /Aktivitas & notifikasi/i })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Pilih tahun SKP" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Pilih tahun SKP 2026" })).toBeTruthy();
     expect(screen.getByRole("link", { name: /Catat Log/i })).toBeTruthy();
   });
 });

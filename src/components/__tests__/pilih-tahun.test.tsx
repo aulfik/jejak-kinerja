@@ -42,11 +42,12 @@ describe("PilihTahun dropdown", () => {
       />,
     );
 
-    const pemicu = screen.getByRole("button", { name: "Pilih tahun SKP" });
+    const pemicu = screen.getByRole("button", { name: "Pilih tahun SKP 2026" });
     expect(pemicu.getAttribute("aria-expanded")).toBe("false");
 
     fireEvent.click(pemicu);
     expect(pemicu.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("Tahun SKP").className).toContain("text-slate-600");
     expect(screen.getByRole("menuitemradio", { name: /SKP 2026/ })).toBeTruthy();
     expect(screen.getByText("Aktif")).toBeTruthy();
     expect(screen.getByRole("menuitemradio", { name: /SKP 2027/ })).toBeTruthy();
@@ -68,13 +69,13 @@ describe("PilihTahun dropdown", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Pilih tahun SKP" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pilih tahun SKP 2026" }));
     expect(screen.getByText("Hanya log")).toBeTruthy();
 
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("menu")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Pilih tahun SKP" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pilih tahun SKP 2026" }));
     fireEvent.click(screen.getByRole("menuitemradio", { name: /SKP 2025/ }));
 
     expect(document.cookie).toContain(`${COOKIE_TAHUN}=2025`);
@@ -93,7 +94,7 @@ describe("PilihTahun dropdown", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Pilih tahun SKP" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pilih tahun SKP 2026" }));
     const menu = screen.getByRole("menu");
 
     // Di bawah breakpoint sm: panel fixed dengan jarak 12px kiri-kanan, tepat di bawah topbar (h-11 = 44px).
@@ -126,7 +127,7 @@ describe("PilihTahun dropdown", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Pilih tahun SKP" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pilih tahun SKP 2026" }));
     fireEvent.click(screen.getByRole("menuitemradio", { name: /SKP 2025/ }));
 
     expect(document.cookie).toContain(`${COOKIE_TAHUN}=2025`);

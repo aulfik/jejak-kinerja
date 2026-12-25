@@ -37,7 +37,7 @@ export function bacaSaringan(p: { get(k: string): string | null }): Saringan {
   const bln = Number(p.get("bln"));
   return {
     cari: (p.get("cari") ?? "").slice(0, 100),
-    rhk: p.get("rhk") || "ALL",
+    rhk: p.get("rhk") || p.get("rhk_id") || "ALL",
     jenis: JENIS_LOG.includes(jenis as JenisLog) ? (jenis as JenisLog) : "ALL",
     urut: urut && urut in URUTAN_LOG ? (urut as UrutanLog) : "baru",
     bln: Number.isInteger(bln) && bln >= 1 && bln <= 12 ? bln : 0,
@@ -50,6 +50,7 @@ export function tulisSaringan(s: Saringan, dasar: URLSearchParams): string {
   const set = (k: string, v: string, bawaan: string) => (v && v !== bawaan ? q.set(k, v) : q.delete(k));
   set("cari", s.cari.trim(), "");
   set("rhk", s.rhk, "ALL");
+  q.delete("rhk_id");
   set("jenis", s.jenis, "ALL");
   set("urut", s.urut, "baru");
   set("bln", s.bln ? String(s.bln) : "", "");

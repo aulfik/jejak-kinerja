@@ -3,16 +3,17 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import type { DrafLog } from "@/lib/ai/log";
 import { tentukanRhkLog } from "@/lib/rhk-log";
+import { SkemaTanggalIso } from "@/lib/validasi";
 import { picuWebhookPengguna } from "@/lib/webhook-server";
 
 const Masukan = z
   .object({
-    tanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    tanggal: SkemaTanggalIso,
     rhkId: z.string().uuid().nullable(),
     indikatorTeks: z.string().trim().max(500).nullable().optional(),
     namaAktivitas: z.string().trim().min(1).max(300),
     deskripsi: z.string().trim().min(10).max(4000),
-    kuantitas: z.number().nullable(),
+    kuantitas: z.number().finite().min(0).max(1_000_000).nullable(),
     satuan: z.string().trim().max(100).nullable(),
     dokumenPendukung: z.array(z.string().trim().min(1).max(300)).max(30),
     linkBukti: z.string().trim().url().startsWith("https://").max(500).nullable().optional(),

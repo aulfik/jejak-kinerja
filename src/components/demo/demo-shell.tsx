@@ -158,7 +158,7 @@ function SidebarDemo() {
                 onNavigate={tutupDiPonsel}
               >
                 {item.href === "/demo/log" && (
-                  <span className="ml-auto pl-2 text-[12px] font-normal tabular-nums text-slate-500">
+                  <span className="ml-auto pl-2 text-[12px] font-normal tabular-nums text-slate-600">
                     {logs.length}
                   </span>
                 )}

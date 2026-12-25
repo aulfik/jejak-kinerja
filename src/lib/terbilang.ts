@@ -15,6 +15,7 @@ function kata(n: number): string {
 }
 
 export function terbilang(n: number): string {
+  if (!Number.isFinite(n)) return "nol";
   const bulat = Math.floor(Math.abs(n));
   if (bulat === 0) return "nol";
   return kata(bulat).replace(/\s+/g, " ").trim();

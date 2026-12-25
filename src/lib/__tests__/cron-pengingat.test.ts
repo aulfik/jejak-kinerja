@@ -18,6 +18,8 @@ interface MockDbOpsi {
 function buatMockSupabase(opsi: MockDbOpsi) {
   const upserts: unknown[] = [];
 
+  const selectArgs: Record<string, string[]> = {};
+
   function builderTabel(tabel: string) {
     let hasilData: unknown[] = [];
     if (tabel === "hari_libur") hasilData = opsi.libur ?? [];
@@ -28,12 +30,19 @@ function buatMockSupabase(opsi: MockDbOpsi) {
     else if (tabel === "notifikasi") hasilData = opsi.notifikasiAda ?? [];
 
     const q = {
-      select: () => q,
+      select: (kolom?: string) => {
+        if (kolom) selectArgs[tabel] = [...(selectArgs[tabel] ?? []), kolom];
+        return q;
+      },
       eq: () => q,
       in: () => q,
       gte: () => q,
       lte: () => q,
-      order: async () => ({ data: hasilData, error: null }),
+      order: () => q,
+      range: async (dari: number, sampai: number) => ({
+        data: hasilData.slice(dari, sampai + 1),
+        error: null,
+      }),
       upsert: async (payload: unknown) => {
         upserts.push(payload);
         return { error: null };

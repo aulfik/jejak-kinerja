@@ -14,7 +14,8 @@ import {
 import { buatArsipTahunanPdf } from "@/lib/arsip-pdf";
 import { susunCsvLog, type BarisLogCsv } from "@/lib/csv-log";
 import { buatArsipZip } from "@/lib/zip";
-import type { Periode } from "@/lib/periode";
+import { ambilSlotRateLimit, BATAS_ARSIP } from "@/lib/rate-limit";
+import { ambilSemuaHalaman } from "@/lib/paginasi-supabase";
 
 export async function GET(request: NextRequest) {
   const supabase = await createClient();
@@ -23,6 +24,15 @@ export async function GET(request: NextRequest) {
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ galat: "Harus masuk lebih dulu." }, { status: 401 });
 
+  const slot = ambilSlotRateLimit(BATAS_ARSIP, user.id);
+  if (!slot.ok) {
+    return NextResponse.json(
+      { galat: slot.pesan },
+      { status: 429, headers: { "Retry-After": String(slot.retryAfterDetik) } },
+    );
+  }
+
+  try {
   const { searchParams } = new URL(request.url);
   const tahunParam = searchParams.get("tahun");
   const format = (searchParams.get("format") ?? "pdf").trim().toLowerCase();
@@ -36,7 +46,12 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ galat: "Tahun tidak valid." }, { status: 400 });
   }
 
-  const [{ data: profil }, { data: rencanaRow }, { data: logs }, { data: realisasi }] = await Promise.all([
+  const [
+    { data: profil, error: errProfil },
+    { data: rencanaRow, error: errRencana },
+    { data: logs, error: errLogs },
+    { data: realisasi, error: errRealisasi },
+  ] = await Promise.all([
     supabase
       .from("profiles")
       .select("nama, nip, jabatan, unit_kerja, instansi, folder_drive_utama")
@@ -51,14 +66,30 @@ export async function GET(request: NextRequest) {
       .eq("status", "aktif")
       .order("urutan", { referencedTable: "rhk", ascending: true })
       .maybeSingle(),
-    supabase
-      .from("logs")
-      .select("id, tanggal, rhk_id, indikator_teks, nama_aktivitas, deskripsi, kuantitas, satuan, link_bukti, dokumen_pendukung, is_holiday, menunggu_rhk")
-      .gte("tanggal", `${tahun}-01-01`)
-      .lte("tanggal", `${tahun}-12-31`)
-      .order("tanggal", { ascending: true }),
-    supabase.from("realisasi").select("rhk_id, periode, teks, updated_at").eq("tahun", tahun),
+    ambilSemuaHalaman<ArsipLog>((dari, sampai) =>
+      supabase
+        .from("logs")
+        .select("id, tanggal, rhk_id, indikator_teks, nama_aktivitas, deskripsi, kuantitas, satuan, link_bukti, dokumen_pendukung, is_holiday, menunggu_rhk")
+        .gte("tanggal", `${tahun}-01-01`)
+        .lte("tanggal", `${tahun}-12-31`)
+        .order("tanggal", { ascending: true })
+        .order("id", { ascending: true })
+        .range(dari, sampai),
+    ),
+    ambilSemuaHalaman<ArsipRealisasi>((dari, sampai) =>
+      supabase
+        .from("realisasi")
+        .select("rhk_id, periode, teks, updated_at")
+        .eq("tahun", tahun)
+        .order("rhk_id", { ascending: true })
+        .order("periode", { ascending: true })
+        .range(dari, sampai),
+    ),
   ]);
+
+  if (errProfil || errRencana || errLogs || errRealisasi) {
+    return NextResponse.json({ galat: "Gagal memuat data arsip tahunan." }, { status: 500 });
+  }
 
   const dok = (rencanaRow?.dokumen ?? {}) as { periode?: string | null; pejabatPenilai?: { nama?: string | null } | string | null };
   const pejabatNama =
@@ -81,6 +112,8 @@ export async function GET(request: NextRequest) {
     void _u;
     return bersih;
   });
+  const rhkAktifSet = new Set(rhk.map((r) => r.id));
+  const realisasiAktif = (realisasi ?? []).filter((r) => rhkAktifSet.has(r.rhk_id));
 
   const data: DataArsipTahunan = {
     tahun,
@@ -89,7 +122,7 @@ export async function GET(request: NextRequest) {
     rencana,
     rhk,
     logs: (logs ?? []) as ArsipLog[],
-    realisasi: (realisasi ?? []) as { rhk_id: string; periode: Periode; teks: string; updated_at?: string | null }[] as ArsipRealisasi[],
+    realisasi: realisasiAktif,
   };
 
   if (format === "json") {
@@ -154,4 +187,7 @@ export async function GET(request: NextRequest) {
       "Cache-Control": "private, no-store",
     },
   });
+  } finally {
+    slot.lepas();
+  }
 }
