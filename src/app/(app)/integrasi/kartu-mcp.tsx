@@ -323,14 +323,14 @@ export function KartuMcp({ tokensAwal, auditAwal = [], appUrl }: KartuMcpProps) 
           </select>
         </div>
 
-        <div className="flex items-center justify-between gap-2 pt-0.5 sm:col-span-12">
-          <p className="text-[11px] text-slate-500">
-            Endpoint server: <code className="rounded bg-slate-200/70 px-1 py-0.5 text-slate-700">{endpointMcp}</code>
+        <div className="flex flex-col items-stretch gap-2 pt-0.5 sm:col-span-12 sm:flex-row sm:items-center sm:justify-between">
+          <p className="min-w-0 break-words text-[11px] text-slate-500">
+            Endpoint server: <code className="break-all rounded bg-slate-200/70 px-1 py-0.5 text-slate-700">{endpointMcp}</code>
           </p>
           <button
             type="submit"
             disabled={memuat || !nama.trim()}
-            className="inline-flex h-8 items-center gap-1 rounded-[5px] bg-blue-600 px-3 text-[12px] font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-8 w-full shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[5px] bg-blue-600 px-3 text-[12px] font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
           >
             <Plus className="size-3.5" aria-hidden="true" />
             <span>{memuat ? "Membuat..." : "Buat token MCP"}</span>
