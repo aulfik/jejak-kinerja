@@ -57,7 +57,12 @@ export function tujuanNextAman(raw: string | null | undefined): string {
   }
   try {
     const parsed = new URL(trimmed, "https://app.invalid");
-    if (parsed.origin !== "https://app.invalid" || parsed.username || parsed.password) {
+    if (
+      parsed.origin !== "https://app.invalid" ||
+      parsed.username ||
+      parsed.password ||
+      parsed.pathname.startsWith("//")
+    ) {
       return "/";
     }
     return `${parsed.pathname}${parsed.search}`;

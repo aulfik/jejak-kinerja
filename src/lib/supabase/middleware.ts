@@ -1,6 +1,11 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { asalPublik } from "@/lib/asal";
+import {
+  buatCookieNonceOAuthMcp,
+  COOKIE_NONCE_OAUTH_MCP,
+  HEADER_NONCE_OAUTH_MCP,
+} from "@/lib/mcp-oauth-server";
 
 // Rute yang tidak dialihkan ke /masuk. Endpoint /api memeriksa login sendiri dan menjawab 401.
 const RUTE_PUBLIK = [
@@ -33,6 +38,8 @@ function rewriteInternal(request: NextRequest, pathname: string) {
 }
 
 export async function updateSession(request: NextRequest) {
+  // Jangan pernah mempercayai header nonce internal yang dikirim langsung oleh klien.
+  request.headers.delete(HEADER_NONCE_OAUTH_MCP);
   const path = request.nextUrl.pathname;
   const publik = RUTE_PUBLIK.some((r) => path === r || path.startsWith(`${r}/`));
 
@@ -116,6 +123,41 @@ export async function updateSession(request: NextRequest) {
   // Pengguna yang sudah masuk dialihkan dari halaman masuk dan selamat-datang ke beranda (/).
   if (user && (path === "/masuk" || path === "/selamat-datang")) {
     return NextResponse.redirect(new URL("/", asalPublik(request)));
+  }
+
+  // Ikat alur persetujuan OAuth MCP (/mcp/oauth/authorize -> POST /api/mcp/oauth/approve) dengan cookie nonce HMAC HttpOnly.
+  if (user && request.method === "GET" && path === "/mcp/oauth/authorize") {
+    const clientId = request.nextUrl.searchParams.get("client_id")?.trim() ?? "";
+    const redirectUri = request.nextUrl.searchParams.get("redirect_uri")?.trim() ?? "";
+    const codeChallenge = request.nextUrl.searchParams.get("code_challenge")?.trim() ?? "";
+    if (clientId && redirectUri && codeChallenge) {
+      const asal = asalPublik(request);
+      const { nonce, cookieValue } = buatCookieNonceOAuthMcp({
+        uid: user.id,
+        clientId,
+        redirectUri,
+        codeChallenge,
+      });
+      const reqHeaders = new Headers(request.headers);
+      reqHeaders.set(HEADER_NONCE_OAUTH_MCP, nonce);
+      const resNonce = NextResponse.next({ request: { headers: reqHeaders } });
+      response.headers.forEach((value, key) => {
+        if (key.toLowerCase() !== "set-cookie") {
+          resNonce.headers.set(key, value);
+        }
+      });
+      response.cookies.getAll().forEach((c) => {
+        resNonce.cookies.set(c);
+      });
+      resNonce.cookies.set(COOKIE_NONCE_OAUTH_MCP, cookieValue, {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/api/mcp/oauth/approve",
+        maxAge: 600,
+        secure: asal.startsWith("https://"),
+      });
+      return resNonce;
+    }
   }
 
   return response;

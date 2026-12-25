@@ -45,4 +45,21 @@ describe("proxy", () => {
     await proxy(req);
     expect(updateSession).not.toHaveBeenCalled();
   });
+
+  it("menolak CSRF untuk POST /api/mcp/oauth/approve dari origin lain", async () => {
+    periksaCsrfOrigin.mockReturnValue(false);
+    const req = new NextRequest("http://localhost:3939/api/mcp/oauth/approve", { method: "POST" });
+    const res = await proxy(req);
+    expect(res.status).toBe(403);
+    expect(updateSession).not.toHaveBeenCalled();
+  });
+
+  it("membebaskan /api/mcp, /api/mcp/oauth/register, dan /api/mcp/oauth/token dari CSRF cookie", async () => {
+    periksaCsrfOrigin.mockReturnValue(false);
+    for (const path of ["/api/mcp", "/api/mcp/oauth/register", "/api/mcp/oauth/token"]) {
+      const req = new NextRequest(`http://localhost:3939${path}`, { method: "POST" });
+      const res = await proxy(req);
+      expect(res.status, path).not.toBe(403);
+    }
+  });
 });

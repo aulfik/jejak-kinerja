@@ -78,6 +78,7 @@ export function tujuanAman(ke: string | null | undefined, origin: string): URL {
   }
   try {
     const url = new URL(ke, origin);
+    if (url.pathname.startsWith("//")) return dasar;
     return url.origin === dasar.origin ? url : dasar;
   } catch {
     return dasar;

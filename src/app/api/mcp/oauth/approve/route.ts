@@ -1,7 +1,12 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { validasiRedirectUriOAuth } from "@/lib/mcp-oauth";
-import { buatKodeOAuth } from "@/lib/mcp-oauth-server";
+import {
+  buatKodeOAuth,
+  COOKIE_NONCE_OAUTH_MCP,
+  verifikasiCookieNonceOAuthMcp,
+} from "@/lib/mcp-oauth-server";
 import { SCOPE_MCP } from "@/lib/mcp-token";
 import { createClient } from "@/lib/supabase/server";
 import { serviceSupabase } from "@/lib/supabase/service";
@@ -14,7 +19,13 @@ const SkemaSetujui = z.object({
   codeChallenge: z.string().trim().min(43).max(128),
   codeChallengeMethod: z.literal("S256"),
   keputusan: z.enum(["izinkan", "tolak"]),
+  nonce: z.string().trim().min(16).max(128),
 });
+
+function hapusCookieNonce(res: NextResponse): NextResponse {
+  res.cookies.delete({ name: COOKIE_NONCE_OAUTH_MCP, path: "/api/mcp/oauth/approve" });
+  return res;
+}
 
 function buatRedirectUrl(base: string, params: Record<string, string | undefined>): string {
   const url = new URL(base);
@@ -25,6 +36,14 @@ function buatRedirectUrl(base: string, params: Record<string, string | undefined
 }
 
 export async function POST(request: Request) {
+  const ct = request.headers.get("content-type") ?? "";
+  if (!/^application\/json(?:\s*;|$)/i.test(ct.trim())) {
+    return NextResponse.json(
+      { galat: "Content-Type wajib application/json." },
+      { status: 415 },
+    );
+  }
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -40,8 +59,27 @@ export async function POST(request: Request) {
   }
 
   const d = parsed.data;
+  const cookieStore = await cookies();
+  const cookieNonce = cookieStore.get(COOKIE_NONCE_OAUTH_MCP)?.value;
+  if (
+    !verifikasiCookieNonceOAuthMcp(cookieNonce, {
+      nonce: d.nonce,
+      uid: user.id,
+      clientId: d.clientId,
+      redirectUri: d.redirectUri,
+      codeChallenge: d.codeChallenge,
+    })
+  ) {
+    return hapusCookieNonce(
+      NextResponse.json(
+        { galat: "Sesi persetujuan OAuth tidak valid atau sudah kedaluwarsa. Muat ulang halaman otorisasi." },
+        { status: 403 },
+      ),
+    );
+  }
+
   if (!validasiRedirectUriOAuth(d.redirectUri)) {
-    return NextResponse.json({ galat: "Redirect URI tidak valid." }, { status: 400 });
+    return hapusCookieNonce(NextResponse.json({ galat: "Redirect URI tidak valid." }, { status: 400 }));
   }
 
   const service = serviceSupabase();
@@ -60,17 +98,21 @@ export async function POST(request: Request) {
 
   const daftarRedirect = (klien?.redirect_uris as string[] | undefined) ?? [];
   if (!klien || !daftarRedirect.includes(d.redirectUri)) {
-    return NextResponse.json({ galat: "Klien OAuth atau redirect_uri tidak terdaftar." }, { status: 400 });
+    return hapusCookieNonce(
+      NextResponse.json({ galat: "Klien OAuth atau redirect_uri tidak terdaftar." }, { status: 400 }),
+    );
   }
 
   if (d.keputusan === "tolak") {
-    return NextResponse.json({
-      redirectUrl: buatRedirectUrl(d.redirectUri, {
-        error: "access_denied",
-        error_description: "Pengguna menolak akses.",
-        state: d.state,
+    return hapusCookieNonce(
+      NextResponse.json({
+        redirectUrl: buatRedirectUrl(d.redirectUri, {
+          error: "access_denied",
+          error_description: "Pengguna menolak akses.",
+          state: d.state,
+        }),
       }),
-    });
+    );
   }
 
   const { kode, hash } = buatKodeOAuth();
@@ -91,10 +133,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ galat: "Gagal menerbitkan kode otorisasi." }, { status: 500 });
   }
 
-  return NextResponse.json({
-    redirectUrl: buatRedirectUrl(d.redirectUri, {
-      code: kode,
-      state: d.state,
+  return hapusCookieNonce(
+    NextResponse.json({
+      redirectUrl: buatRedirectUrl(d.redirectUri, {
+        code: kode,
+        state: d.state,
+      }),
     }),
-  });
+  );
 }

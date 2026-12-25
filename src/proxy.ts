@@ -8,8 +8,13 @@ const METODE_MUTASI = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 // karena Set-Cookie hasil refresh bisa menimpa penghapusan cookie sesi oleh /auth/keluar.
 const RUTE_TANPA_SEGER = ["/auth/keluar"];
 
-const AWALAN_TANPA_CSRF_COOKIE = [
+const RUTE_EXACT_TANPA_CSRF_COOKIE = new Set([
   "/api/mcp",
+  "/api/mcp/oauth/register",
+  "/api/mcp/oauth/token",
+]);
+
+const AWALAN_TANPA_CSRF_COOKIE = [
   "/api/telegram/webhook",
   "/api/pembayaran/webhook",
   "/api/cron/pemeliharaan",
@@ -19,6 +24,9 @@ function perluProteksiCsrf(request: NextRequest): boolean {
   if (!METODE_MUTASI.has(request.method)) return false;
   const path = request.nextUrl.pathname;
   if (!path.startsWith("/api/") && !path.startsWith("/auth/")) return false;
+  if (RUTE_EXACT_TANPA_CSRF_COOKIE.has(path)) {
+    return false;
+  }
   if (AWALAN_TANPA_CSRF_COOKIE.some((p) => path === p || path.startsWith(`${p}/`))) {
     return false;
   }

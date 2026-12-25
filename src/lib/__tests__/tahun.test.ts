@@ -78,11 +78,15 @@ describe("tujuanAman", () => {
 
   it("mengizinkan jalur internal beserta query", () => {
     expect(tujuanAman("/log?tw=TW4", origin).href).toBe("https://jejakkinerja.id/log?tw=TW4");
+    expect(tujuanAman("/log?x=1", origin).href).toBe("https://jejakkinerja.id/log?x=1");
   });
 
-  it("menolak open redirect lewat double slash, backslash, URL eksternal, dan karakter kontrol", () => {
+  it("menolak open redirect lewat double slash, dot-segment, backslash, URL eksternal, dan karakter kontrol", () => {
     for (const buruk of [
       "//evil.com",
+      "/.//evil.example/phish",
+      "/..//evil.example/phish",
+      "/a/..//evil.example/phish",
       "/\t/evil.com",
       "/\n/evil.com",
       "/\r/evil.com",

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { normalisasiScopeOAuth, validasiRedirectUriOAuth } from "@/lib/mcp-oauth";
+import { HEADER_NONCE_OAUTH_MCP } from "@/lib/mcp-oauth-server";
 import { createClient } from "@/lib/supabase/server";
 import { serviceSupabase } from "@/lib/supabase/service";
 import { FormOtorisasiMcp } from "./form-otorisasi";
@@ -93,6 +95,8 @@ export default async function HalamanAuthorizeMcp({
     );
   }
 
+  const nonce = (await headers()).get(HEADER_NONCE_OAUTH_MCP) ?? "";
+
   return (
     <main className="mx-auto flex min-h-screen max-w-md items-center px-4 py-10">
       <FormOtorisasiMcp
@@ -103,6 +107,7 @@ export default async function HalamanAuthorizeMcp({
         scopeAwal={normalisasiScopeOAuth(scopeRaw)}
         state={state}
         codeChallenge={codeChallenge}
+        nonce={nonce}
       />
     </main>
   );

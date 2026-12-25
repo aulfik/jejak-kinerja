@@ -13,6 +13,7 @@ interface FormOtorisasiMcpProps {
   scopeAwal: ScopeMcp;
   state: string;
   codeChallenge: string;
+  nonce: string;
 }
 
 export function FormOtorisasiMcp({
@@ -23,6 +24,7 @@ export function FormOtorisasiMcp({
   scopeAwal,
   state,
   codeChallenge,
+  nonce,
 }: FormOtorisasiMcpProps) {
   const [scope, setScope] = useState<ScopeMcp>(scopeAwal);
   const [sibuk, setSibuk] = useState(false);
@@ -44,6 +46,7 @@ export function FormOtorisasiMcp({
           codeChallenge,
           codeChallengeMethod: "S256",
           keputusan,
+          nonce,
         }),
       });
       const json = (await res.json().catch(() => ({}))) as { redirectUrl?: string; galat?: string };
