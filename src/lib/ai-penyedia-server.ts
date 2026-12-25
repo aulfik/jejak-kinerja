@@ -226,7 +226,9 @@ export async function ujiKoneksiPenyediaServer(params: {
   const fetchAman = buatFetchAmanTersemat({
     timeoutMs: 12_000,
     maksByteRespons: 2 * 1024 * 1024,
-    izinQuery: false,
+    // verifikasiUrlDanDnsAman(params.baseUrl) di atas sudah menolak query string pada input pengguna;
+    // SDK resmi Anthropic menambahkan ?limit=20 saat memanggil models.list().
+    izinQuery: params.penyedia === "anthropic",
   });
 
   try {
