@@ -78,6 +78,16 @@ describe("helper integrasi Mayar", () => {
     });
     expect(verifikasiTokenMayar(reqBearer, "rahasia123")).toBe(true);
     expect(verifikasiTokenMayar(reqBearer, "")).toBe(false);
+
+    // Bila header token tersedia, query ?token= tidak boleh menyelamatkan header yang salah.
+    const reqHeaderSalahQueryBenar = new Request(
+      "https://jejakkinerja.id/api/pembayaran/webhook/mayar?token=rahasia123",
+      {
+        method: "POST",
+        headers: { "x-mayar-token": "salah" },
+      },
+    );
+    expect(verifikasiTokenMayar(reqHeaderSalahQueryBenar, "rahasia123")).toBe(false);
   });
 
   it("mengurai payload webhook Mayar payment.received beserta fallback extraData", () => {

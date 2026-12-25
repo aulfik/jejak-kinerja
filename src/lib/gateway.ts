@@ -15,11 +15,14 @@ export function buatOrderId(sekarang: Date = new Date()): string {
   return `JK-ORD-${tgl}-${acak}`;
 }
 
+function samaDigestKonstan(aStr: string, bStr: string): boolean {
+  const ha = crypto.createHash("sha256").update(aStr, "utf8").digest();
+  const hb = crypto.createHash("sha256").update(bStr, "utf8").digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
+
 function samaWaktuKonstan(aStr: string, bStr: string): boolean {
-  const a = Buffer.from(aStr.toLowerCase(), "utf8");
-  const b = Buffer.from(bStr.toLowerCase(), "utf8");
-  if (a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
+  return samaDigestKonstan(aStr.toLowerCase(), bStr.toLowerCase());
 }
 
 export function verifikasiSignatureMidtrans(
@@ -36,10 +39,7 @@ export function verifikasiSignatureMidtrans(
 
 export function verifikasiCallbackTokenXendit(headerToken: string | null, diharapkan: string | undefined): boolean {
   if (!headerToken || !diharapkan) return false;
-  const a = Buffer.from(headerToken, "utf8");
-  const b = Buffer.from(diharapkan, "utf8");
-  if (a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
+  return samaDigestKonstan(headerToken, diharapkan);
 }
 
 export function verifikasiSignatureTripay(

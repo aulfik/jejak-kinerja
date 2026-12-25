@@ -38,10 +38,9 @@ export function verifikasiRahasiaCron(
   }
   if (!kandidat) return false;
 
-  const a = Buffer.from(kandidat, "utf8");
-  const b = Buffer.from(target, "utf8");
-  if (a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
+  const ha = crypto.createHash("sha256").update(kandidat, "utf8").digest();
+  const hb = crypto.createHash("sha256").update(target, "utf8").digest();
+  return crypto.timingSafeEqual(ha, hb);
 }
 
 /**

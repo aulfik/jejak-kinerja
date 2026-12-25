@@ -48,33 +48,39 @@ function samaDigestKonstan(a: string, b: string): boolean {
 }
 
 /**
- * Memverifikasi token webhook Mayar dari query `?token=`, header `x-mayar-token`,
- * `x-callback-token`, atau `Authorization: Bearer ...` dengan pembandingan waktu konstan.
+ * Memverifikasi token webhook Mayar dengan pembandingan waktu konstan.
+ * Token dari header (`x-mayar-token`, `x-callback-token`, `Authorization: Bearer ...`)
+ * selalu diutamakan; bila minimal satu header tersedia, query `?token=` diabaikan.
+ * Fallback ke `?token=` hanya dipertahankan untuk integrasi webhook Mayar lama tanpa custom header.
  */
 export function verifikasiTokenMayar(request: Request, tokenDiharapkan: string | null | undefined): boolean {
   const diharapkan = tokenDiharapkan?.trim() ?? "";
   if (!diharapkan) return false;
 
-  const kandidat: string[] = [];
-  try {
-    const q = new URL(request.url).searchParams.get("token")?.trim();
-    if (q) kandidat.push(q);
-  } catch {
-    // Abaikan URL tidak lengkap di lingkungan uji tertentu.
-  }
-
+  const kandidatHeader: string[] = [];
   for (const nama of ["x-mayar-token", "x-callback-token"]) {
     const nilai = request.headers.get(nama)?.trim();
-    if (nilai) kandidat.push(nilai);
+    if (nilai) kandidatHeader.push(nilai);
   }
 
   const auth = request.headers.get("authorization")?.trim();
   const matchBearer = auth ? /^bearer\s+(.+)$/i.exec(auth) : null;
   if (matchBearer?.[1]?.trim()) {
-    kandidat.push(matchBearer[1].trim());
+    kandidatHeader.push(matchBearer[1].trim());
   }
 
-  return kandidat.some((k) => samaDigestKonstan(k, diharapkan));
+  if (kandidatHeader.length > 0) {
+    return kandidatHeader.some((k) => samaDigestKonstan(k, diharapkan));
+  }
+
+  try {
+    const q = new URL(request.url).searchParams.get("token")?.trim();
+    if (q) return samaDigestKonstan(q, diharapkan);
+  } catch {
+    // Abaikan URL tidak lengkap di lingkungan uji tertentu.
+  }
+
+  return false;
 }
 
 function teks(v: unknown): string | null {

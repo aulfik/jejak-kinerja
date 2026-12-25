@@ -1,5 +1,11 @@
 import crypto from "node:crypto";
 
+function samaDigestKonstan(a: string, b: string): boolean {
+  const ha = crypto.createHash("sha256").update(a, "utf8").digest();
+  const hb = crypto.createHash("sha256").update(b, "utf8").digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
+
 /**
  * Verifikasi tanda tangan webhook Sentry (Internal Integration).
  *
@@ -13,10 +19,54 @@ export function verifikasiTandaTanganSentry(
 ): boolean {
   if (!signature || !rahasia) return false;
   const diharapkan = crypto.createHmac("sha256", rahasia).update(rawBody).digest("hex");
-  const a = Buffer.from(diharapkan);
-  const b = Buffer.from(signature.trim().toLowerCase());
-  if (a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
+  return samaDigestKonstan(diharapkan, signature.trim().toLowerCase());
+}
+
+const TOLERANSI_TIMESTAMP_DETIK = 300;
+const TTL_REPLAY_MS = 10 * 60 * 1000;
+const MAKS_ENTRI_REPLAY = 2000;
+const jejakReplaySentry = new Map<string, number>();
+
+export function verifikasiTimestampSentry(
+  headerTimestamp: string | null | undefined,
+  sekarangMs = Date.now(),
+  toleransiDetik = TOLERANSI_TIMESTAMP_DETIK,
+): { ok: true; epochDetik: number } | { ok: false; alasan: string } {
+  const bersih = headerTimestamp?.trim() ?? "";
+  if (!/^\d+$/.test(bersih)) {
+    return { ok: false, alasan: "Header timestamp webhook tidak valid." };
+  }
+  const ts = Number(bersih);
+  if (!Number.isSafeInteger(ts) || ts <= 0) {
+    return { ok: false, alasan: "Header timestamp webhook tidak valid." };
+  }
+  const sekarangDetik = Math.floor(sekarangMs / 1000);
+  if (Math.abs(sekarangDetik - ts) > toleransiDetik) {
+    return { ok: false, alasan: "Timestamp webhook di luar jendela waktu." };
+  }
+  return { ok: true, epochDetik: ts };
+}
+
+/**
+ * Mencatat kunci permintaan webhook Sentry untuk menahan replay dalam proses.
+ * Mengembalikan `true` jika permintaan merupakan duplikat/replay.
+ */
+export function cekDanCatatReplaySentry(kunci: string, sekarangMs = Date.now()): boolean {
+  for (const [k, kedaluwarsa] of jejakReplaySentry) {
+    if (kedaluwarsa <= sekarangMs) jejakReplaySentry.delete(k);
+  }
+  const ada = jejakReplaySentry.get(kunci);
+  if (ada && ada > sekarangMs) return true;
+  if (jejakReplaySentry.size >= MAKS_ENTRI_REPLAY) {
+    const tertua = jejakReplaySentry.keys().next().value;
+    if (tertua !== undefined) jejakReplaySentry.delete(tertua);
+  }
+  jejakReplaySentry.set(kunci, sekarangMs + TTL_REPLAY_MS);
+  return false;
+}
+
+export function resetReplaySentryUntukUji(): void {
+  jejakReplaySentry.clear();
 }
 
 const BATAS_PESAN = 800;

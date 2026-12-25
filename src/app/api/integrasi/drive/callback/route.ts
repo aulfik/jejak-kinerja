@@ -41,8 +41,12 @@ export async function GET(request: Request) {
           state?: string;
           dari?: string;
           uid?: string;
+          exp?: number;
         };
-        if (parsed.uid && parsed.uid === user.id) {
+        const sekarangDetik = Math.floor(Date.now() / 1000);
+        const expValid =
+          typeof parsed.exp === "number" && Number.isFinite(parsed.exp) && parsed.exp >= sekarangDetik;
+        if (parsed.uid && parsed.uid === user.id && expValid) {
           stateCookie = parsed.state ?? "";
           dari = rapikanTujuanOauthDrive(parsed.dari);
         }

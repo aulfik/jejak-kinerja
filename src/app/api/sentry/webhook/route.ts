@@ -1,5 +1,11 @@
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
-import { formatPesanSentry, verifikasiTandaTanganSentry } from "@/lib/sentry-webhook";
+import {
+  cekDanCatatReplaySentry,
+  formatPesanSentry,
+  verifikasiTandaTanganSentry,
+  verifikasiTimestampSentry,
+} from "@/lib/sentry-webhook";
 import { kirimPesanTelegram } from "@/lib/telegram-server";
 
 /**
@@ -39,6 +45,23 @@ export async function POST(request: Request) {
   const signature = request.headers.get("sentry-hook-signature");
   if (!verifikasiTandaTanganSentry(rawBody, signature, rahasia)) {
     return NextResponse.json({ galat: "Tanda tangan webhook tidak valid." }, { status: 401 });
+  }
+
+  const tsHeader = request.headers.get("sentry-hook-timestamp");
+  const hasilTs = verifikasiTimestampSentry(tsHeader);
+  if (!hasilTs.ok) {
+    return NextResponse.json({ galat: hasilTs.alasan }, { status: 401 });
+  }
+
+  const requestId = request.headers.get("request-id")?.trim();
+  const kunciReplay =
+    requestId ||
+    crypto
+      .createHash("sha256")
+      .update(`${hasilTs.epochDetik}:${signature ?? ""}:${rawBody}`, "utf8")
+      .digest("hex");
+  if (cekDanCatatReplaySentry(kunciReplay)) {
+    return NextResponse.json({ ok: true, status: "duplikat" });
   }
 
   let payload: unknown;

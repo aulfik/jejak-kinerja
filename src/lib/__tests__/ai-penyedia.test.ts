@@ -27,6 +27,10 @@ describe("ai-penyedia", () => {
     expect(adalahIpPrivat("::ffff:a9fe:a9fe")).toBe(true);
     expect(adalahIpPrivat("::127.0.0.1")).toBe(true);
     expect(adalahIpPrivat("64:ff9b::169.254.169.254")).toBe(true);
+    expect(adalahIpPrivat("64:ff9b:1::1")).toBe(true);
+    expect(adalahIpPrivat("fec0::1")).toBe(true);
+    expect(adalahIpPrivat("::ffff:0:127.0.0.1")).toBe(true);
+    expect(adalahIpPrivat("2001:0000:4136:e378:8000:63bf:3fff:fdd2")).toBe(true);
     expect(adalahIpPrivat("2002:0a00:0001::1")).toBe(true);
     expect(adalahIpPrivat("fd12:3456::1")).toBe(true);
     expect(adalahIpPrivat("8.8.8.8")).toBe(false);

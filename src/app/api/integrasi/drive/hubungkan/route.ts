@@ -31,7 +31,16 @@ export async function GET(request: Request) {
     state,
   });
 
-  const payload = tandaTanganiCookieOauth(JSON.stringify({ state, dari, uid: user.id }));
+  let payload: string;
+  try {
+    const exp = Math.floor(Date.now() / 1000) + 600;
+    payload = tandaTanganiCookieOauth(JSON.stringify({ state, dari, uid: user.id, exp }));
+  } catch (err) {
+    console.error("Gagal menandatangani cookie OAuth Drive:", err instanceof Error ? err.message : err);
+    return NextResponse.redirect(
+      `${asal}${dari}?drive_galat=${encodeURIComponent("Layanan tautan Google Drive belum siap di server ini.")}`,
+    );
+  }
   const res = NextResponse.redirect(authUrl);
   res.cookies.set("jk_drive_oauth", payload, {
     httpOnly: true,

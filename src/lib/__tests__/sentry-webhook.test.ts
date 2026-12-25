@@ -1,9 +1,11 @@
 import crypto from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
+  cekDanCatatReplaySentry,
   formatPesanSentry,
-  potongPesanSentry,
+  resetReplaySentryUntukUji,
   verifikasiTandaTanganSentry,
+  verifikasiTimestampSentry,
 } from "@/lib/sentry-webhook";
 
 const RAHASIA = "uji-rahasia-sentry";
@@ -21,8 +23,25 @@ describe("verifikasi tanda tangan webhook Sentry", () => {
   it("menolak tanda tangan salah, kosong, atau body yang diubah", () => {
     const body = '{"action":"created"}';
     expect(verifikasiTandaTanganSentry(body, tandaTangan(body, "rahasia-lain"), RAHASIA)).toBe(false);
+    expect(verifikasiTandaTanganSentry(body, "pendek", RAHASIA)).toBe(false);
     expect(verifikasiTandaTanganSentry(body, null, RAHASIA)).toBe(false);
     expect(verifikasiTandaTanganSentry('{"action":"diubah"}', tandaTangan(body), RAHASIA)).toBe(false);
+  });
+
+  it("memvalidasi timestamp Sentry dalam toleransi waktu dan menolak replay", () => {
+    const sekarangMs = Date.UTC(2026, 11, 25, 13, 0, 0);
+    const tsSekarang = Math.floor(sekarangMs / 1000);
+    expect(verifikasiTimestampSentry(String(tsSekarang), sekarangMs).ok).toBe(true);
+    expect(verifikasiTimestampSentry(String(tsSekarang - 299), sekarangMs).ok).toBe(true);
+    expect(verifikasiTimestampSentry(String(tsSekarang - 301), sekarangMs).ok).toBe(false);
+    expect(verifikasiTimestampSentry(String(tsSekarang + 301), sekarangMs).ok).toBe(false);
+    expect(verifikasiTimestampSentry(null, sekarangMs).ok).toBe(false);
+    expect(verifikasiTimestampSentry("bukan-angka", sekarangMs).ok).toBe(false);
+
+    resetReplaySentryUntukUji();
+    expect(cekDanCatatReplaySentry("req-1", sekarangMs)).toBe(false);
+    expect(cekDanCatatReplaySentry("req-1", sekarangMs + 1000)).toBe(true);
+    expect(cekDanCatatReplaySentry("req-1", sekarangMs + 11 * 60 * 1000)).toBe(false);
   });
 });
 

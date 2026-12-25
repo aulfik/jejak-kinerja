@@ -48,10 +48,9 @@ export function uraiPerintahTelegram(teks: string): PerintahTelegram {
 
 export function verifikasiRahasiaWebhook(diterima: string | null, diharapkan: string | undefined): boolean {
   if (!diterima || !diharapkan) return false;
-  const a = Buffer.from(diterima, "utf8");
-  const b = Buffer.from(diharapkan, "utf8");
-  if (a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
+  const ha = crypto.createHash("sha256").update(diterima, "utf8").digest();
+  const hb = crypto.createHash("sha256").update(diharapkan, "utf8").digest();
+  return crypto.timingSafeEqual(ha, hb);
 }
 
 const POLA_CALLBACK = /^(setujui|buang):([0-9a-f-]{36}):(\d+)$/i;

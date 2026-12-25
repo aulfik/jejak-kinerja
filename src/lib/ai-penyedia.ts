@@ -197,9 +197,30 @@ export function adalahIpPrivat(ipRaw: string, izinkanLoopback = false): boolean 
     return cekIpV4AngkaPrivat(ipV4TersematDari4Byte(v6[12], v6[13], v6[14], v6[15]), izinkanLoopback);
   }
 
-  // NAT64 64:ff9b::/96 dan 64:ff9b:1::/48
-  if (v6[0] === 0x00 && v6[1] === 0x64 && v6[2] === 0xff && v6[3] === 0x9b && v6.slice(4, 12).every((x) => x === 0)) {
-    return cekIpV4AngkaPrivat(ipV4TersematDari4Byte(v6[12], v6[13], v6[14], v6[15]), izinkanLoopback);
+  // IPv4-translated ::ffff:0:0:0/96
+  const adalahV4Translated =
+    v6.slice(0, 8).every((x) => x === 0) &&
+    v6[8] === 0xff &&
+    v6[9] === 0xff &&
+    v6[10] === 0x00 &&
+    v6[11] === 0x00;
+  if (adalahV4Translated) {
+    return true;
+  }
+
+  // NAT64 well-known 64:ff9b::/96 dan local-use 64:ff9b:1::/48
+  if (v6[0] === 0x00 && v6[1] === 0x64 && v6[2] === 0xff && v6[3] === 0x9b) {
+    if (v6.slice(4, 12).every((x) => x === 0)) {
+      return cekIpV4AngkaPrivat(ipV4TersematDari4Byte(v6[12], v6[13], v6[14], v6[15]), izinkanLoopback);
+    }
+    if (v6[4] === 0x00 && v6[5] === 0x01) {
+      return true;
+    }
+  }
+
+  // Teredo 2001:0000::/32
+  if (v6[0] === 0x20 && v6[1] === 0x01 && v6[2] === 0x00 && v6[3] === 0x00) {
+    return true;
   }
 
   // 6to4 2002::/16 (bit 16..47 adalah alamat IPv4)
@@ -209,6 +230,7 @@ export function adalahIpPrivat(ipRaw: string, izinkanLoopback = false): boolean 
 
   if ((v6[0] & 0xfe) === 0xfc) return true; // ULA fc00::/7
   if (v6[0] === 0xfe && (v6[1] & 0xc0) === 0x80) return true; // link-local fe80::/10
+  if (v6[0] === 0xfe && (v6[1] & 0xc0) === 0xc0) return true; // deprecated site-local fec0::/10
   if (v6[0] === 0xff) return true; // multicast ff00::/8
   if (v6[0] === 0x01 && v6[1] === 0x00 && v6.slice(2, 8).every((x) => x === 0)) return true; // 100::/64 discard
   return false;
