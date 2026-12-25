@@ -1,0 +1,100 @@
+import crypto from "node:crypto";
+
+/**
+ * Verifikasi tanda tangan webhook Sentry (Internal Integration).
+ *
+ * Sentry mengirim header `Sentry-Hook-Signature` berisi HMAC-SHA256 hex dari
+ * body mentah permintaan, dikunci dengan Client Secret integrasi.
+ */
+export function verifikasiTandaTanganSentry(
+  rawBody: string,
+  signature: string | null | undefined,
+  rahasia: string,
+): boolean {
+  if (!signature || !rahasia) return false;
+  const diharapkan = crypto.createHmac("sha256", rahasia).update(rawBody).digest("hex");
+  const a = Buffer.from(diharapkan);
+  const b = Buffer.from(signature.trim().toLowerCase());
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+const BATAS_PESAN = 800;
+
+/** Potong pesan agar aman untuk batas panjang pesan Telegram. */
+export function potongPesanSentry(teks: string, batas = BATAS_PESAN): string {
+  const rapi = teks.trim();
+  if (rapi.length <= batas) return rapi;
+  return `${rapi.slice(0, batas - 1).trimEnd()}…`;
+}
+
+type ApaSaja = Record<string, unknown>;
+
+function objek(nilai: unknown): ApaSaja | null {
+  return nilai && typeof nilai === "object" && !Array.isArray(nilai) ? (nilai as ApaSaja) : null;
+}
+
+function teks(nilai: unknown): string | null {
+  return typeof nilai === "string" && nilai.trim() ? nilai.trim() : null;
+}
+
+function angka(nilai: unknown): number | null {
+  return typeof nilai === "number" && Number.isFinite(nilai) ? nilai : null;
+}
+
+/**
+ * Ubah payload webhook Sentry menjadi pesan Telegram singkat berbahasa Indonesia.
+ * Mengembalikan null untuk resource yang tidak perlu dinotifikasi.
+ */
+export function formatPesanSentry(payload: unknown, resource: string | null): string | null {
+  const p = objek(payload);
+  if (!p) return null;
+  const data = objek(p.data);
+  const res = resource ?? teks(p.resource) ?? "";
+
+  if (res === "issue") {
+    const issue = objek(data?.issue);
+    if (!issue) return null;
+    const judul = teks(issue.title) ?? "Issue tanpa judul";
+    const shortId = teks(issue.shortId);
+    const culprit = teks(issue.culprit);
+    const level = teks(issue.level);
+    const status = teks(issue.status);
+    const jumlah = angka(issue.count);
+    const url = teks(issue.web_url) ?? teks(issue.url);
+    const aksi = teks(p.action) ?? "created";
+
+    return potongPesanSentry(
+      [
+        `🐞 Sentry · issue ${aksi}${status ? ` (${status})` : ""}`,
+        `${shortId ? `[${shortId}] ` : ""}${judul}`,
+        culprit,
+        [level, jumlah ? `${jumlah}×` : null].filter(Boolean).join(" · ") || null,
+        url,
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    );
+  }
+
+  if (res === "event_alert") {
+    const event = objek(data?.event);
+    const aturan = teks(data?.triggered_rule);
+    const judul = teks(event?.title) ?? "Event";
+    const url = teks(event?.web_url) ?? teks(event?.url);
+    return potongPesanSentry(
+      [`🚨 Sentry · alert${aturan ? `: ${aturan}` : ""}`, judul, url].filter(Boolean).join("\n"),
+    );
+  }
+
+  if (res === "metric_alert") {
+    const ma = objek(data?.metric_alert);
+    const judul = teks(ma?.title);
+    if (!judul) return null;
+    const deskripsi = teks(ma?.description);
+    const url = teks(ma?.web_url);
+    return potongPesanSentry([`📈 Sentry · ${judul}`, deskripsi, url].filter(Boolean).join("\n"));
+  }
+
+  return null;
+}
