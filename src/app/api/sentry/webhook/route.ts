@@ -35,14 +35,17 @@ export async function POST(request: Request) {
   const resource = request.headers.get("sentry-hook-resource");
   const pesan = formatPesanSentry(payload, resource);
   if (!pesan) {
+    console.info(`[webhook sentry] resource=${resource ?? "-"} diabaikan`);
     return NextResponse.json({ ok: true, aksi: "abaikan" });
   }
 
   const chatIdRaw = process.env.ADMIN_TELEGRAM_CHAT_ID?.trim();
   if (!chatIdRaw || !/^-?\d+$/.test(chatIdRaw)) {
+    console.warn("[webhook sentry] ADMIN_TELEGRAM_CHAT_ID belum diatur; notifikasi tidak dikirim.");
     return NextResponse.json({ ok: true, aksi: "tanpa_tujuan" });
   }
 
   const terkirim = await kirimPesanTelegram({ chatId: Number(chatIdRaw), text: pesan });
+  console.info(`[webhook sentry] resource=${resource ?? "-"} notifikasi Telegram terkirim=${terkirim}`);
   return NextResponse.json({ ok: true, aksi: "notifikasi", terkirim });
 }
