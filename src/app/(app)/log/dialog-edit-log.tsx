@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -87,35 +87,39 @@ export function DialogEditLog({
   onOpenChange,
   onSaved,
 }: DialogEditLogProps) {
-  const [tanggal, setTanggal] = useState("");
-  const [rhkId, setRhkId] = useState("");
-  const [indikatorTeks, setIndikatorTeks] = useState("");
-  const [namaAktivitas, setNamaAktivitas] = useState("");
-  const [deskripsi, setDeskripsi] = useState("");
-  const [kuantitas, setKuantitas] = useState<number>(1);
-  const [satuan, setSatuan] = useState("Kegiatan");
-  const [linkBukti, setLinkBukti] = useState("");
-  const [isHoliday, setIsHoliday] = useState(false);
+  if (!open || !log) return null;
+  return (
+    <DialogEditLogIsi
+      key={log.id}
+      log={log}
+      rhkList={rhkList}
+      open={open}
+      onOpenChange={onOpenChange}
+      onSaved={onSaved}
+    />
+  );
+}
+
+function DialogEditLogIsi({
+  log,
+  rhkList,
+  open,
+  onOpenChange,
+  onSaved,
+}: Omit<DialogEditLogProps, "log"> & { log: LogItem }) {
+  const [tanggal, setTanggal] = useState(() => log.tanggal || "");
+  // Log tanpa RHK (menunggu) tidak boleh diam-diam diberi RHK pertama; pengguna memilih sendiri.
+  const [rhkId, setRhkId] = useState(() => log.rhk_id || "");
+  const [indikatorTeks, setIndikatorTeks] = useState(() => log.indikator_teks || "");
+  const [namaAktivitas, setNamaAktivitas] = useState(() => log.nama_aktivitas || "");
+  const [deskripsi, setDeskripsi] = useState(() => log.deskripsi || "");
+  const [kuantitas, setKuantitas] = useState<number>(() => log.kuantitas ?? 1);
+  const [satuan, setSatuan] = useState(() => log.satuan || "Kegiatan");
+  const [linkBukti, setLinkBukti] = useState(() => gabungBuktiAwal(log));
+  const [isHoliday, setIsHoliday] = useState(() => Boolean(log.is_holiday));
   const [saving, setSaving] = useState(false);
   const [galat, setGalat] = useState<string | null>(null);
   const [konfirmasiTutup, setKonfirmasiTutup] = useState(false);
-
-  useEffect(() => {
-    if (log) {
-      setTanggal(log.tanggal || "");
-      // Log tanpa RHK (menunggu) tidak boleh diam-diam diberi RHK pertama; pengguna memilih sendiri.
-      setRhkId(log.rhk_id || "");
-      setIndikatorTeks(log.indikator_teks || "");
-      setNamaAktivitas(log.nama_aktivitas || "");
-      setDeskripsi(log.deskripsi || "");
-      setKuantitas(log.kuantitas ?? 1);
-      setSatuan(log.satuan || "Kegiatan");
-      setLinkBukti(gabungBuktiAwal(log));
-      setIsHoliday(Boolean(log.is_holiday));
-      setGalat(null);
-      setKonfirmasiTutup(false);
-    }
-  }, [log, rhkList]);
 
   const adaPerubahan = Boolean(
     log &&

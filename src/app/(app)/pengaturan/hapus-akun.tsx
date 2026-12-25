@@ -26,6 +26,7 @@ export function HapusAkun() {
       if (!res.ok) throw new Error(json.galat ?? "Gagal menghapus akun.");
 
       bersihkanSemuaDrafImporLokal();
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Muat ulang penuh wajib setelah hapus akun agar sesi dan cache Router Next.js bersih.
       window.location.href = "/masuk";
     } catch (err) {
       setGalat(err instanceof Error ? err.message : "Gagal menghapus akun.");

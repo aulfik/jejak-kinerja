@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { KreditHabis } from "@/components/kredit-habis";
 import { usePenjagaPerubahan } from "@/components/penjaga-perubahan";
@@ -23,6 +23,24 @@ import {
 } from "@/lib/lampiran-catat";
 import { mundurHari } from "@/lib/periode";
 import { ambilContohCatat } from "@/lib/contoh-catat";
+
+const subscribeStorageChat = (cb: () => void) => {
+  window.addEventListener("storage", cb);
+  return () => window.removeEventListener("storage", cb);
+};
+const bacaTinggiChatTersimpan = (): number | null => {
+  try {
+    const tersimpan = window.localStorage.getItem(KUNCI_TINGGI_CHAT);
+    if (!tersimpan) return null;
+    const angka = Number(tersimpan);
+    return Number.isFinite(angka) && angka > 0 ? jepitTinggi(angka) : null;
+  } catch {
+    return null;
+  }
+};
+function buatIdPesanSementara(awalan: "u" | "a" | "r"): string {
+  return `${awalan}-${Date.now()}`;
+}
 import type { RumpunPeran } from "@/lib/peran-pengguna";
 import { deteksiDataSensitif, formatRingkasRedaksi } from "@/lib/privasi";
 import { catat } from "@/lib/analitik";
@@ -110,11 +128,12 @@ export function Chat(props: {
   const [dibuangSesi, setDibuangSesi] = useState<Record<string, boolean>>({});
   const [konfirmasiBersihkan, setKonfirmasiBersihkan] = useState(false);
   const [sedangBersihkan, setSedangBersihkan] = useState(false);
-  const [tinggiInput, setTinggiInput] = useState<number | null>(null);
-  const [kreditTampil, setKreditTampil] = useState<number | null>(props.kredit ?? null);
-  useEffect(() => {
-    setKreditTampil(props.kredit ?? null);
-  }, [props.kredit]);
+  const tinggiTersimpan = useSyncExternalStore(subscribeStorageChat, bacaTinggiChatTersimpan, () => null);
+  const [tinggiLokal, setTinggiLokal] = useState<number | null | undefined>(undefined);
+  const tinggiInput = tinggiLokal !== undefined ? tinggiLokal : tinggiTersimpan;
+  const [kreditLokal, setKreditLokal] = useState<{ untukProp: number | null | undefined; nilai: number } | null>(null);
+  const kreditTampil =
+    kreditLokal && kreditLokal.untukProp === props.kredit ? kreditLokal.nilai : (props.kredit ?? null);
   const router = useRouter();
   const { tampilToast } = useToast();
   const akhir = useRef<HTMLDivElement>(null);
@@ -126,11 +145,13 @@ export function Chat(props: {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const lampiranRef = useRef(lampiran);
-  lampiranRef.current = lampiran;
-  const pesanAwalIdsRef = useRef<Set<string>>(new Set(props.awal.map((m) => m.id)));
+  useEffect(() => {
+    lampiranRef.current = lampiran;
+  }, [lampiran]);
+  const [pesanAwalIds, setPesanAwalIds] = useState<Set<string>>(() => new Set(props.awal.map((m) => m.id)));
 
   const adaDrafSesiBelumDisetujui = pesan.some((m) => {
-    if (pesanAwalIdsRef.current.has(m.id) || !m.draf?.entri?.length) return false;
+    if (pesanAwalIds.has(m.id) || !m.draf?.entri?.length) return false;
     return m.draf.entri.some((_, i) => !m.draf?.tersimpan?.[i] && !dibuangSesi[`${m.id}:${i}`]);
   });
   const teksDiubah = teks.trim().length > 0 && teks.trim() !== (props.isianAwal ?? "").trim();
@@ -155,22 +176,9 @@ export function Chat(props: {
     labelTetap: "Lanjutkan mencatat",
   });
 
-  useEffect(() => {
-    try {
-      const tersimpan = window.localStorage.getItem(KUNCI_TINGGI_CHAT);
-      if (!tersimpan) return;
-      const angka = Number(tersimpan);
-      if (Number.isFinite(angka) && angka > 0) {
-        setTinggiInput(jepitTinggi(angka));
-      }
-    } catch {
-      // Abaikan bila localStorage tidak tersedia.
-    }
-  }, []);
-
   function simpanTinggi(nilai: number | null) {
     const rapi = nilai == null ? null : jepitTinggi(nilai);
-    setTinggiInput(rapi);
+    setTinggiLokal(rapi);
     try {
       if (rapi == null) window.localStorage.removeItem(KUNCI_TINGGI_CHAT);
       else window.localStorage.setItem(KUNCI_TINGGI_CHAT, String(rapi));
@@ -189,7 +197,7 @@ export function Chat(props: {
   function gerakSeretTinggi(e: React.PointerEvent<HTMLDivElement>) {
     if (!seretTinggiRef.current) return;
     const delta = seretTinggiRef.current.awalY - e.clientY;
-    setTinggiInput(jepitTinggi(seretTinggiRef.current.awalTinggi + delta));
+    setTinggiLokal(jepitTinggi(seretTinggiRef.current.awalTinggi + delta));
   }
 
   function selesaiSeretTinggi() {
@@ -478,7 +486,7 @@ export function Chat(props: {
     setLampiran([]);
     const ringkas = formatRingkasLampiran(lampiranSaatIni.map((l) => l.file.name));
     const kontenTampil = [bersih, ringkas].filter(Boolean).join("\n");
-    const sementara: PesanChat = { id: `u-${Date.now()}`, role: "user", content: kontenTampil, draf: null };
+    const sementara: PesanChat = { id: buatIdPesanSementara("u"), role: "user", content: kontenTampil, draf: null };
     setPesan((p) => [...p, sementara]);
     const controller = new AbortController();
     abortRef.current = controller;
@@ -555,7 +563,7 @@ export function Chat(props: {
         }
       }
       if (typeof kreditSaldoHasil === "number") {
-        setKreditTampil(kreditSaldoHasil);
+        setKreditLokal({ untukProp: props.kredit, nilai: kreditSaldoHasil });
       }
       if (peringatanPrivasiHasil?.length) {
         tampilToast(peringatanPrivasiHasil[0], "peringatan");
@@ -685,7 +693,7 @@ export function Chat(props: {
       const res = await fetch("/api/catat", { method: "DELETE" });
       const json = (await res.json().catch(() => ({}))) as { galat?: string };
       if (!res.ok) throw new Error(json.galat ?? "Gagal membersihkan riwayat obrolan.");
-      pesanAwalIdsRef.current = new Set();
+      setPesanAwalIds(new Set());
       setPesan([]);
       setDibuangSesi({});
       setKreditHabis(null);
@@ -792,7 +800,7 @@ export function Chat(props: {
         )}
 
         {pesan.map((m, i) => {
-          const pesanBaru = !pesanAwalIdsRef.current.has(m.id);
+          const pesanBaru = !pesanAwalIds.has(m.id);
           return m.role === "user" ? (
             <div key={m.id} className={`flex justify-end ${pesanBaru ? "jk-fade-up" : ""}`}>
               <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-xs bg-blue-600 px-4 py-2.5 text-white text-[14px]">

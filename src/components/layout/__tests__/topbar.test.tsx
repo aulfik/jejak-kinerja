@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import React from "react";
 
+const pathnameMock = vi.fn(() => "/admin");
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/admin",
+  usePathname: () => pathnameMock(),
   useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn() }),
 }));
 
@@ -44,6 +45,7 @@ describe("Topbar", () => {
   }
 
   it("menampilkan label halaman dan hanya kontrol esensial di layar ponsel", () => {
+    pathnameMock.mockReturnValue("/admin");
     renderTopbar();
 
     const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumb" });
@@ -68,5 +70,12 @@ describe("Topbar", () => {
     expect(screen.getByRole("link", { name: /Aktivitas & notifikasi/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Pilih tahun SKP 2026" })).toBeTruthy();
     expect(screen.getByRole("link", { name: /Catat Log/i })).toBeTruthy();
+  });
+
+  it("menampilkan label Admin · Token AI pada rute /admin/token (REAUDIT-30)", () => {
+    pathnameMock.mockReturnValue("/admin/token");
+    renderTopbar();
+    const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumb" });
+    expect(breadcrumb.textContent).toContain("Admin · Token AI");
   });
 });

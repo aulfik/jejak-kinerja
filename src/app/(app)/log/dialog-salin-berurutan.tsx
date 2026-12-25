@@ -31,7 +31,13 @@ export interface DialogSalinBerurutanProps {
   onOpenChange: (open: boolean) => void;
 }
 
-export function DialogSalinBerurutan({
+export function DialogSalinBerurutan(props: DialogSalinBerurutanProps) {
+  if (!props.open) return null;
+  const kunci = `${props.initialIndex ?? 0}:${props.logs.length}`;
+  return <DialogSalinBerurutanIsi key={kunci} {...props} />;
+}
+
+function DialogSalinBerurutanIsi({
   logs,
   rhkMap,
   folderUtama = null,
@@ -39,7 +45,9 @@ export function DialogSalinBerurutan({
   open,
   onOpenChange,
 }: DialogSalinBerurutanProps) {
-  const [activeIdx, setActiveIdx] = useState<number>(0);
+  const [activeIdx, setActiveIdx] = useState<number>(() =>
+    Math.max(0, Math.min(initialIndex, logs.length - 1)),
+  );
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const { sudah, tandai } = useOnboarding();
 
@@ -47,14 +55,6 @@ export function DialogSalinBerurutan({
   useEffect(() => {
     if (open && !sudah("salin")) tandai("salin");
   }, [open, sudah, tandai]);
-
-  useEffect(() => {
-    if (open) {
-      const idx = Math.max(0, Math.min(initialIndex, logs.length - 1));
-      setActiveIdx(idx);
-      setCopiedKey(null);
-    }
-  }, [open, initialIndex, logs.length]);
 
   const activeLog = logs[activeIdx] || null;
   const rhk = activeLog?.rhk_id ? rhkMap.get(activeLog.rhk_id) : null;

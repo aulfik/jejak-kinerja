@@ -38,6 +38,7 @@ export type RencanaAktif = {
   versi: number;
   periode_evaluasi: "bulanan" | "triwulanan" | null;
   periode: string | null;
+  pangkat_gol?: string | null;
   created_at?: string;
   rhk: RhkRingkas[];
 };
@@ -61,6 +62,7 @@ type RencanaDenganRhkRow = {
   versi: number;
   periode_evaluasi: "bulanan" | "triwulanan" | null;
   periode: string | null;
+  pangkat_gol?: string | null;
   created_at?: string;
   rhk: (RhkRingkas & { urutan?: number })[] | null;
 };
@@ -79,13 +81,14 @@ function rapikanRencanaRow(baris: RencanaDenganRhkRow): RencanaAktif {
     versi: baris.versi,
     periode_evaluasi: baris.periode_evaluasi ?? null,
     periode: baris.periode ?? null,
+    pangkat_gol: baris.pangkat_gol ?? null,
     ...(baris.created_at ? { created_at: baris.created_at } : {}),
     rhk,
   };
 }
 
 const SELECT_RENCANA_RHK =
-  "id, tahun, versi, periode_evaluasi, periode:dokumen->>periode, created_at, rhk(id, code, jenis, short_title, title, indikator, indikator_terstruktur, default_satuan, link_bukti, target_deskripsi, penugasan_dari, urutan)";
+  "id, tahun, versi, periode_evaluasi, periode:dokumen->>periode, pangkat_gol:dokumen->pegawai->>pangkatGol, created_at, rhk(id, code, jenis, short_title, title, indikator, indikator_terstruktur, default_satuan, link_bukti, target_deskripsi, penugasan_dari, urutan)";
 
 /**
  * Rencana SKP aktif beserta RHK-nya, atau null bila belum ada. Dengan `tahun`: Rencana SKP tahun itu

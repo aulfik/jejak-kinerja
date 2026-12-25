@@ -1,10 +1,10 @@
 "use client";
 
-import React, { Suspense, useState, useEffect } from "react";
+import React, { Suspense, useEffect, useSyncExternalStore } from "react";
 import { SidebarProvider, SidebarInset } from "@/components/layout/sidebar";
 import { AppSidebar, type AppSidebarProfile } from "./app-sidebar";
 import { Topbar } from "./topbar";
-import { COOKIE_LEBAR, type ModeLebar } from "@/lib/tata-letak";
+import { COOKIE_LEBAR, bacaLebarCookie } from "@/lib/tata-letak";
 import { ACARA_UBAH_LEBAR, pasangLebar } from "@/components/pilih-lebar";
 import { PenjagaPerubahanProvider } from "@/components/penjaga-perubahan";
 import { ToastProvider } from "@/components/toast";
@@ -12,6 +12,11 @@ import { BilahNavigasi } from "@/components/bilah-navigasi";
 
 // Kunci lama di localStorage; dipindahkan sekali ke cookie.
 const KUNCI_LAMA = "skp_layout_full_width";
+
+const subscribeLebarShell = (cb: () => void) => {
+  window.addEventListener(ACARA_UBAH_LEBAR, cb);
+  return () => window.removeEventListener(ACARA_UBAH_LEBAR, cb);
+};
 
 export interface AppShellProps {
   profile: AppSidebarProfile | null;
@@ -47,7 +52,11 @@ export function AppShell({
   awalPenuh,
   children,
 }: AppShellProps) {
-  const [isFullWidth, setIsFullWidth] = useState<boolean>(awalPenuh);
+  const isFullWidth = useSyncExternalStore(
+    subscribeLebarShell,
+    () => bacaLebarCookie(document.cookie, awalPenuh ? "penuh" : "boxed") === "penuh",
+    () => awalPenuh,
+  );
 
   // Pengguna lama yang pilihannya masih di localStorage: pindahkan ke cookie (sekali saja).
   useEffect(() => {
@@ -58,7 +67,6 @@ export function AppShell({
         if (!document.cookie.includes(`${COOKIE_LEBAR}=`)) {
           const penuh = lama === "true";
           pasangLebar(penuh ? "penuh" : "boxed");
-          setIsFullWidth(penuh);
           return;
         }
       }
@@ -68,21 +76,8 @@ export function AppShell({
     document.documentElement.dataset.lebar = awalPenuh ? "penuh" : "boxed";
   }, [awalPenuh]);
 
-  useEffect(() => {
-    const onUbah = (e: Event) => {
-      const custom = e as CustomEvent<ModeLebar>;
-      if (custom.detail === "penuh" || custom.detail === "boxed") {
-        setIsFullWidth(custom.detail === "penuh");
-      }
-    };
-    window.addEventListener(ACARA_UBAH_LEBAR, onUbah);
-    return () => window.removeEventListener(ACARA_UBAH_LEBAR, onUbah);
-  }, []);
-
   const handleToggleFullWidth = () => {
-    const next = !isFullWidth;
-    setIsFullWidth(next);
-    pasangLebar(next ? "penuh" : "boxed");
+    pasangLebar(isFullWidth ? "boxed" : "penuh");
   };
 
   return (

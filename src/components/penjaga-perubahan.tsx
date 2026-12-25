@@ -41,7 +41,7 @@ export function PenjagaPerubahanProvider({ children }: { children: React.ReactNo
   const router = useRouter();
   const guardsRef = useRef<Map<string, PendaftaranGuard>>(new Map());
   const bebasRef = useRef(false);
-  const [tujuanTertunda, setTujuanTertunda] = useState<string | null>(null);
+  const [tertunda, setTertunda] = useState<{ tujuan: string; guard: PendaftaranGuard } | null>(null);
   const [menyimpanDraf, setMenyimpanDraf] = useState(false);
 
   const ambilGuardAktif = useCallback((): PendaftaranGuard | null => {
@@ -75,7 +75,7 @@ export function PenjagaPerubahanProvider({ children }: { children: React.ReactNo
       if (bebasRef.current) return true;
       const aktif = ambilGuardAktif();
       if (!aktif) return true;
-      setTujuanTertunda(tujuan);
+      setTertunda({ tujuan, guard: aktif });
       return false;
     },
     [ambilGuardAktif],
@@ -126,19 +126,20 @@ export function PenjagaPerubahanProvider({ children }: { children: React.ReactNo
 
       e.preventDefault();
       e.stopPropagation();
-      setTujuanTertunda(tujuan);
+      setTertunda({ tujuan, guard: aktif });
     };
 
     document.addEventListener("click", handleClick, true);
     return () => document.removeEventListener("click", handleClick, true);
   }, [ambilGuardAktif]);
 
-  const guardAktif = tujuanTertunda ? ambilGuardAktif() : null;
+  const tujuanTertunda = tertunda?.tujuan ?? null;
+  const guardAktif = tertunda?.guard ?? null;
 
   const lanjutkanNavigasi = (tujuan: string) => {
     bebasRef.current = true;
     guardsRef.current.clear();
-    setTujuanTertunda(null);
+    setTertunda(null);
     router.push(tujuan);
   };
 
@@ -163,7 +164,7 @@ export function PenjagaPerubahanProvider({ children }: { children: React.ReactNo
       <Dialog
         open={Boolean(tujuanTertunda && guardAktif)}
         onOpenChange={(open) => {
-          if (!open && !menyimpanDraf) setTujuanTertunda(null);
+          if (!open && !menyimpanDraf) setTertunda(null);
         }}
       >
         <DialogContent className="max-w-md p-5">
@@ -208,7 +209,7 @@ export function PenjagaPerubahanProvider({ children }: { children: React.ReactNo
               variant="blue"
               size="sm"
               disabled={menyimpanDraf}
-              onClick={() => setTujuanTertunda(null)}
+              onClick={() => setTertunda(null)}
             >
               {guardAktif?.labelTetap ?? "Lanjutkan menyunting"}
             </Button>
@@ -224,7 +225,9 @@ export function usePenjagaPerubahan(opsi: OpsiPenjagaPerubahan) {
   const ctx = useContext(PenjagaContext);
   const id = useId();
   const opsiRef = useRef(opsi);
-  opsiRef.current = opsi;
+  useEffect(() => {
+    opsiRef.current = opsi;
+  });
   const punyaSimpanDraf = Boolean(opsi.onSimpanDraf);
 
   useEffect(() => {

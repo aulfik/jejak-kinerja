@@ -50,9 +50,8 @@ export function DashboardToken({
   const [pesan, setPesan] = useState<{ jenis: "sukses" | "galat"; teks: string } | null>(null);
 
   // Rentang ekspor River Console API
-  const kemarinIso = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
-  const [eksporDari, setEksporDari] = useState(kemarinIso);
-  const [eksporSampai, setEksporSampai] = useState(kemarinIso);
+  const [eksporDari, setEksporDari] = useState(() => new Date(Date.now() - 86_400_000).toISOString().slice(0, 10));
+  const [eksporSampai, setEksporSampai] = useState(() => new Date(Date.now() - 86_400_000).toISOString().slice(0, 10));
   const [hasilEksporApi, setHasilEksporApi] = useState<{
     csv: { jumlahBaris: number; totalUsd: number; dariTanggal: string; sampaiTanggal: string };
     server: { panggilan: number; biayaUsd: number };
@@ -73,7 +72,7 @@ export function DashboardToken({
   const [ledgerJenis, setLedgerJenis] = useState<JenisLedger>("topup");
   const [ledgerUsd, setLedgerUsd] = useState("");
   const [ledgerKurs, setLedgerKurs] = useState(String(Math.round(awal.saldoRiver.kursIdr || 16500)));
-  const [ledgerTanggal, setLedgerTanggal] = useState(new Date().toISOString().slice(0, 10));
+  const [ledgerTanggal, setLedgerTanggal] = useState(() => new Date().toISOString().slice(0, 10));
   const [ledgerRef, setLedgerRef] = useState("");
   const [ledgerCatatan, setLedgerCatatan] = useState("");
 

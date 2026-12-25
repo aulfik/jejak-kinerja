@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useSyncExternalStore } from "react";
 import { Maximize2, Minimize2 } from "lucide-react";
 import {
   COOKIE_LEBAR,
@@ -18,32 +18,25 @@ export function pasangLebar(mode: ModeLebar) {
   window.dispatchEvent(new CustomEvent<ModeLebar>(ACARA_UBAH_LEBAR, { detail: mode }));
 }
 
+function subscribeLebar(cb: () => void) {
+  window.addEventListener(ACARA_UBAH_LEBAR, cb);
+  return () => window.removeEventListener(ACARA_UBAH_LEBAR, cb);
+}
+
 function useLebar(bawaan: ModeLebar): [ModeLebar, (m: ModeLebar) => void] {
-  const [mode, setMode] = useState<ModeLebar>(bawaan);
+  const mode = useSyncExternalStore(
+    subscribeLebar,
+    () => bacaLebarCookie(document.cookie, bawaan),
+    () => bawaan,
+  );
 
   useEffect(() => {
-    const awal = bacaLebarCookie(document.cookie, bawaan);
-    setMode(awal);
     if (document.cookie.includes(`${COOKIE_LEBAR}=`)) {
-      document.documentElement.dataset.lebar = awal;
+      document.documentElement.dataset.lebar = mode;
     }
-    const onUbah = (e: Event) => {
-      const custom = e as CustomEvent<ModeLebar>;
-      if (custom.detail === "penuh" || custom.detail === "boxed") {
-        setMode(custom.detail);
-      }
-    };
-    window.addEventListener(ACARA_UBAH_LEBAR, onUbah);
-    return () => window.removeEventListener(ACARA_UBAH_LEBAR, onUbah);
-  }, [bawaan]);
+  }, [mode]);
 
-  return [
-    mode,
-    (baru: ModeLebar) => {
-      setMode(baru);
-      pasangLebar(baru);
-    },
-  ];
+  return [mode, pasangLebar];
 }
 
 /** Tombol ringkas Boxed / Layar Penuh untuk header halaman publik (mis. Pusat Bantuan). */

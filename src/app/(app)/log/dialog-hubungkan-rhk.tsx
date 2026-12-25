@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { Sparkles, Check, Link2 } from "lucide-react";
 import {
@@ -33,7 +33,39 @@ export interface DialogHubungkanRhkProps {
  * Dialog untuk menghubungkan satu log, log pada satu hari, atau seluruh log bulan aktif ke RHK.
  * Menyediakan tebakan kata kunci lokal (gratis), tombol usulan AI per cakupan terpilih, dan pilihan manual.
  */
-export function DialogHubungkanRhk({
+export function DialogHubungkanRhk(props: DialogHubungkanRhkProps) {
+  if (!props.open) return null;
+  const kunci = props.logs.map((l) => l.id).join(",");
+  return <DialogHubungkanRhkIsi key={kunci} {...props} />;
+}
+
+function hitungPilihanAwal(
+  logs: LogItem[],
+  rhkList: DialogHubungkanRhkProps["rhkList"],
+): { pAwal: Record<string, string>; aAwal: Record<string, AsalPilihan> } {
+  const pilihanRhk = rhkList.map((r) => ({
+    id: r.id,
+    code: r.code,
+    title: r.title,
+    short_title: r.short_title,
+    default_satuan: r.default_satuan ?? null,
+  }));
+  const pAwal: Record<string, string> = {};
+  const aAwal: Record<string, AsalPilihan> = {};
+  for (const l of logs.filter((x) => !x.is_holiday)) {
+    if (l.rhk_id) {
+      pAwal[l.id] = l.rhk_id;
+      aAwal[l.id] = "sudah";
+    } else {
+      const tebak = pilihanRhk.length ? tebakRhk(l, pilihanRhk) : null;
+      pAwal[l.id] = tebak ?? "";
+      if (tebak) aAwal[l.id] = "tebakan";
+    }
+  }
+  return { pAwal, aAwal };
+}
+
+function DialogHubungkanRhkIsi({
   open,
   onOpenChange,
   judul,
@@ -45,47 +77,15 @@ export function DialogHubungkanRhk({
 }: DialogHubungkanRhkProps) {
   const { tampilToast } = useToast();
   const logKerja = useMemo(() => logs.filter((l) => !l.is_holiday), [logs]);
-  const pilihanRhk = useMemo(
-    () =>
-      rhkList.map((r) => ({
-        id: r.id,
-        code: r.code,
-        title: r.title,
-        short_title: r.short_title,
-        default_satuan: r.default_satuan ?? null,
-      })),
-    [rhkList],
-  );
   const kodeRhk = useMemo(() => new Map(rhkList.map((r) => [r.id, r.code])), [rhkList]);
 
-  const [pilihan, setPilihan] = useState<Record<string, string>>({});
-  const [asal, setAsal] = useState<Record<string, AsalPilihan>>({});
+  const [pilihan, setPilihan] = useState<Record<string, string>>(() => hitungPilihanAwal(logs, rhkList).pAwal);
+  const [asal, setAsal] = useState<Record<string, AsalPilihan>>(() => hitungPilihanAwal(logs, rhkList).aAwal);
   const [alasan, setAlasan] = useState<Record<string, string>>({});
   const [sibukAi, setSibukAi] = useState(false);
   const [sibukSimpan, setSibukSimpan] = useState(false);
   const [galat, setGalat] = useState<string | null>(null);
   const [pesan, setPesan] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const pAwal: Record<string, string> = {};
-    const aAwal: Record<string, AsalPilihan> = {};
-    for (const l of logKerja) {
-      if (l.rhk_id) {
-        pAwal[l.id] = l.rhk_id;
-        aAwal[l.id] = "sudah";
-      } else {
-        const tebak = pilihanRhk.length ? tebakRhk(l, pilihanRhk) : null;
-        pAwal[l.id] = tebak ?? "";
-        if (tebak) aAwal[l.id] = "tebakan";
-      }
-    }
-    setPilihan(pAwal);
-    setAsal(aAwal);
-    setAlasan({});
-    setGalat(null);
-    setPesan(null);
-  }, [open, logKerja, pilihanRhk]);
 
   const terpilih = logKerja.filter((l) => Boolean(pilihan[l.id]));
 

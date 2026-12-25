@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   Check,
   CheckCircle2,
@@ -506,26 +506,32 @@ function AdeganSalin({ progres }: { progres: number }) {
   );
 }
 
+const subscribeReducedMotion = (cb: () => void) => {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {};
+  const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+  mq.addEventListener?.("change", cb);
+  return () => mq.removeEventListener?.("change", cb);
+};
+const getReducedMotion = () =>
+  typeof window !== "undefined" && typeof window.matchMedia === "function"
+    ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    : false;
+
 export function DemoOtomatisBeranda() {
+  const reducedMotion = useSyncExternalStore(subscribeReducedMotion, getReducedMotion, () => false);
   const [indeksBab, setIndeksBab] = useState(0);
   const [progres, setProgres] = useState(0);
-  const [dijeda, setDijeda] = useState(false);
+  const [dijedaManual, setDijedaManual] = useState<boolean | null>(null);
   const [terlihatDiLayar, setTerlihatDiLayar] = useState(true);
+
+  const dijeda = dijedaManual ?? reducedMotion;
+  const progresTampil = dijedaManual === null && reducedMotion ? 0.88 : progres;
 
   const rootRef = useRef<HTMLDivElement>(null);
   const elapsedRef = useRef(0);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-
-    if (typeof window.matchMedia === "function") {
-      const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-      if (media.matches) {
-        elapsedRef.current = BAB_DEMO[0].durasi * 0.88;
-        setProgres(0.88);
-        setDijeda(true);
-      }
-    }
 
     if (typeof window.IntersectionObserver === "function" && rootRef.current) {
       const observer = new IntersectionObserver(
@@ -575,6 +581,7 @@ export function DemoOtomatisBeranda() {
     if (dijeda) {
       elapsedRef.current = BAB_DEMO[indeks].durasi * 0.88;
       setProgres(0.88);
+      setDijedaManual(true);
     } else {
       elapsedRef.current = 0;
       setProgres(0);
@@ -583,15 +590,15 @@ export function DemoOtomatisBeranda() {
 
   const toggleJeda = () => {
     if (dijeda) {
-      if (progres >= 0.99) {
+      if (progresTampil >= 0.99) {
         elapsedRef.current = 0;
         setProgres(0);
       } else {
-        elapsedRef.current = progres * BAB_DEMO[indeksBab].durasi;
+        elapsedRef.current = progresTampil * BAB_DEMO[indeksBab].durasi;
       }
-      setDijeda(false);
+      setDijedaManual(false);
     } else {
-      setDijeda(true);
+      setDijedaManual(true);
     }
   };
 
@@ -665,11 +672,11 @@ export function DemoOtomatisBeranda() {
           </aside>
 
           <div className="relative min-w-0 flex-1 overflow-hidden p-4 sm:p-5">
-            {babAktif.id === "impor" && <AdeganImpor progres={progres} />}
-            {babAktif.id === "catat" && <AdeganCatat progres={progres} />}
-            {babAktif.id === "draf" && <AdeganDrafLog progres={progres} />}
-            {babAktif.id === "realisasi" && <AdeganRealisasi progres={progres} />}
-            {babAktif.id === "salin" && <AdeganSalin progres={progres} />}
+            {babAktif.id === "impor" && <AdeganImpor progres={progresTampil} />}
+            {babAktif.id === "catat" && <AdeganCatat progres={progresTampil} />}
+            {babAktif.id === "draf" && <AdeganDrafLog progres={progresTampil} />}
+            {babAktif.id === "realisasi" && <AdeganRealisasi progres={progresTampil} />}
+            {babAktif.id === "salin" && <AdeganSalin progres={progresTampil} />}
           </div>
         </div>
       </div>
@@ -699,7 +706,7 @@ export function DemoOtomatisBeranda() {
                   <span
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-y-0 left-0 bg-blue-200/70 transition-none"
-                    style={{ width: `${Math.round(progres * 100)}%` }}
+                    style={{ width: `${Math.round(progresTampil * 100)}%` }}
                   />
                 )}
                 <span className="relative z-10">{bab.label}</span>

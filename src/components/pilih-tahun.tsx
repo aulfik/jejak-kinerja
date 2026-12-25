@@ -21,7 +21,9 @@ export function usePindahTahun() {
     const urlPenjaga = `/tahun?tahun=${tahunBaru}&ke=${encodeURIComponent(tujuan)}`;
 
     navigasiDenganPenjaga(urlPenjaga, () => {
-      document.cookie = `${COOKIE_TAHUN}=${tahunBaru}; path=/; max-age=31536000; samesite=lax`;
+      const secure =
+        typeof window !== "undefined" && window.location.protocol === "https:" ? "; secure" : "";
+      document.cookie = `${COOKIE_TAHUN}=${tahunBaru}; path=/; max-age=31536000; samesite=lax${secure}`;
       mulai(() => {
         if (perluReplace) router.replace(tujuan);
         router.refresh();

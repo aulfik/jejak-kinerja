@@ -6,6 +6,7 @@ import {
   ekstrakBuktiTercatat,
   rapikanFolder,
   tautanBukti,
+  tautanHttpsAman,
   teksBukti,
 } from "../bukti";
 
@@ -44,6 +45,18 @@ describe("adalahTautan", () => {
     expect(adalahTautan("https://a")).toBe(true);
     expect(adalahTautan("Presensi")).toBe(false);
     expect(adalahTautan(null)).toBe(false);
+  });
+});
+
+describe("tautanHttpsAman (REAUDIT-30)", () => {
+  it("hanya menerima URL https valid dan menolak skema berbahaya atau http", () => {
+    expect(tautanHttpsAman("https://drive.google.com/drive/folders/abc")).toBe(
+      "https://drive.google.com/drive/folders/abc",
+    );
+    expect(tautanHttpsAman("http://drive.google.com/x")).toBeNull();
+    expect(tautanHttpsAman("javascript:alert(1)")).toBeNull();
+    expect(tautanHttpsAman("data:text/html,<script>alert(1)</script>")).toBeNull();
+    expect(tautanHttpsAman(null)).toBeNull();
   });
 });
 

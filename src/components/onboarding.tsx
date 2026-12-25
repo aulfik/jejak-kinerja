@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { Lightbulb, X } from "lucide-react";
 import type { KunciOnboarding, StatusOnboarding } from "@/lib/onboarding";
@@ -10,12 +10,15 @@ import type { KunciOnboarding, StatusOnboarding } from "@/lib/onboarding";
 
 type Ctx = { sudah: (k: KunciOnboarding) => boolean; tandai: (...k: KunciOnboarding[]) => void; mulaiTur: () => void; turAktif: boolean; tutupTur: () => void };
 
+const subscribeKosong = () => () => {};
+
 const KonteksOnboarding = createContext<Ctx | null>(null);
 
 export function OnboardingProvider({ awal, children }: { awal: StatusOnboarding; children: ReactNode }) {
   const [status, setStatus] = useState<StatusOnboarding>(awal);
-  const [turAktif, setTurAktif] = useState(false);
+  const [turManual, setTurManual] = useState(false);
   const pathname = usePathname();
+  const turAktif = turManual || (!status.tur && pathname === "/");
 
   const tandai = useCallback((...kunci: KunciOnboarding[]) => {
     setStatus((s) => {
@@ -32,18 +35,13 @@ export function OnboardingProvider({ awal, children }: { awal: StatusOnboarding;
     }).catch(() => {});
   }, []);
 
-  // Tur otomatis sekali, di Beranda.
-  useEffect(() => {
-    if (!status.tur && pathname === "/") setTurAktif(true);
-  }, [status.tur, pathname]);
-
   const nilai: Ctx = {
     sudah: (k) => !!status[k],
     tandai,
-    mulaiTur: () => setTurAktif(true),
+    mulaiTur: () => setTurManual(true),
     turAktif,
     tutupTur: () => {
-      setTurAktif(false);
+      setTurManual(false);
       if (!status.tur) tandai("tur");
     },
   };
@@ -70,8 +68,7 @@ export function useOnboarding(): Ctx {
 /** Kiat singkat saat pertama kali membuka halaman; hilang setelah ditutup (lintas perangkat). */
 export function KiatHalaman({ kunci, judul, children }: { kunci: KunciOnboarding; judul: string; children: ReactNode }) {
   const { sudah, tandai } = useOnboarding();
-  const [siap, setSiap] = useState(false);
-  useEffect(() => setSiap(true), []);
+  const siap = useSyncExternalStore(subscribeKosong, () => true, () => false);
   if (!siap || sudah(kunci)) return null;
   return (
     <aside aria-label={`Kiat: ${judul}`} className="mb-5 flex gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3.5">

@@ -107,10 +107,13 @@ export function KalenderLog({
   const daftarDropdownId = useId();
   const opsiBulan = useMemo(() => daftarBulanTahun(tahunDropdown), [tahunDropdown]);
 
-  useEffect(() => {
+  const periodeKunci = `${tahun}-${bulan}`;
+  const [prevPeriode, setPrevPeriode] = useState(periodeKunci);
+  if (prevPeriode !== periodeKunci) {
+    setPrevPeriode(periodeKunci);
     setTahunDropdown(tahun);
     setBukaDropdown(false);
-  }, [tahun, bulan]);
+  }
 
   useEffect(() => {
     if (!bukaDropdown) return;

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { FolderOpen } from "lucide-react";
+import { tautanHttpsAman } from "@/lib/bukti";
 import { inputClass } from "@/components/notion/ui";
 import { TombolPickerDrive } from "@/components/tombol-picker-drive";
 
@@ -60,15 +61,17 @@ export function IsianFolder({
     return (
       <div className="flex flex-wrap items-center gap-2 text-[12px]">
         <FolderOpen className="size-3.5 shrink-0 text-slate-500" aria-hidden />
-        {tersimpan ? (
+        {tautanHttpsAman(tersimpan) ? (
           <a
-            href={tersimpan}
+            href={tautanHttpsAman(tersimpan)!}
             target="_blank"
             rel="noopener noreferrer"
             className="max-w-full truncate text-blue-700 underline-offset-2 hover:underline"
           >
             {tersimpan}
           </a>
+        ) : tersimpan ? (
+          <span className="max-w-full truncate text-slate-600">{tersimpan}</span>
         ) : (
           <span className="text-slate-500">{petunjukKosong}</span>
         )}

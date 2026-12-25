@@ -26,22 +26,21 @@ export function TombolPickerDrive({
   onGalat,
   className = "",
 }: TombolPickerDriveProps) {
-  const [status, setStatus] = useState<StatusDrive | null>(statusAwal ?? null);
+  const [statusFetch, setStatusFetch] = useState<StatusDrive | null>(null);
   const [sibuk, setSibuk] = useState(false);
 
   useEffect(() => {
-    if (statusAwal !== undefined) {
-      setStatus(statusAwal);
-      return;
-    }
+    if (statusAwal !== undefined) return;
     let aktif = true;
     ambilStatusDriveKlien().then((hasil) => {
-      if (aktif && hasil) setStatus(hasil);
+      if (aktif && hasil) setStatusFetch(hasil);
     });
     return () => {
       aktif = false;
     };
   }, [statusAwal]);
+
+  const status = statusAwal !== undefined ? statusAwal : statusFetch;
 
   if (!status?.terhubung || !status?.pickerTersedia) return null;
 

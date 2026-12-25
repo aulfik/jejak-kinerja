@@ -169,10 +169,11 @@ export function TurDemoOverlay() {
   const pathname = usePathname();
   const router = useRouter();
   const judulId = useId();
-  const [kotak, setKotak] = useState<DOMRect | null>(null);
+  const [kotakState, setKotakState] = useState<{ kunci: string; rect: DOMRect } | null>(null);
   const [daftarBuka, setDaftarBuka] = useState(false);
 
   const langkah = LANGKAH_TUR_DEMO[indeksTur] ?? LANGKAH_TUR_DEMO[0];
+  const kunciKotak = `${langkah.rute}|${langkah.target}`;
 
   useEffect(() => {
     if (!turAktif) return;
@@ -182,20 +183,17 @@ export function TurDemoOverlay() {
   }, [turAktif, pathname, langkah.rute, router]);
 
   useLayoutEffect(() => {
-    if (!turAktif || pathname !== langkah.rute) {
-      setKotak(null);
-      return;
-    }
+    if (!turAktif || pathname !== langkah.rute) return;
 
     let timer: ReturnType<typeof setTimeout> | null = null;
     const ukur = () => {
       const el = document.querySelector<HTMLElement>(`[data-tur-demo="${langkah.target}"]`);
       if (!el) {
-        setKotak(null);
+        setKotakState(null);
         return;
       }
       const r = el.getBoundingClientRect();
-      setKotak(r.width > 0 && r.height > 0 ? r : null);
+      setKotakState(r.width > 0 && r.height > 0 ? { kunci: kunciKotak, rect: r } : null);
     };
 
     const fokuskan = () => {
@@ -217,7 +215,10 @@ export function TurDemoOverlay() {
       window.removeEventListener("resize", ukur);
       window.removeEventListener("scroll", ukur, true);
     };
-  }, [turAktif, pathname, langkah.rute, langkah.target]);
+  }, [turAktif, pathname, langkah.rute, langkah.target, kunciKotak]);
+
+  const kotak =
+    turAktif && pathname === langkah.rute && kotakState?.kunci === kunciKotak ? kotakState.rect : null;
 
   useEffect(() => {
     if (!turAktif) return;

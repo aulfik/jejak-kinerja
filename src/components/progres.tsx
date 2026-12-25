@@ -92,14 +92,19 @@ export function Progres(props: {
  */
 export function useTahapBerwaktu(durasi: number[], berjalan: boolean, mulaiDari = 0): number {
   const [aktif, setAktif] = useState(mulaiDari);
+  const [prevBerjalan, setPrevBerjalan] = useState(berjalan);
+  const [prevMulaiDari, setPrevMulaiDari] = useState(mulaiDari);
   const awal = useRef(0);
-  useEffect(() => {
-    if (!berjalan) {
-      setAktif(mulaiDari);
-      return;
-    }
-    awal.current = Date.now();
+
+  if (prevBerjalan !== berjalan || prevMulaiDari !== mulaiDari) {
+    setPrevBerjalan(berjalan);
+    setPrevMulaiDari(mulaiDari);
     setAktif(mulaiDari);
+  }
+
+  useEffect(() => {
+    if (!berjalan) return;
+    awal.current = Date.now();
     const id = window.setInterval(() => {
       const detik = (Date.now() - awal.current) / 1000;
       let total = 0;
@@ -112,7 +117,7 @@ export function useTahapBerwaktu(durasi: number[], berjalan: boolean, mulaiDari 
     }, 500);
     return () => window.clearInterval(id);
   }, [berjalan, durasi, mulaiDari]);
-  return aktif;
+  return berjalan ? aktif : mulaiDari;
 }
 
 /** POST FormData dengan progres unggah (fetch belum mendukung progres unggah). */

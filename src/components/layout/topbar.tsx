@@ -13,6 +13,7 @@ import { TombolTema } from "@/components/pilih-tema";
 import { LoncengNotifikasi } from "@/components/lonceng-notifikasi";
 
 const HALAMAN_TAMBAHAN = [
+  { href: "/admin/token", label: "Admin · Token AI", icon: "📈" },
   { href: "/admin/pengaturan", label: "Admin · Global", icon: "🛡️" },
   { href: "/admin/pembayaran", label: "Admin · Pembayaran", icon: "💳" },
   { href: "/admin/pengguna", label: "Admin · Pengguna", icon: "👥" },

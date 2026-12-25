@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useSyncExternalStore } from "react";
 import { Monitor, Moon, Sun } from "lucide-react";
 import {
   COOKIE_TEMA,
@@ -19,28 +19,23 @@ function pasangTema(tema: Tema) {
   window.dispatchEvent(new CustomEvent<Tema>(ACARA_UBAH_TEMA, { detail: tema }));
 }
 
+function subscribeTema(cb: () => void) {
+  window.addEventListener(ACARA_UBAH_TEMA, cb);
+  return () => window.removeEventListener(ACARA_UBAH_TEMA, cb);
+}
+
 function useTema(): [Tema, (t: Tema) => void] {
-  const [tema, setTema] = useState<Tema>("terang");
+  const tema = useSyncExternalStore(
+    subscribeTema,
+    () => bacaTemaCookie(document.cookie),
+    () => "terang" as Tema,
+  );
 
   useEffect(() => {
-    const awal = bacaTemaCookie(document.cookie);
-    document.documentElement.dataset.tema = awal;
-    setTema(awal);
-    const onUbah = (e: Event) => {
-      const custom = e as CustomEvent<Tema>;
-      if (custom.detail) setTema(custom.detail);
-    };
-    window.addEventListener(ACARA_UBAH_TEMA, onUbah);
-    return () => window.removeEventListener(ACARA_UBAH_TEMA, onUbah);
-  }, []);
+    document.documentElement.dataset.tema = tema;
+  }, [tema]);
 
-  return [
-    tema,
-    (baru: Tema) => {
-      setTema(baru);
-      pasangTema(baru);
-    },
-  ];
+  return [tema, pasangTema];
 }
 
 function IkonTema({ tema, className = "size-4" }: { tema: Tema; className?: string }) {

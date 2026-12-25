@@ -33,6 +33,7 @@ function formatWaktuAudit(iso: string): string {
       month: "short",
       hour: "2-digit",
       minute: "2-digit",
+      timeZone: "Asia/Jakarta",
     }).format(new Date(iso));
   } catch {
     return iso;
@@ -46,18 +47,20 @@ function formatTanggalPendek(iso: string | null): string {
       day: "numeric",
       month: "short",
       year: "numeric",
+      timeZone: "Asia/Jakarta",
     }).format(new Date(iso));
   } catch {
     return iso;
   }
 }
 
-function sudahKedaluwarsa(berlakuSampai: string | null): boolean {
+function sudahKedaluwarsa(berlakuSampai: string | null, sekarangMs: number): boolean {
   if (!berlakuSampai) return false;
-  return new Date(berlakuSampai).getTime() <= Date.now();
+  return new Date(berlakuSampai).getTime() <= sekarangMs;
 }
 
 export function KartuMcp({ tokensAwal, auditAwal = [], appUrl }: KartuMcpProps) {
+  const [sekarangMs] = useState(() => Date.now());
   const [tokens, setTokens] = useState<BarisTokenMcp[]>(tokensAwal);
   const [audit, setAudit] = useState<BarisAuditMcp[]>(auditAwal);
   const [memuatAudit, setMemuatAudit] = useState(false);
@@ -202,7 +205,7 @@ export function KartuMcp({ tokensAwal, auditAwal = [], appUrl }: KartuMcpProps) 
     }
   }
 
-  const jumlahAktif = tokens.filter((t) => !t.revokedAt && !sudahKedaluwarsa(t.berlakuSampai)).length;
+  const jumlahAktif = tokens.filter((t) => !t.revokedAt && !sudahKedaluwarsa(t.berlakuSampai, sekarangMs)).length;
 
   return (
     <section
@@ -342,7 +345,7 @@ export function KartuMcp({ tokensAwal, auditAwal = [], appUrl }: KartuMcpProps) 
           <div className="divide-y divide-slate-200 rounded-md border border-slate-200">
             {tokens.map((item) => {
               const dicabut = Boolean(item.revokedAt);
-              const kedaluwarsa = sudahKedaluwarsa(item.berlakuSampai);
+              const kedaluwarsa = sudahKedaluwarsa(item.berlakuSampai, sekarangMs);
               const sedangDiproses = prosesId === item.id;
 
               return (

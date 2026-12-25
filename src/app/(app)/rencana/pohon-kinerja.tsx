@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronDown, FolderOpen, Sparkles } from "lucide-react";
@@ -13,7 +13,7 @@ import {
 } from "@/components/notion/dialog";
 import { Pill, Tag, inputClass } from "@/components/notion/ui";
 import { TombolSalin } from "@/components/tombol-salin";
-import { tautanBukti, teksBukti } from "@/lib/bukti";
+import { tautanBukti, tautanHttpsAman, teksBukti } from "@/lib/bukti";
 import { LABEL_PERIODE } from "@/lib/periode";
 import { judulTampilRhk } from "@/lib/rencana";
 import {
@@ -28,6 +28,13 @@ import {
 } from "@/lib/pohon";
 
 type Realisasi = { rhk_id: string; periode: string; teks: string };
+
+const subscribeLebar = (cb: () => void) => {
+  const mq = window.matchMedia("(min-width: 1024px)");
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+};
+const getSnapshotLebar = () => window.matchMedia("(min-width: 1024px)").matches;
 
 const TAG_STATUS: Record<SimpulTw["status"], { warna: "green" | "gray" | "yellow" | "default"; label: string }> = {
   tercapai: { warna: "green", label: "Ada log" },
@@ -54,9 +61,11 @@ export function PohonKinerja({
   folderUtama: string | null;
 }) {
   const [daftarNonaktif, setDaftarNonaktif] = useState(nonaktif);
-  useEffect(() => {
+  const [prevNonaktif, setPrevNonaktif] = useState(nonaktif);
+  if (prevNonaktif !== nonaktif) {
+    setPrevNonaktif(nonaktif);
     setDaftarNonaktif(nonaktif);
-  }, [nonaktif]);
+  }
 
   const pohon = useMemo(
     () => susunPohon({ rhk, logs, nonaktif: daftarNonaktif, hariIni, tahun }),
@@ -78,11 +87,7 @@ export function PohonKinerja({
   const [hanyaKurang, setHanyaKurang] = useState(false);
   const [terbuka, setTerbuka] = useState<Record<string, boolean>>({});
   // Di layar lebar RHK terbuka semua; di ponsel tertutup supaya daftar tetap ringkas.
-  const [lebar, setLebar] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia("(min-width: 1024px)");
-    setLebar(mq.matches);
-  }, []);
+  const lebar = useSyncExternalStore(subscribeLebar, getSnapshotLebar, () => false);
   const [kelompokDibuka, setKelompokDibuka] = useState<{ rhk: SimpulRhk; tw: SimpulTw; kelompok: Kelompok } | null>(null);
 
   const totalLog = pohon.reduce((a, p) => a + p.rhk.reduce((b, r) => b + r.totalLog, 0), 0);
@@ -129,8 +134,8 @@ export function PohonKinerja({
             <span aria-hidden>🎯</span>
             <h2 className="text-[15px] font-semibold text-slate-800">Rencana SKP {tahun}</h2>
           </div>
-          {folderUtama && (
-            <a href={folderUtama} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[12px] text-slate-700 underline-offset-2 hover:underline">
+          {tautanHttpsAman(folderUtama) && (
+            <a href={tautanHttpsAman(folderUtama)!} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[12px] text-slate-700 underline-offset-2 hover:underline">
               <FolderOpen className="size-3.5" aria-hidden />
               Folder utama
             </a>
@@ -179,9 +184,9 @@ export function PohonKinerja({
                         </span>
                         <ChevronDown className={`mt-1 size-4 shrink-0 text-slate-500 transition-transform ${buka ? "" : "-rotate-90"}`} aria-hidden />
                       </button>
-                      {folder && (
+                      {folder && tautanHttpsAman(folder.tautan) && (
                         <div className="border-t border-slate-100 px-3.5 py-1.5">
-                          <a href={folder.tautan} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[12px] text-slate-700 underline-offset-2 hover:underline">
+                          <a href={tautanHttpsAman(folder.tautan)!} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[12px] text-slate-700 underline-offset-2 hover:underline">
                             <FolderOpen className="size-3.5" aria-hidden />
                             {folder.sumber === "rhk" ? "Folder bukti RHK" : "Folder utama"}
                           </a>

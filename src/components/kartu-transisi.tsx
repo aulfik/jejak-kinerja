@@ -39,8 +39,16 @@ function Kelompok({ judul, langkah }: { judul: string; langkah: LangkahTransisi[
               <p className={`text-[13px] font-medium ${l.selesai ? "text-slate-600" : "text-slate-800"}`}>{l.judul}</p>
               <p className="text-[12px] text-slate-600">{l.keterangan}</p>
               {l.tautan &&
-                // Route handler (unduh CSV, pindah tahun) dibuka sebagai navigasi penuh, bukan navigasi klien.
-                (/^\/(api|tahun)\b/.test(l.tautan) ? (
+                (/^\/tahun\b/.test(l.tautan) ? (
+                  <form method="post" action={l.tautan} className="inline">
+                    <button
+                      type="submit"
+                      className="mt-0.5 inline-flex items-center gap-1 text-[12px] font-medium text-blue-700 hover:underline"
+                    >
+                      {l.label} <ArrowRight className="size-3" />
+                    </button>
+                  </form>
+                ) : /^\/api\b/.test(l.tautan) ? (
                   <a href={l.tautan} className="mt-0.5 inline-flex items-center gap-1 text-[12px] font-medium text-blue-700 hover:underline">
                     {l.label} <ArrowRight className="size-3" />
                   </a>

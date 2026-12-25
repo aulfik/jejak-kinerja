@@ -11,9 +11,14 @@ export function BilahNavigasi() {
 
   const [tampil, setTampil] = useState(false);
   const [persen, setPersen] = useState(0);
+  const [prevKunciRute, setPrevKunciRute] = useState(kunciRute);
   const timerMaju = useRef<number | null>(null);
   const timerSelesai = useRef<number | null>(null);
-  const ruteSebelumnya = useRef(kunciRute);
+
+  if (prevKunciRute !== kunciRute) {
+    setPrevKunciRute(kunciRute);
+    if (tampil) setPersen(100);
+  }
 
   const bersihkanTimer = () => {
     if (timerMaju.current) {
@@ -28,16 +33,13 @@ export function BilahNavigasi() {
 
   // Selesaikan bilah progres ketika rute tujuan selesai dirender.
   useEffect(() => {
-    if (ruteSebelumnya.current === kunciRute) return;
-    ruteSebelumnya.current = kunciRute;
-    if (!tampil) return;
+    if (!tampil || persen < 100) return;
     bersihkanTimer();
-    setPersen(100);
     timerSelesai.current = window.setTimeout(() => {
       setTampil(false);
       setPersen(0);
     }, 220);
-  }, [kunciRute, tampil]);
+  }, [tampil, persen]);
 
   // Dengarkan klik tautan internal pada fase bubble (menghormati PenjagaPerubahan di fase capture).
   useEffect(() => {

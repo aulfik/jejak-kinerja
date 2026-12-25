@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Bookmark, Check, Pencil, RotateCcw, Trash2, X } from "lucide-react";
 import type { DrafRencana } from "@/lib/ai/impor";
@@ -8,6 +8,7 @@ import {
   ambilIsianMetadata,
   bacaDrafImporLokal,
   hapusDrafImporLokal,
+  kunciDrafImpor,
   ringkasWaktuDraf,
   simpanDrafImporLokal,
   terapkanMetadataDraf,
@@ -33,6 +34,40 @@ const URUTAN_TAHAP_IMPOR: Record<string, number> = {
 
 type Mode = "pdf" | "teks";
 
+const ACARA_DRAF_IMPOR = "jk-draf-impor-ubah";
+let cacheKunciDraf: string | undefined;
+let cacheMentahDraf: string | null | undefined;
+let cacheDrafObj: DrafImporTersimpan | null = null;
+
+function subscribeDrafLokal(cb: () => void) {
+  window.addEventListener("storage", cb);
+  window.addEventListener(ACARA_DRAF_IMPOR, cb);
+  return () => {
+    window.removeEventListener("storage", cb);
+    window.removeEventListener(ACARA_DRAF_IMPOR, cb);
+  };
+}
+
+function snapshotDrafLokal(userId: string | null): DrafImporTersimpan | null {
+  if (typeof window === "undefined") return null;
+  const kunci = kunciDrafImpor(userId);
+  try {
+    const mentah = window.localStorage.getItem(kunci);
+    if (kunci === cacheKunciDraf && mentah === cacheMentahDraf) return cacheDrafObj;
+    cacheKunciDraf = kunci;
+    cacheMentahDraf = mentah;
+    cacheDrafObj = bacaDrafImporLokal(userId);
+    return cacheDrafObj;
+  } catch {
+    return null;
+  }
+}
+
+function beritahuDrafBerubah() {
+  cacheMentahDraf = undefined;
+  window.dispatchEvent(new Event(ACARA_DRAF_IMPOR));
+}
+
 export function FormImpor({ userId = null }: { userId?: string | null }) {
   const [mode, setMode] = useState<Mode>("pdf");
   const [file, setFile] = useState<File | null>(null);
@@ -44,15 +79,15 @@ export function FormImpor({ userId = null }: { userId?: string | null }) {
   const [galat, setGalat] = useState<string | null>(null);
   const [draf, setDraf] = useState<DrafRencana | null>(null);
   const [sumber, setSumber] = useState<string | null>(null);
-  const [drafLokal, setDrafLokal] = useState<DrafImporTersimpan | null>(null);
+  const drafLokal = useSyncExternalStore(
+    subscribeDrafLokal,
+    () => snapshotDrafLokal(userId),
+    () => null,
+  );
   const [belumDisimpanDraf, setBelumDisimpanDraf] = useState(false);
   const [sedangSuntingMetadata, setSedangSuntingMetadata] = useState(false);
   const [statusDraf, setStatusDraf] = useState<string | null>(null);
   const { tampilToast } = useToast();
-
-  useEffect(() => {
-    setDrafLokal(bacaDrafImporLokal(userId));
-  }, [userId]);
 
   const simpanSebagaiDraf = (): boolean => {
     if (!draf) return false;
@@ -61,7 +96,7 @@ export function FormImpor({ userId = null }: { userId?: string | null }) {
       setGalat(hasil.galat);
       return false;
     }
-    setDrafLokal(hasil.tersimpan);
+    beritahuDrafBerubah();
     setBelumDisimpanDraf(false);
     setStatusDraf(`Draf tersimpan (${ringkasWaktuDraf(hasil.tersimpan.disimpanPada)})`);
     setGalat(null);
@@ -169,13 +204,14 @@ export function FormImpor({ userId = null }: { userId?: string | null }) {
         tahun: draf.tahun ?? undefined,
       });
       hapusDrafImporLokal(userId);
-      setDrafLokal(null);
+      beritahuDrafBerubah();
       setBelumDisimpanDraf(false);
       bebaskanNavigasi();
       // Buka tahun Rencana SKP yang baru disimpan (mis. 2027), bukan tahun yang sedang dibuka sebelumnya.
       if (draf.tahun) document.cookie = `${COOKIE_TAHUN}=${draf.tahun}; path=/; max-age=31536000; samesite=lax`;
       // Navigasi penuh: cookie tahun berubah sehingga kerangka aplikasi (sidebar, tahun) ikut dimuat ulang.
       // router.push (+ refresh) kadang dibatalkan di build produksi dan tombol macet di "Menyimpan…".
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Cookie tahun berubah; muat ulang penuh dibutuhkan agar kerangka aplikasi memuat tahun baru.
       window.location.assign("/rencana");
     } catch (err) {
       setGalat(err instanceof Error ? err.message : "Gagal menyimpan.");
@@ -251,7 +287,7 @@ export function FormImpor({ userId = null }: { userId?: string | null }) {
               type="button"
               onClick={() => {
                 hapusDrafImporLokal(userId);
-                setDrafLokal(null);
+                beritahuDrafBerubah();
               }}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[13px] font-medium text-slate-700 hover:bg-slate-50"
             >

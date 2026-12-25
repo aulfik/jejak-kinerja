@@ -13,6 +13,19 @@ export function adalahTautan(s: string | null | undefined): s is string {
   return !!s && /^https?:\/\//i.test(s.trim());
 }
 
+/** Validasi tautan dari basis data agar hanya URL https:// valid yang dirender ke atribut href. */
+export function tautanHttpsAman(nilai: string | null | undefined): string | null {
+  if (!nilai) return null;
+  const bersih = nilai.trim();
+  if (!bersih || bersih.length > 500) return null;
+  try {
+    const u = new URL(bersih);
+    return u.protocol === "https:" ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Tautan yang dipakai untuk log ini beserta asalnya, atau null bila tidak ada sama sekali. */
 export function tautanBukti(
   log: LogBukti,

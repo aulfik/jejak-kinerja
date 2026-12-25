@@ -12,10 +12,11 @@ export function pancarkanJumlahNotifikasi(belumDibaca: number) {
 
 export function LoncengNotifikasi({ awalBelumDibaca = 0 }: { awalBelumDibaca?: number }) {
   const [belumDibaca, setBelumDibaca] = useState(awalBelumDibaca);
-
-  useEffect(() => {
+  const [prevAwal, setPrevAwal] = useState(awalBelumDibaca);
+  if (prevAwal !== awalBelumDibaca) {
+    setPrevAwal(awalBelumDibaca);
     setBelumDibaca(awalBelumDibaca);
-  }, [awalBelumDibaca]);
+  }
 
   useEffect(() => {
     const onUbah = (e: Event) => {
