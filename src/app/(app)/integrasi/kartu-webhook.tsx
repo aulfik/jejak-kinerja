@@ -255,34 +255,34 @@ export function KartuWebhook({ endpointsAwal, deliveriesAwal }: KartuWebhookProp
       </div>
 
       {galat && (
-        <div className="flex items-start gap-2 rounded-[4px] border border-red-200 bg-red-50 px-3 py-2 text-[12.5px] text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
+        <div className="flex items-start gap-2 rounded-[4px] border border-red-200 bg-red-50 px-3 py-2 text-[12.5px] text-red-700">
           <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>{galat}</span>
         </div>
       )}
 
       {info && (
-        <div className="rounded-[4px] border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12.5px] text-emerald-800 dark:border-emerald-900/40 dark:bg-emerald-950/30 dark:text-emerald-300">
+        <div className="rounded-[4px] border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12.5px] text-emerald-800">
           {info}
         </div>
       )}
 
       {secretBaru && (
-        <div className="space-y-2 rounded-[4px] border border-amber-300 bg-amber-50 p-3 dark:border-amber-800/50 dark:bg-amber-950/30">
+        <div className="space-y-2 rounded-[4px] border border-amber-300 bg-amber-50 p-3">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[12.5px] font-semibold text-amber-900 dark:text-amber-200">
+            <p className="text-[12.5px] font-semibold text-amber-900">
               Signing Secret baru (hanya ditampilkan satu kali)
             </p>
             <button
               type="button"
               onClick={() => setSecretBaru(null)}
-              className="text-[11.5px] text-amber-800 underline dark:text-amber-300"
+              className="text-[11.5px] text-amber-800 underline"
             >
               Tutup
             </button>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <code className="flex-1 break-all rounded-[4px] border border-amber-200 bg-white px-2.5 py-1.5 font-mono text-[12px] text-neutral-900 dark:border-amber-800/40 dark:bg-neutral-900 dark:text-neutral-100">
+            <code className="flex-1 break-all rounded-[4px] border border-amber-200 bg-white px-2.5 py-1.5 font-mono text-[12px] text-neutral-900">
               {secretBaru}
             </code>
             <button
@@ -367,7 +367,7 @@ export function KartuWebhook({ endpointsAwal, deliveriesAwal }: KartuWebhookProp
                     Event: {ep.events.join(", ")} · Terakhir kirim: {formatWaktuSingkat(ep.terakhirKirimAt)}
                   </p>
                   {ep.galatTerakhir && (
-                    <p className="text-[11.5px] text-red-600 dark:text-red-400">Galat: {ep.galatTerakhir}</p>
+                    <p className="text-[11.5px] text-red-600">Galat: {ep.galatTerakhir}</p>
                   )}
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -403,7 +403,7 @@ export function KartuWebhook({ endpointsAwal, deliveriesAwal }: KartuWebhookProp
                     disabled={sibuk === `hapus:${ep.id}`}
                     onClick={() => void hapusEndpoint(ep)}
                     aria-label={`Hapus webhook ${ep.nama}`}
-                    className="inline-flex items-center gap-1 rounded-[4px] border border-red-200 px-2 py-1 text-[12px] text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-900/50 dark:text-red-400 dark:hover:bg-red-950/30"
+                    className="inline-flex items-center gap-1 rounded-[4px] border border-red-200 px-2 py-1 text-[12px] text-red-600 hover:bg-red-50 disabled:opacity-50"
                   >
                     <Trash2 className="h-3 w-3" />
                   </button>

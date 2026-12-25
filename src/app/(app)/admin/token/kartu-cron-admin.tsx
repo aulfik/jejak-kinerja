@@ -154,8 +154,8 @@ export function KartuCronAdmin({ cronSecretTerpasang, riwayatAwal }: KartuCronAd
         <div
           className={`rounded-[4px] border px-3 py-2 text-[12.5px] ${
             pesan.jenis === "sukses"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/40 dark:bg-emerald-950/30 dark:text-emerald-300"
-              : "border-red-200 bg-red-50 text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-red-200 bg-red-50 text-red-700"
           }`}
         >
           {pesan.teks}
@@ -204,7 +204,7 @@ export function KartuCronAdmin({ cronSecretTerpasang, riwayatAwal }: KartuCronAd
                   <span className="font-medium">{r.tugas}</span>
                   <span className="text-[var(--ink-soft)]">{ringkasTeksCron(r.ringkasan)}</span>
                 </div>
-                {r.galat && <p className="text-[11.5px] text-red-600 dark:text-red-400">Galat: {r.galat}</p>}
+                {r.galat && <p className="text-[11.5px] text-red-600">Galat: {r.galat}</p>}
               </div>
               <span className="shrink-0 text-[11.5px] text-[var(--ink-soft)]">
                 {formatWaktuWib(r.createdAt)} WIB · {r.durasiMs ?? 0} ms

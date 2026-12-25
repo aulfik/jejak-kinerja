@@ -211,17 +211,24 @@ html[data-tema="gelap"] {
   --color-emerald-50: #1d2d23;
   --color-emerald-100: #23382b;
   --color-emerald-200: #31513d;
+  --color-emerald-300: #437054;
+  --color-emerald-400: #66b482;
   --color-emerald-500: #77c392;
   --color-emerald-600: #8ad0a3;
   --color-emerald-700: #9edcb4;
   --color-emerald-800: #bce8cb;
+  --color-emerald-900: #dcf4e4;
+  --color-emerald-950: #eaf9ef;
   --color-teal-50: #1d2d23;
   --color-teal-100: #23382b;
   --color-teal-200: #31513d;
+  --color-teal-300: #437054;
+  --color-teal-400: #66b482;
   --color-teal-500: #77c392;
   --color-teal-600: #8ad0a3;
   --color-teal-700: #9edcb4;
   --color-teal-800: #bce8cb;
+  --color-teal-900: #dcf4e4;
 
   --color-yellow-50: #2f2618;
   --color-yellow-100: #3a2e1b;
@@ -296,10 +303,13 @@ html[data-tema="gelap"] {
   --color-pink-50: #33202a;
   --color-pink-100: #412735;
   --color-pink-200: #61394f;
+  --color-pink-300: #e0a4c1;
+  --color-pink-400: #d074a3;
   --color-pink-500: #e083b3;
   --color-pink-600: #e89ac2;
   --color-pink-700: #f0b2d1;
   --color-pink-800: #f6cde2;
+  --color-pink-900: #fbe6f2;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -434,17 +444,24 @@ html[data-tema="gelap"] {
     --color-emerald-50: #1d2d23;
     --color-emerald-100: #23382b;
     --color-emerald-200: #31513d;
+    --color-emerald-300: #437054;
+    --color-emerald-400: #66b482;
     --color-emerald-500: #77c392;
     --color-emerald-600: #8ad0a3;
     --color-emerald-700: #9edcb4;
     --color-emerald-800: #bce8cb;
+    --color-emerald-900: #dcf4e4;
+    --color-emerald-950: #eaf9ef;
     --color-teal-50: #1d2d23;
     --color-teal-100: #23382b;
     --color-teal-200: #31513d;
+    --color-teal-300: #437054;
+    --color-teal-400: #66b482;
     --color-teal-500: #77c392;
     --color-teal-600: #8ad0a3;
     --color-teal-700: #9edcb4;
     --color-teal-800: #bce8cb;
+    --color-teal-900: #dcf4e4;
     --color-yellow-50: #2f2618;
     --color-yellow-100: #3a2e1b;
     --color-yellow-200: #554325;
@@ -514,10 +531,13 @@ html[data-tema="gelap"] {
     --color-pink-50: #33202a;
     --color-pink-100: #412735;
     --color-pink-200: #61394f;
+    --color-pink-300: #e0a4c1;
+    --color-pink-400: #d074a3;
     --color-pink-500: #e083b3;
     --color-pink-600: #e89ac2;
     --color-pink-700: #f0b2d1;
     --color-pink-800: #f6cde2;
+    --color-pink-900: #fbe6f2;
   }
 }
 
