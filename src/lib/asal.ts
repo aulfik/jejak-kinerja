@@ -105,16 +105,24 @@ export function periksaCsrfOrigin(request: Request): boolean {
 }
 
 /**
- * Mengambil IP klien terbaik dari header proxy standar (tanpa memercayai daftar IP palsu sembarangan).
+ * Mengambil IP klien terbaik dari header proxy sesuai lingkungan deployment.
+ * Header khusus platform (Vercel/Cloudflare) hanya dipercaya bila lingkungan terkait aktif.
  */
 export function klienIpDariRequest(request: Request): string {
-  const vercelIp = request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
-  if (vercelIp) return vercelIp;
-  const cfIp = request.headers.get("cf-connecting-ip")?.trim();
-  if (cfIp) return cfIp;
+  if (process.env.VERCEL) {
+    const vercelIp = request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
+    if (vercelIp) return vercelIp;
+  }
+  if (process.env.TRUST_CLOUDFLARE === "1") {
+    const cfIp = request.headers.get("cf-connecting-ip")?.trim();
+    if (cfIp) return cfIp;
+  }
   const realIp = request.headers.get("x-real-ip")?.trim();
   if (realIp) return realIp;
-  const xff = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  if (xff) return xff;
+  const xffList = (request.headers.get("x-forwarded-for") ?? "")
+    .split(",")
+    .map((bagian) => bagian.trim())
+    .filter(Boolean);
+  if (xffList.length > 0) return xffList[xffList.length - 1];
   return "anonim";
 }

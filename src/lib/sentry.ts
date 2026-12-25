@@ -1,7 +1,7 @@
 import {
   bersihkanBreadcrumb,
   bersihkanEvent,
-  bersihkanNilai,
+  bersihkanSatuSpan,
   type DataBreadcrumb,
   type DataEvent,
 } from "./sentry-privasi";
@@ -39,7 +39,9 @@ export function opsiSentry(dsn: string | undefined): OpsiSentry {
       return bersihkanBreadcrumb(breadcrumb);
     },
     beforeSendSpan(span) {
-      return bersihkanNilai(span) as typeof span;
+      return bersihkanSatuSpan(
+        span as { description?: string; data?: Record<string, unknown> },
+      ) as typeof span;
     },
   };
 }

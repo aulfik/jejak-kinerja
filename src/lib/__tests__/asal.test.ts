@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { asalPublik, periksaCsrfOrigin } from "@/lib/asal";
+import { asalPublik, klienIpDariRequest, periksaCsrfOrigin } from "@/lib/asal";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -95,5 +95,55 @@ describe("asalPublik", () => {
         }),
       ),
     ).toBe(false);
+  });
+});
+
+describe("klienIpDariRequest", () => {
+  it("mengabaikan header Vercel dan Cloudflare di VPS serta memakai x-real-ip atau hop paling kanan x-forwarded-for", () => {
+    vi.stubEnv("VERCEL", "");
+    vi.stubEnv("TRUST_CLOUDFLARE", "");
+
+    const reqRealIp = new Request("https://app.jejakkinerja.id/api/auth/otp", {
+      headers: {
+        "x-vercel-forwarded-for": "1.1.1.1",
+        "cf-connecting-ip": "2.2.2.2",
+        "x-real-ip": "203.0.113.5",
+        "x-forwarded-for": "9.9.9.9, 203.0.113.9",
+      },
+    });
+    expect(klienIpDariRequest(reqRealIp)).toBe("203.0.113.5");
+
+    const reqXff = new Request("https://app.jejakkinerja.id/api/auth/otp", {
+      headers: {
+        "x-vercel-forwarded-for": "1.1.1.1",
+        "cf-connecting-ip": "2.2.2.2",
+        "x-forwarded-for": "1.2.3.4, 203.0.113.9",
+      },
+    });
+    expect(klienIpDariRequest(reqXff)).toBe("203.0.113.9");
+  });
+
+  it("memakai x-vercel-forwarded-for hanya saat VERCEL aktif", () => {
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("TRUST_CLOUDFLARE", "");
+    const req = new Request("https://app.jejakkinerja.id/api/auth/otp", {
+      headers: {
+        "x-vercel-forwarded-for": "198.51.100.4, 10.0.0.1",
+        "x-real-ip": "203.0.113.5",
+      },
+    });
+    expect(klienIpDariRequest(req)).toBe("198.51.100.4");
+  });
+
+  it("memakai cf-connecting-ip hanya saat TRUST_CLOUDFLARE=1", () => {
+    vi.stubEnv("VERCEL", "");
+    vi.stubEnv("TRUST_CLOUDFLARE", "1");
+    const req = new Request("https://app.jejakkinerja.id/api/auth/otp", {
+      headers: {
+        "cf-connecting-ip": "198.51.100.77",
+        "x-real-ip": "203.0.113.5",
+      },
+    });
+    expect(klienIpDariRequest(req)).toBe("198.51.100.77");
   });
 });

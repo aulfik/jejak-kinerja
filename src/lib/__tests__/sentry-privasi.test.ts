@@ -192,4 +192,90 @@ describe("opsiSentry", () => {
     expect(opsi.sendDefaultPii).toBe(false);
     expect(opsi.tracesSampleRate).toBe(1);
   });
+
+  it("beforeSendSpan menyamarkan query rahasia pada description, url, http.url, dan http.query", () => {
+    const opsi = opsiSentry("https://kunci@o1.ingest.sentry.io/2");
+    const hasil = opsi.beforeSendSpan({
+      description: "GET https://jejakkinerja.id/auth/callback?code=rahasia123&state=st456&token=tok789",
+      data: {
+        url: "https://jejakkinerja.id/api/integrasi/drive/callback?code=rahasia123&state=st456",
+        "http.url": "https://jejakkinerja.id/api/log?token=tok789&ok=1",
+        "http.query": "code=rahasia123&token=tok789&halaman=2",
+      },
+    }) as { description: string; data: Record<string, unknown> };
+
+    expect(hasil.description).not.toContain("rahasia123");
+    expect(hasil.description).not.toContain("tok789");
+    expect(hasil.description).toContain(`code=${PENANDA_RAHASIA}`);
+    expect(hasil.description).toContain(`token=${PENANDA_RAHASIA}`);
+    expect(String(hasil.data.url)).toContain(`code=${PENANDA_RAHASIA}`);
+    expect(String(hasil.data["http.url"])).toContain(`token=${PENANDA_RAHASIA}`);
+    expect(String(hasil.data["http.url"])).toContain("ok=1");
+    expect(String(hasil.data["http.query"])).toContain(`code=${PENANDA_RAHASIA}`);
+    expect(String(hasil.data["http.query"])).toContain(`token=${PENANDA_RAHASIA}`);
+    expect(String(hasil.data["http.query"])).toContain("halaman=2");
+  });
+});
+
+describe("bersihkanEvent IP, signature, mechanism, dan stacktrace vars", () => {
+  it("menyamarkan header IP klien dan tanda tangan webhook", () => {
+    const hasil = bersihkanEvent({
+      request: {
+        headers: {
+          "x-forwarded-for": "203.0.113.10",
+          "x-real-ip": "203.0.113.11",
+          "cf-connecting-ip": "203.0.113.12",
+          "x-vercel-forwarded-for": "203.0.113.13",
+          forwarded: "for=203.0.113.14",
+          "sentry-hook-signature": "abcdef123456",
+          "x-callback-signature": "fedcba654321",
+          accept: "application/json",
+        },
+      },
+    });
+    expect(hasil.request?.headers).toEqual({
+      "x-forwarded-for": PENANDA_RAHASIA,
+      "x-real-ip": PENANDA_RAHASIA,
+      "cf-connecting-ip": PENANDA_RAHASIA,
+      "x-vercel-forwarded-for": PENANDA_RAHASIA,
+      forwarded: PENANDA_RAHASIA,
+      "sentry-hook-signature": PENANDA_RAHASIA,
+      "x-callback-signature": PENANDA_RAHASIA,
+      accept: "application/json",
+    });
+  });
+
+  it("menyamarkan PII dan rahasia di mechanism.data dan stacktrace.frames[].vars", () => {
+    const hasil = bersihkanEvent({
+      exception: {
+        values: [
+          {
+            value: "Gagal",
+            mechanism: {
+              type: "generic",
+              data: { email: EMAIL, token: "rahasia-tok" },
+            },
+            stacktrace: {
+              frames: [
+                {
+                  filename: "route.ts",
+                  vars: { nip: NIP, password: "pw123", catatan: `hubungi ${HP}` },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    const ex = hasil.exception?.values?.[0] as {
+      mechanism?: { data?: Record<string, unknown> };
+      stacktrace?: { frames?: Array<{ vars?: Record<string, unknown> }> };
+    };
+    expect(ex.mechanism?.data).toEqual({ email: PENANDA_EMAIL, token: PENANDA_RAHASIA });
+    expect(ex.stacktrace?.frames?.[0].vars).toEqual({
+      nip: PENANDA_NIP,
+      password: PENANDA_RAHASIA,
+      catatan: `hubungi ${PENANDA_TELEPON}`,
+    });
+  });
 });

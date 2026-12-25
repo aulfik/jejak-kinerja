@@ -45,6 +45,13 @@ const KUNCI_RAHASIA_PERSIS = new Set([
   "credentials",
   "privatekey",
   "kunci",
+  "xforwardedfor",
+  "xrealip",
+  "cfconnectingip",
+  "xvercelforwardedfor",
+  "forwarded",
+  "sentryhooksignature",
+  "xcallbacksignature",
 ]);
 
 function normalisasiKunci(kunci: string): string {
@@ -64,6 +71,7 @@ export function kunciRahasia(kunci: string): boolean {
     k.endsWith("cookie") ||
     k.endsWith("credential") ||
     k.endsWith("privatekey") ||
+    k.endsWith("signature") ||
     k.startsWith("authorization") ||
     k.startsWith("xapikey")
   );
@@ -187,7 +195,15 @@ export interface DataEvent {
     username?: string | null;
     ip_address?: string | null;
   };
-  exception?: { values?: Array<{ value?: string }> };
+  exception?: {
+    values?: Array<{
+      value?: string;
+      mechanism?: { data?: Record<string, unknown> };
+      stacktrace?: {
+        frames?: Array<{ vars?: Record<string, unknown> }>;
+      };
+    }>;
+  };
   breadcrumbs?: Array<{ message?: string; data?: Record<string, unknown> }>;
   spans?: Array<{ description?: string; data?: Record<string, unknown> }>;
   extra?: Record<string, unknown>;
@@ -202,14 +218,30 @@ export interface DataBreadcrumb {
   data?: Record<string, unknown>;
 }
 
-function bersihkanSatuSpan<T extends { description?: string; data?: Record<string, unknown> }>(
+const KUNCI_URL_SPAN = ["url", "http.url", "url.full", "from", "to"] as const;
+const KUNCI_QUERY_SPAN = ["http.query", "url.query"] as const;
+
+export function bersihkanSatuSpan<T extends { description?: string; data?: Record<string, unknown> }>(
   span: T,
 ): T {
   const hasil: Record<string, unknown> = { ...(span as Record<string, unknown>) };
   if (typeof hasil.description === "string") {
     hasil.description = samarkanUrl(samarkanTeks(hasil.description));
   }
-  if (hasil.data !== undefined) hasil.data = bersihkanNilai(hasil.data);
+  if (span.data !== undefined) {
+    const data = bersihkanNilai(span.data);
+    if (data && typeof data === "object" && !Array.isArray(data)) {
+      const isi = data as Record<string, unknown>;
+      for (const kunci of KUNCI_URL_SPAN) {
+        const nilaiAsli = span.data[kunci];
+        if (typeof nilaiAsli === "string") isi[kunci] = samarkanUrl(nilaiAsli);
+      }
+      for (const kunci of KUNCI_QUERY_SPAN) {
+        if (span.data[kunci] !== undefined) isi[kunci] = bersihkanParameterQuery(span.data[kunci]);
+      }
+    }
+    hasil.data = data;
+  }
   return hasil as unknown as T;
 }
 
@@ -265,6 +297,26 @@ export function bersihkanEvent<T extends DataEvent>(event: T): T {
       values: pengecualian.values.map((nilai) => ({
         ...nilai,
         value: typeof nilai.value === "string" ? samarkanTeks(nilai.value) : nilai.value,
+        ...(nilai.mechanism?.data !== undefined
+          ? {
+              mechanism: {
+                ...nilai.mechanism,
+                data: bersihkanNilai(nilai.mechanism.data) as Record<string, unknown>,
+              },
+            }
+          : {}),
+        ...(Array.isArray(nilai.stacktrace?.frames)
+          ? {
+              stacktrace: {
+                ...nilai.stacktrace,
+                frames: nilai.stacktrace.frames.map((frame) =>
+                  frame?.vars !== undefined
+                    ? { ...frame, vars: bersihkanNilai(frame.vars) as Record<string, unknown> }
+                    : frame,
+                ),
+              },
+            }
+          : {}),
       })),
     };
   }

@@ -88,6 +88,8 @@ interface StatusKunci {
   terakhirAkses: number;
 }
 
+// Store in-memory cocok untuk deployment satu proses (VPS).
+// Untuk deployment multi-instance/serverless, pertimbangkan store terpusat (mis. Redis/PostgreSQL).
 const penyimpanan = new Map<string, StatusKunci>();
 const MAKS_ENTRI_RATE_LIMIT = 5000;
 let panggilanKe = 0;
