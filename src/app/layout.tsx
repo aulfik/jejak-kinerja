@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import Script from "next/script";
 import { BASE_URL_SEO } from "@/lib/seo";
+import { SKRIP_TEMA_AWAL } from "@/lib/tema-awal";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -26,9 +26,11 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="id" data-tema="terang" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: SKRIP_TEMA_AWAL }} />
+      </head>
       <body className="antialiased">
         {children}
-        <Script src="/tema.js" strategy="beforeInteractive" />
       </body>
     </html>
   );
