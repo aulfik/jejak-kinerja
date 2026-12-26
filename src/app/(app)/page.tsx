@@ -22,6 +22,7 @@ import {
 import { isTerjadwal, mundurHari, rentangPeriode, type Periode } from "@/lib/periode";
 import { HARI_DIPERIKSA, susunPengingat } from "@/lib/pengingat";
 import { ambilHariLiburRentang } from "@/lib/libur-server";
+import { ambilLogBerandaSetahun } from "@/lib/log-unduh";
 import {
   daftarHariKerjaKosongRentang,
   mulaiPeriodeRencana,
@@ -115,15 +116,9 @@ export default async function Beranda() {
   const akhirLibur = [hariIni, mingguIni?.akhir ?? bulanKalender.akhir, bulanKalender.akhir].sort().at(-1)!;
 
   const rhkIds = rencana.rhk.map((r) => r.id);
-  const [daftarMulai, { data: logsData }, libur, { data: realisasiAda }, { data: nonaktifData }, logLintasTahun] = await Promise.all([
+  const [daftarMulai, logs, libur, { data: realisasiAda }, { data: nonaktifData }, logLintasTahun] = await Promise.all([
     ambilDaftarMulai(supabase, true, profile?.onboarding),
-    supabase
-      .from("logs")
-      .select(
-        "id, rhk_id, tanggal, nama_aktivitas, kuantitas, satuan, dokumen_pendukung, link_bukti, is_holiday, menunggu_rhk, diinput_portal_at",
-      )
-      .gte("tanggal", `${tahun}-01-01`)
-      .lte("tanggal", `${tahun}-12-31`),
+    ambilLogBerandaSetahun(supabase, tahun),
     ambilHariLiburRentang(supabase, awalLibur, akhirLibur),
     rhkIds.length > 0
       ? supabase
@@ -141,7 +136,6 @@ export default async function Beranda() {
       : Promise.resolve({ data: null }),
   ]);
 
-  const logs = logsData ?? [];
   const jumlahMenunggu = logs.filter((l) => l.menunggu_rhk).length;
   const realizedLogs = logs.filter((l) => !isTerjadwal(l, hariIni) && !l.is_holiday);
   const scheduledLogs = logs.filter((l) => isTerjadwal(l, hariIni) && !l.is_holiday);
