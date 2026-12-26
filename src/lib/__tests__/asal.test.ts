@@ -20,8 +20,13 @@ describe("asalPublik", () => {
     expect(asalPublik(req)).toBe("https://app.jejakkinerja.id");
   });
 
-  it("memakai x-forwarded-host dan x-forwarded-proto bila APP_URL kosong", () => {
+  it("mengabaikan x-forwarded-host, host, dan x-forwarded-proto bila APP_URL kosong dan tanpa allowlist", () => {
     vi.stubEnv("APP_URL", "");
+    vi.stubEnv("ALLOWED_HOSTS", "");
+    vi.stubEnv("VERCEL", "");
+    vi.stubEnv("VERCEL_URL", "");
+    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "");
+
     const req = new Request("http://localhost:3000/api/auth/google", {
       headers: {
         "x-forwarded-host": "skp.kampus.ac.id, internal.proxy",
@@ -29,17 +34,55 @@ describe("asalPublik", () => {
         host: "127.0.0.1:3000",
       },
     });
-    expect(asalPublik(req)).toBe("https://skp.kampus.ac.id");
+    expect(asalPublik(req)).toBe("http://localhost:3000");
   });
 
-  it("memakai header host bila x-forwarded-host tidak ada", () => {
+  it("memakai url.origin bila APP_URL tidak valid dan tidak ada allowlist", () => {
     vi.stubEnv("APP_URL", "tidak-valid");
+    vi.stubEnv("ALLOWED_HOSTS", "");
     const req = new Request("http://127.0.0.1:3000/catat", {
       headers: {
         host: "43.128.101.74",
+        "x-forwarded-proto": "https",
       },
     });
-    expect(asalPublik(req)).toBe("http://43.128.101.74");
+    expect(asalPublik(req)).toBe("http://127.0.0.1:3000");
+  });
+
+  it("hanya mengizinkan host yang cocok persis (termasuk port) pada ALLOWED_HOSTS", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("APP_URL", "");
+    vi.stubEnv("ALLOWED_HOSTS", "app.jejakkinerja.id,staging.jejakkinerja.id:8443");
+
+    const reqPortBeda = new Request("http://127.0.0.1:3000/masuk", {
+      headers: {
+        "x-forwarded-host": "app.jejakkinerja.id:1234",
+        "x-forwarded-proto": "https",
+      },
+    });
+    expect(asalPublik(reqPortBeda)).toBe("http://127.0.0.1:3000");
+
+    const reqPortCocok = new Request("http://127.0.0.1:3000/masuk", {
+      headers: {
+        "x-forwarded-host": "staging.jejakkinerja.id:8443",
+        "x-forwarded-proto": "https",
+      },
+    });
+    expect(asalPublik(reqPortCocok)).toBe("https://staging.jejakkinerja.id:8443");
+  });
+
+  it("mengabaikan x-forwarded-proto palsu bila host tidak dipercaya", () => {
+    vi.stubEnv("APP_URL", "");
+    vi.stubEnv("ALLOWED_HOSTS", "app.jejakkinerja.id");
+    vi.stubEnv("VERCEL", "");
+
+    const req = new Request("http://127.0.0.1:3000/masuk", {
+      headers: {
+        "x-forwarded-host": "evil.example:8443",
+        "x-forwarded-proto": "https",
+      },
+    });
+    expect(asalPublik(req)).toBe("http://127.0.0.1:3000");
   });
 
   it("menolak header host tidak sah dan fallback ke request.url", () => {

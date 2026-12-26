@@ -5,7 +5,6 @@ function normalisasiHost(nilai: string | null | undefined): string | null {
 }
 
 function hostDiizinkan(host: string): boolean {
-  const hostTanpaPort = host.replace(/:\d+$/, "");
   const dariEnv = (process.env.ALLOWED_HOSTS ?? "")
     .split(",")
     .map((h) => h.trim().toLowerCase())
@@ -18,7 +17,7 @@ function hostDiizinkan(host: string): boolean {
   ]) {
     const bersih = h?.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
     if (!bersih) continue;
-    if (host === bersih || hostTanpaPort === bersih.replace(/:\d+$/, "")) {
+    if (host === bersih) {
       return true;
     }
   }
@@ -29,8 +28,8 @@ function hostDiizinkan(host: string): boolean {
  * Menentukan origin publik permintaan secara aman di balik reverse proxy (VPS Caddy/Nginx),
  * Vercel, maupun localhost.
  *
- * Di produksi, header proxy (`x-forwarded-host` / `host`) hanya dipercaya bila cocok dengan
- * `ALLOWED_HOSTS`, domain Vercel, atau `APP_URL`.
+ * Saat `APP_URL` kosong, header proxy (`x-forwarded-host`, `host`, dan `x-forwarded-proto`)
+ * hanya dipercaya bila kandidat host cocok persis (termasuk port) dengan `ALLOWED_HOSTS` atau domain Vercel.
  */
 export function asalPublik(request: Request): string {
   const dariEnv = process.env.APP_URL?.trim();
@@ -46,17 +45,17 @@ export function asalPublik(request: Request): string {
   const xfHost = normalisasiHost(request.headers.get("x-forwarded-host"));
   const hostHeader = normalisasiHost(request.headers.get("host"));
   const kandidatHost = xfHost || hostHeader;
-  const produksi = Boolean(process.env.VERCEL) || process.env.NODE_ENV === "production";
-  const adaAllowlist = Boolean(
-    process.env.ALLOWED_HOSTS?.trim() ||
-      process.env.VERCEL_URL?.trim() ||
-      process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim(),
-  );
 
-  if (kandidatHost && ((!produksi && !adaAllowlist) || hostDiizinkan(kandidatHost))) {
+  if (kandidatHost && hostDiizinkan(kandidatHost)) {
     const xfProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
     const proto = xfProto === "https" || xfProto === "http" ? xfProto : url.protocol.replace(":", "");
     return `${proto}://${kandidatHost}`;
+  }
+
+  if (process.env.VERCEL) {
+    const xfProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+    const proto = xfProto === "https" || xfProto === "http" ? xfProto : url.protocol.replace(":", "");
+    return `${proto}://${url.host}`;
   }
 
   return url.origin;
