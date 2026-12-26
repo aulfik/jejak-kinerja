@@ -81,6 +81,8 @@ async function app(cookie, path, init = {}) {
     headers: {
       ...(cookie ? { cookie } : {}),
       "Content-Type": "application/json",
+      Origin: APP,
+      "Sec-Fetch-Site": "same-origin",
       ...(init.headers || {}),
     },
   });
@@ -437,7 +439,11 @@ const DRAF_SKP = {
   const rKeluarGet = await fetch(APP + "/auth/keluar", { method: "GET", redirect: "manual" });
   cek("/auth/keluar hanya menerima POST (GET mengembalikan 405)", rKeluarGet.status === 405);
 
-  const rKeluarPost = await fetch(APP + "/auth/keluar", { method: "POST", redirect: "manual" });
+  const rKeluarPost = await fetch(APP + "/auth/keluar", {
+    method: "POST",
+    redirect: "manual",
+    headers: { Origin: APP, "Sec-Fetch-Site": "same-origin" },
+  });
   cek("/auth/keluar POST mengalihkan ke /masuk (status 303)", rKeluarPost.status === 303);
 
   const rCallbackOpen = await fetch(APP + "/auth/callback?code=fake&next=https://evil.example.com", { redirect: "manual" });
@@ -543,15 +549,24 @@ const DRAF_SKP = {
   // ============================================================================
   console.log("\n--- BAGIAN 7: Keluaran AI dan XSS ---");
 
-  // Periksa keberadaan dangerouslySetInnerHTML di seluruh folder src
-  let countDanger = 0;
+  // Periksa keberadaan dangerouslySetInnerHTML di luar src/components/json-ld.tsx dan verifikasi serialisasiJsonLd
+  let dangerLain = [];
   try {
     const resGrep = execSync('git grep -ni "dangerouslySetInnerHTML" src/', { encoding: "utf8" });
-    countDanger = resGrep.trim().split("\n").filter(Boolean).length;
+    dangerLain = resGrep
+      .trim()
+      .split("\n")
+      .filter(Boolean)
+      .filter((baris) => !baris.startsWith("src/components/json-ld.tsx:"));
   } catch {
-    countDanger = 0;
+    dangerLain = [];
   }
-  cek("Tidak ada penggunaan dangerouslySetInnerHTML di kode klien (src/)", countDanger === 0);
+  const isiSeo = fs.readFileSync(path.join(REPO, "src/lib/seo.ts"), "utf8");
+  const jsonLdAman = isiSeo.includes("serialisasiJsonLd") && isiSeo.includes('replace(/</g, "\\\\u003c")');
+  cek(
+    "Tidak ada penggunaan dangerouslySetInnerHTML di kode klien (src/) selain JSON-LD yang disanitasi",
+    dangerLain.length === 0 && jsonLdAman,
+  );
 
   // ============================================================================
   // BAGIAN 8: KEBOCORAN RAHASIA & HEADER KEAMANAN
