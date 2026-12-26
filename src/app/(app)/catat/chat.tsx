@@ -90,6 +90,13 @@ type RhkPerTahun = Record<number, RhkPilihan[]>;
 
 const KUNCI_TINGGI_CHAT = "jk:catat:tinggi-input";
 const TINGGI_INPUT_MIN = 48;
+const TINGGI_INPUT_DEFAULT = 68;
+const TINGGI_INPUT_MAKS_BAWAAN = 480;
+
+const subscribeResizeChat = (cb: () => void) => {
+  window.addEventListener("resize", cb);
+  return () => window.removeEventListener("resize", cb);
+};
 
 function batasTinggiMaks(): number {
   return Math.max(200, Math.round((typeof window !== "undefined" ? window.innerHeight : 800) * 0.6));
@@ -129,6 +136,7 @@ export function Chat(props: {
   const [konfirmasiBersihkan, setKonfirmasiBersihkan] = useState(false);
   const [sedangBersihkan, setSedangBersihkan] = useState(false);
   const tinggiTersimpan = useSyncExternalStore(subscribeStorageChat, bacaTinggiChatTersimpan, () => null);
+  const tinggiMaksAria = useSyncExternalStore(subscribeResizeChat, batasTinggiMaks, () => TINGGI_INPUT_MAKS_BAWAAN);
   const [tinggiLokal, setTinggiLokal] = useState<number | null | undefined>(undefined);
   const tinggiInput = tinggiLokal !== undefined ? tinggiLokal : tinggiTersimpan;
   const [kreditLokal, setKreditLokal] = useState<{ untukProp: number | null | undefined; nilai: number } | null>(null);
@@ -861,6 +869,9 @@ export function Chat(props: {
           role="separator"
           aria-orientation="horizontal"
           aria-label="Ubah tinggi kolom chat"
+          aria-valuemin={TINGGI_INPUT_MIN}
+          aria-valuemax={tinggiMaksAria}
+          aria-valuenow={Math.round(tinggiInput ?? TINGGI_INPUT_DEFAULT)}
           tabIndex={0}
           title="Seret ke atas atau bawah untuk mengubah tinggi kolom chat (klik ganda untuk reset)"
           onPointerDown={mulaiSeretTinggi}
