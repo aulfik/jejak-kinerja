@@ -222,6 +222,13 @@ describe("buatTemplateCsvImpor", () => {
     expect(tabel[1]).toEqual(["2026-12-01", "Rapat; Evaluasi"]);
 
     expect(uraiTanggal("2026-12-01T20:30:00Z")).toBe("2026-12-02");
+    expect(uraiTanggal("2026-12-25T9:30:00+07:00")).toBe("2026-12-25");
+    expect(uraiTanggal("2026-12-25T8:30:00-10:00")).toBe("2026-12-26");
+    expect(uraiTanggal("2026-12-25T1:30:00+09:00")).toBe("2026-12-24");
+    expect(uraiTanggal("2026-12-25T20:30:00Z")).toBe("2026-12-26");
+    expect(uraiTanggal("2026-12-25T20:30:00+07:00")).toBe("2026-12-25");
+    expect(uraiTanggal("2026-12-25T09:30:00")).toBe("2026-12-25");
+    expect(uraiTanggal("2026-12-25T23:30:00+02:00")).toBe("2026-12-26");
     expect(uraiTanggal("15 May 2026")).toBe("2026-05-15");
     expect(uraiTanggal("10 Aug 2026")).toBe("2026-08-10");
     expect(uraiTanggal("5 Oct 2026")).toBe("2026-10-05");

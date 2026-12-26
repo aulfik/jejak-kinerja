@@ -126,15 +126,27 @@ export function uraiTanggal(s: string): string | null {
   const t = s.trim().toLowerCase().replace(/^[a-z']+[,\s]+(?=\d)/, "");
   const mIsoTs = /^(\d{4})-(\d{1,2})-(\d{1,2})[t\s](\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(z|[+-]\d{2}:?\d{2})$/.exec(t);
   if (mIsoTs) {
-    const tanggal = isoSah(+mIsoTs[1], +mIsoTs[2], +mIsoTs[3]);
+    const y = +mIsoTs[1];
+    const mo = +mIsoTs[2];
+    const d = +mIsoTs[3];
+    const tanggal = isoSah(y, mo, d);
     if (!tanggal) return null;
-    const raw = s.trim();
-    const ms = Date.parse(raw);
-    if (Number.isFinite(ms)) {
-      const wib = new Date(ms + 7 * 3600_000).toISOString();
-      return wib.slice(0, 10);
+    const hh = +mIsoTs[4];
+    const mm = +mIsoTs[5];
+    const ss = mIsoTs[6] ? +mIsoTs[6] : 0;
+    if (hh > 23 || mm > 59 || ss > 59) return tanggal;
+    const tz = mIsoTs[7];
+    let offsetMenit = 0;
+    if (tz !== "z") {
+      const tanda = tz[0] === "-" ? -1 : 1;
+      const bersihTz = tz.slice(1).replace(":", "");
+      const tzJam = +bersihTz.slice(0, 2);
+      const tzMenit = +bersihTz.slice(2, 4);
+      if (tzJam > 23 || tzMenit > 59) return tanggal;
+      offsetMenit = tanda * (tzJam * 60 + tzMenit);
     }
-    return tanggal;
+    const utcMs = Date.UTC(y, mo - 1, d, hh, mm, ss) - offsetMenit * 60_000;
+    return new Date(utcMs + 7 * 3600_000).toISOString().slice(0, 10);
   }
   let m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:$|[t\s])/.exec(t);
   if (m) return isoSah(+m[1], +m[2], +m[3]);
