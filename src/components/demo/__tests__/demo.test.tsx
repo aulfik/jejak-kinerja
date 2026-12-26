@@ -131,4 +131,92 @@ describe("Komponen Mode Demo", () => {
     expect(duaKolom && tanpaWrap).toBe(false);
     expect(tombolTur).toBeTruthy();
   });
+
+  it("angka jumlah log di sidebar demo memakai text-slate-700 agar kontras aman di tema terang (UI-K03)", () => {
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation(() => ({
+        matches: false,
+        media: "",
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+
+    render(
+      <DemoProvider>
+        <DemoShell>
+          <div>Konten Demo</div>
+        </DemoShell>
+      </DemoProvider>,
+    );
+
+    const aside = document.querySelector("aside")!;
+    const jumlahLogSpan = [...aside.querySelectorAll("span")].find(
+      (s) => s.textContent?.trim() === "18",
+    );
+    expect(jumlahLogSpan).toBeTruthy();
+    const daftarKelas = jumlahLogSpan!.className.split(/\s+/);
+    expect(daftarKelas).toContain("text-slate-700");
+    expect(daftarKelas).not.toContain("text-slate-600");
+  });
+
+  it("pemisah breadcrumb demo memakai text-slate-500 dan aria-hidden=true (UI-K05)", () => {
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation(() => ({
+        matches: false,
+        media: "",
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+
+    render(
+      <DemoProvider>
+        <DemoShell>
+          <div>Konten Demo</div>
+        </DemoShell>
+      </DemoProvider>,
+    );
+
+    const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumb demo" });
+    const pemisah = [...breadcrumb.querySelectorAll("span")].find(
+      (s) => s.textContent?.trim() === "/",
+    );
+    expect(pemisah).toBeTruthy();
+    const daftarKelas = pemisah!.className.split(/\s+/);
+    expect(daftarKelas).toContain("text-slate-500");
+    expect(daftarKelas).not.toContain("text-slate-300");
+    expect(pemisah!.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("tombol Mulai tur lengkap (10 langkah) memakai whitespace-nowrap dan ukuran responsif agar muat 1 baris di 320px (UI-T02)", () => {
+    render(
+      <DemoProvider>
+        <ModalSambutanDemo />
+        <TurDemoOverlay />
+      </DemoProvider>,
+    );
+
+    const teksTombol = screen.getByText("Mulai tur lengkap (10 langkah)");
+    const tombol = teksTombol.closest("button")!;
+    expect(tombol).toBeTruthy();
+    const kelasTombol = tombol.className.split(/\s+/);
+    const kelasSpan = teksTombol.className.split(/\s+/);
+    expect(kelasTombol.includes("whitespace-nowrap") || kelasSpan.includes("whitespace-nowrap")).toBe(
+      true,
+    );
+    const adaPembatasLebar =
+      kelasTombol.includes("text-[12px]") || kelasTombol.includes("px-3");
+    expect(adaPembatasLebar).toBe(true);
+  });
 });

@@ -153,10 +153,10 @@ export function ModalSambutanDemo() {
           <button
             type="button"
             onClick={() => pilihPeranAwal(dipilih, true)}
-            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 text-[13px] font-semibold text-white hover:bg-blue-700"
+            className="inline-flex h-9 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-blue-600 px-3 text-[12px] font-semibold text-white hover:bg-blue-700 sm:gap-1.5 sm:px-4 sm:text-[13px]"
           >
             <span>Mulai tur lengkap (10 langkah)</span>
-            <ArrowRight className="size-3.5" />
+            <ArrowRight className="size-3.5 shrink-0" />
           </button>
         </div>
       </div>

@@ -158,7 +158,7 @@ function SidebarDemo() {
                 onNavigate={tutupDiPonsel}
               >
                 {item.href === "/demo/log" && (
-                  <span className="ml-auto pl-2 text-[12px] font-normal tabular-nums text-slate-600">
+                  <span className="ml-auto pl-2 text-[12px] font-normal tabular-nums text-slate-700">
                     {logs.length}
                   </span>
                 )}
@@ -256,7 +256,7 @@ function TopbarDemo({
 
       <nav className="flex min-w-0 items-center gap-1 text-[14px] text-slate-500" aria-label="Breadcrumb demo">
         <span className="hidden truncate px-1 sm:inline">SKP {TAHUN_DEMO}</span>
-        <span className="hidden text-slate-300 sm:inline">/</span>
+        <span className="hidden text-slate-500 sm:inline" aria-hidden="true">/</span>
         <span className="flex min-w-0 items-center gap-1.5 truncate rounded-md px-1.5 py-0.5 text-slate-800">
           <span className="select-none text-[15px] leading-none">{currentPage.icon}</span>
           <span className="truncate font-medium">{currentPage.label}</span>
