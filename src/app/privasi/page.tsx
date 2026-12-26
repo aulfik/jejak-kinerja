@@ -124,11 +124,11 @@ export default function HalamanPrivasi() {
               </li>
               <li>
                 <strong>Cloudflare &amp; Brevo:</strong> Perutean DNS/email serta pengiriman email autentikasi OTP dan
-                korespondensi <code>halo@jejakkinerja.id</code>.
+                korespondensi <code className="break-all">halo@jejakkinerja.id</code>.
               </li>
               <li>
                 <strong>Google APIs &amp; Telegram API (opsional):</strong> Aktif hanya bila Anda menautkan Google Drive (
-                <code>drive.file</code>) atau Bot Telegram secara eksplisit.
+                <code className="break-all">drive.file</code>) atau Bot Telegram secara eksplisit.
               </li>
               <li>
                 <strong>Sentry:</strong> Pemantauan galat dan kinerja aplikasi tanpa data pribadi (PII) dan kredensial,
@@ -149,7 +149,8 @@ export default function HalamanPrivasi() {
           <h2 className="text-lg font-semibold text-slate-900">5. Integrasi Google Drive &amp; Kepatuhan Google API</h2>
           <p>
             Fitur tautan akun Google Drive bersifat opsional dan memakai cakupan minimal{" "}
-            <code>https://www.googleapis.com/auth/drive.file</code> serta <code>userinfo.email</code>. Jejak Kinerja{" "}
+            <code className="break-all">https://www.googleapis.com/auth/drive.file</code> serta{" "}
+            <code className="break-all">userinfo.email</code>. Jejak Kinerja{" "}
             <strong>tidak membaca</strong> isi Google Drive Anda secara keseluruhan; sistem hanya mengakses folder atau
             berkas yang Anda pilih secara eksplisit melalui Google Picker maupun berkas bukti yang Anda pilih untuk
             diunggah dari menu <em>Catat Kegiatan</em>.
@@ -167,7 +168,7 @@ export default function HalamanPrivasi() {
         <section className="space-y-2">
           <h2 className="text-lg font-semibold text-slate-900">6. Masa Retensi Data</h2>
           <p>
-            Riwayat percakapan Catat (<code>chat_messages</code>), draf log, Rencana SKP, narasi realisasi, serta catatan
+            Riwayat percakapan Catat (<code className="break-all">chat_messages</code>), draf log, Rencana SKP, narasi realisasi, serta catatan
             mutasi kredit disimpan <strong>selama akun aktif</strong> agar konteks pencatatan harian dan arsip kinerja
             lintas tahun tetap terjaga. Anda dapat menghapus entri log atau membersihkan ingatan asisten kapan saja.
           </p>

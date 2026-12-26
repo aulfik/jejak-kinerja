@@ -74,7 +74,7 @@ export default function HalamanSyarat() {
             <li>
               <strong>Kanal pembelian &amp; identitas penerbit:</strong> Pembelian paket kredit diproses melalui tautan
               pembayaran Mayar (QRIS, Virtual Account, e-wallet) pada halaman harga atau menu <em>Kredit &amp; Paket</em>,
-              serta konfirmasi atau dukungan melalui email resmi <code>halo@jejakkinerja.id</code> dan kanal aktif di{" "}
+              serta konfirmasi atau dukungan melalui email resmi <code className="break-all">halo@jejakkinerja.id</code> dan kanal aktif di{" "}
               <Link href="/kontak" className="font-medium text-blue-700 underline hover:text-blue-900">
                 halaman Kontak
               </Link>
@@ -86,7 +86,7 @@ export default function HalamanSyarat() {
               <strong>Kebijakan pengembalian dana (refund):</strong> Pengembalian dana penuh dapat diajukan dalam{" "}
               <strong>7 hari kalender</strong> sejak pembayaran apabila saldo kredit dari paket tersebut belum digunakan
               sama sekali, atau kapan saja bila terjadi pembayaran ganda maupun kesalahan pencatatan sistem. Ajukan
-              dengan menyertakan nomor kuitansi ke <code>halo@jejakkinerja.id</code> (diproses maksimal 3 hari kerja).
+              dengan menyertakan nomor kuitansi ke <code className="break-all">halo@jejakkinerja.id</code> (diproses maksimal 3 hari kerja).
               Kredit yang sudah dipakai untuk pemanggilan AI tidak dapat dikembalikan.
             </li>
             <li>
@@ -100,7 +100,7 @@ export default function HalamanSyarat() {
           <h2 className="text-lg font-semibold text-slate-900">4. Ketentuan Khusus Penggunaan Ekstensi Browser</h2>
           <p>
             Ekstensi browser Jejak Kinerja bekerja dengan membaca dan mengisi struktur halaman situs pihak ketiga,
-            yakni portal OSDM (<code>osdm.kemdiktisaintek.go.id/skp</code>) atau portal e-Kinerja terkait yang tidak
+            yakni portal OSDM (<code className="break-all">osdm.kemdiktisaintek.go.id/skp</code>) atau portal e-Kinerja terkait yang tidak
             berada di bawah kendali pengelola Jejak Kinerja. Dengan memasang dan menggunakan ekstensi ini, Anda memahami
             dan menyetujui ketentuan berikut:
           </p>
