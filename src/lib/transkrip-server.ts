@@ -216,6 +216,7 @@ export async function transkripAudioServer(params: {
       providerRequestId: request_id ?? response.headers.get("x-request-id"),
     });
     if (!tercatat && !konfig.pakaiByok) {
+      await lepasKreditTahan(params.supabase, permintaanId, params.gunakanServiceScope ? params.userId : undefined);
       return {
         ok: false,
         status: 500,

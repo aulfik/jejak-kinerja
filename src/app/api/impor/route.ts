@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { GalatAI, GalatDibatalkan, panggilTerstruktur } from "@/lib/ai/klien";
 import { SkemaDrafRencana, SYSTEM_IMPOR } from "@/lib/ai/impor";
-import { siapkanKreditAtauTolak } from "@/lib/kredit-server";
+import { lepasKreditTahan, siapkanKreditAtauTolak } from "@/lib/kredit-server";
 import { normalisasiKode } from "@/lib/rencana";
 import { PdfTidakTerbaca, teksPdf } from "@/lib/ai/konversi";
 import { mintaRevisiRencana, permintaanLengkapi } from "@/lib/ai/revisi-rencana";
@@ -123,6 +123,7 @@ export async function POST(request: Request) {
         return { ok: false as const, status: kredit.response.status, payload: jsonTolak };
       }
       if (signal.aborted) {
+        if (!kredit.kunciAktif) await lepasKreditTahan(supabase, permintaanId);
         throw new GalatDibatalkan();
       }
 

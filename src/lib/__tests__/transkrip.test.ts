@@ -173,6 +173,7 @@ describe("transkripAudioServer", () => {
   });
 
   it("bersikap fail-closed bila pencatatan ai_usage STT gagal pada mode ditagih", async () => {
+    lepasKreditTahanMock.mockReset();
     ambilKunciAiAktifMock.mockResolvedValue(null);
     siapkanKreditAtauTolakMock.mockResolvedValue({ ok: true, kunciAktif: null });
     transcribeCreateMock.mockReturnValue({
@@ -197,6 +198,7 @@ describe("transkripAudioServer", () => {
     if (!hasil.ok) {
       expect(hasil.status).toBe(500);
     }
+    expect(lepasKreditTahanMock).toHaveBeenCalledTimes(1);
   });
 
   it("melepas kredit_tahan bila transkripsi STT gagal pada mode platform", async () => {

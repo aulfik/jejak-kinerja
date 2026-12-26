@@ -45,6 +45,7 @@ export async function POST(request: Request) {
   }
 
   try {
+    const persona = (await konteksPengguna(supabase, user.id, "revisi-rencana")).teks;
     const permintaanId = crypto.randomUUID();
     const kredit = await siapkanKreditAtauTolak(supabase, "revisi_rencana", permintaanId);
     if (!kredit.ok) return kredit.response;
@@ -59,7 +60,7 @@ export async function POST(request: Request) {
       riwayat: m.riwayat,
       signal: request.signal,
       kunciAktifTerikat: kredit.kunciAktif,
-      persona: (await konteksPengguna(supabase, user.id, "revisi-rencana")).teks,
+      persona,
     });
     return NextResponse.json(hasil);
   } catch (e) {

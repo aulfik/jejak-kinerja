@@ -6,7 +6,7 @@ import { SkemaItemRealisasi, SYSTEM_REALISASI_RHK } from "@/lib/ai/realisasi";
 import { konteksTahun } from "@/lib/tahun-server";
 import { ambilRencanaAktif } from "@/lib/data";
 import { hariIniJakarta, PERIODE, periodeBerjalan, rentangPeriode } from "@/lib/periode";
-import { siapkanKreditAtauTolak } from "@/lib/kredit-server";
+import { lepasKreditTahan, siapkanKreditAtauTolak } from "@/lib/kredit-server";
 import { periksaNarasiRealisasi, rapikanItem } from "@/lib/narasi";
 import { siapkanKonteksRealisasi } from "@/lib/realisasi-konteks";
 import { ambilSlotRateLimit, BATAS_AI_PENGGUNA } from "@/lib/rate-limit";
@@ -93,6 +93,7 @@ export async function POST(request: Request) {
       return { ok: false, status: kredit.response.status, payload: jsonTolak };
     }
     if (signal.aborted) {
+      if (!kredit.kunciAktif) await lepasKreditTahan(supabase, idPutaran);
       return { ok: false, status: 499, payload: { galat: "Penyusunan dibatalkan.", dibatalkan: true } };
     }
 

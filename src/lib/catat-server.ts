@@ -7,7 +7,7 @@ import { ambilRencanaAktif, mundurHari, namaHari } from "@/lib/data";
 import { buangEntriRusak, periksaDrafLog, rapikanDrafLog } from "@/lib/draf-log";
 import { BATAS_JUMLAH, perintahIngat, saringUsulan } from "@/lib/ingatan";
 import { konteksPengguna } from "@/lib/konteks-pengguna";
-import { siapkanKreditAtauTolak } from "@/lib/kredit-server";
+import { lepasKreditTahan, siapkanKreditAtauTolak } from "@/lib/kredit-server";
 import { formatRingkasLampiran } from "@/lib/lampiran-catat";
 import { hariIniJakarta } from "@/lib/periode";
 import {
@@ -196,113 +196,130 @@ export async function jalankanCatat(p: {
     };
   }
 
-  if (signal?.aborted) {
-    return { ok: false, status: 499, galat: "Penyusunan draf dibatalkan.", dibatalkan: true };
-  }
+  let konteks: string;
+  let pengguna: Awaited<ReturnType<typeof konteksPengguna>>;
+  let ringkasLampiran: string;
+  let pesanTersimpan: string;
+  let ringkasanPrivasi: ReturnType<typeof gabungRingkasanRedaksi>;
+  let peringatanPrivasi: string[];
+  let pesanUser: { id: string } | null = null;
 
-  onTahap?.("konteks", "Membaca konteks log dan RHK aktif…");
-  const ceritaUntukCari = pesan || namaLampiran.join(" ");
-  const [{ data: logs }, { data: riwayat }, pengguna, { data: logLama }] = await Promise.all([
-    supabase
-      .from("logs")
-      .select("id, tanggal, rhk_id, indikator_teks, nama_aktivitas, kuantitas, satuan, dokumen_pendukung, link_bukti, is_holiday")
-      .eq("user_id", userId)
-      .gte("tanggal", awalJendela)
-      .order("tanggal"),
-    supabase
-      .from("chat_messages")
-      .select("role, content, draf")
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false })
-      .limit(6),
-    konteksPengguna(supabase, userId, "log-harian"),
-    gunakanServiceScope
-      ? supabase.rpc("telegram_cari_log_mirip", {
-          p_user: userId,
-          p_kata: kataKunci(ceritaUntukCari),
-          p_sebelum: mundurHari(hariIni, 30),
-          p_batas: 8,
-        })
-      : supabase.rpc("cari_log_mirip", {
-          p_kata: kataKunci(ceritaUntukCari),
-          p_sebelum: mundurHari(hariIni, 30),
-          p_batas: 8,
-        }),
-  ]);
-
-  const kodeRhk = new Map([...(rencanaLalu?.rhk ?? []), ...(rencana?.rhk ?? [])].map((r) => [r.id, r.code]));
-  const kodeLog = (l: { rhk_id: string | null }) => (l.rhk_id ? (kodeRhk.get(l.rhk_id) ?? "?") : "MENUNGGU RHK");
-
-  const ceritaEfektif = pesan || CERITA_LAMPIRAN_OTOMATIS;
-  const konteks = [
-    pengguna.teks,
-    `<hari_ini>${hariIni} (${namaHari(hariIni)})</hari_ini>`,
-    rencana ? `<rhk_aktif tahun="${tahunIni}">` : `<rhk_aktif tahun="${tahunIni}" status="belum-ada">`,
-    ...(rencana?.rhk ?? []).map(
-      (r) =>
-        `${r.code} | ${r.short_title} | satuan bawaan: ${r.default_satuan ?? "-"}\n  RHK: ${r.title}\n  Indikator: ${r.indikator.join(" || ")}`,
-    ),
-    `</rhk_aktif>`,
-    `<log_30_hari_terakhir>`,
-    ...(logs ?? []).map((l) => {
-      const bukti = [...new Set([...(l.dokumen_pendukung ?? []), ...(l.link_bukti ? [l.link_bukti] : [])].map((s) => s.trim()).filter(Boolean))];
-      const ind = l.indikator_teks ? ` | output SKP: ${l.indikator_teks}` : "";
-      return amanXml(
-        l.is_holiday
-          ? `${l.id} | ${l.tanggal} | LIBUR | ${l.nama_aktivitas}`
-          : `${l.id} | ${l.tanggal} | ${kodeLog(l)} | ${l.nama_aktivitas}${ind} | ${l.kuantitas ?? "-"} ${l.satuan ?? ""} | bukti: ${bukti.join("; ") || "-"}`,
-      );
-    }),
-    `</log_30_hari_terakhir>`,
-    ...((logLama ?? []) as LogMirip[]).length
-      ? [
-          `<log_lama_mirip>`,
-          ...((logLama ?? []) as LogMirip[]).map((l) =>
-            amanXml(
-              `${l.tanggal} | ${kodeLog(l)} | ${l.nama_aktivitas} | ${l.kuantitas ?? "-"} ${l.satuan ?? ""} | bukti: ${(l.dokumen_pendukung ?? []).join("; ") || "-"}`,
-            ),
-          ),
-          `</log_lama_mirip>`,
-        ]
-      : [],
-    `<percakapan_sebelumnya>`,
-    ...(riwayat ?? [])
-      .reverse()
-      .map((m) =>
-        m.role === "user"
-          ? `Pengguna: ${amanXml(m.content)}`
-          : `Asisten: ${amanXml(ringkasDraf(m.content, m.draf as DrafTersimpan | null))}`,
-      ),
-    `</percakapan_sebelumnya>`,
-    `<cerita_baru>\n${amanXml(ceritaEfektif)}\n</cerita_baru>`,
-    ...pdfLampiran,
-  ].join("\n");
-
-  const temuanPesan = deteksiDataSensitif(pesan);
-  const ringkasanPrivasi = gabungRingkasanRedaksi(temuanPesan, ringkasanRedaksiLampiran);
-  const peringatanPrivasi: string[] = [];
-  if (ringkasanPrivasi.total > 0) {
-    peringatanPrivasi.push(
-      `Data sensitif otomatis disamarkan sebelum dikirim ke AI: ${formatRingkasRedaksi(ringkasanPrivasi)}.`,
-    );
-  }
-  for (const info of peringatanLampiran) {
-    if (info && !peringatanPrivasi.includes(info)) {
-      peringatanPrivasi.push(info);
+  try {
+    if (signal?.aborted) {
+      if (!kredit.kunciAktif) await lepasKreditTahan(supabase, permintaanId, uidFilter);
+      return { ok: false, status: 499, galat: "Penyusunan draf dibatalkan.", dibatalkan: true };
     }
-  }
 
-  const pesanUntukSimpan = redaksiKredensial(pesan);
-  const ringkasLampiran = formatRingkasLampiran(namaLampiran);
-  const pesanTersimpan = [pesanUntukSimpan, ringkasLampiran].filter(Boolean).join("\n");
+    onTahap?.("konteks", "Membaca konteks log dan RHK aktif…");
+    const ceritaUntukCari = pesan || namaLampiran.join(" ");
+    const [{ data: logs }, { data: riwayat }, penggunaHasil, { data: logLama }] = await Promise.all([
+      supabase
+        .from("logs")
+        .select("id, tanggal, rhk_id, indikator_teks, nama_aktivitas, kuantitas, satuan, dokumen_pendukung, link_bukti, is_holiday")
+        .eq("user_id", userId)
+        .gte("tanggal", awalJendela)
+        .order("tanggal"),
+      supabase
+        .from("chat_messages")
+        .select("role, content, draf")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(6),
+      konteksPengguna(supabase, userId, "log-harian"),
+      gunakanServiceScope
+        ? supabase.rpc("telegram_cari_log_mirip", {
+            p_user: userId,
+            p_kata: kataKunci(ceritaUntukCari),
+            p_sebelum: mundurHari(hariIni, 30),
+            p_batas: 8,
+          })
+        : supabase.rpc("cari_log_mirip", {
+            p_kata: kataKunci(ceritaUntukCari),
+            p_sebelum: mundurHari(hariIni, 30),
+            p_batas: 8,
+          }),
+    ]);
+    pengguna = penggunaHasil;
 
-  const { data: pesanUser, error: galatSimpan } = await supabase
-    .from("chat_messages")
-    .insert({ user_id: userId, role: "user", content: pesanTersimpan })
-    .select("id")
-    .single();
-  if (galatSimpan || !pesanUser) {
-    return { ok: false, status: 500, galat: "Gagal menyimpan pesan." };
+    const kodeRhk = new Map([...(rencanaLalu?.rhk ?? []), ...(rencana?.rhk ?? [])].map((r) => [r.id, r.code]));
+    const kodeLog = (l: { rhk_id: string | null }) => (l.rhk_id ? (kodeRhk.get(l.rhk_id) ?? "?") : "MENUNGGU RHK");
+
+    const ceritaEfektif = pesan || CERITA_LAMPIRAN_OTOMATIS;
+    konteks = [
+      pengguna.teks,
+      `<hari_ini>${hariIni} (${namaHari(hariIni)})</hari_ini>`,
+      rencana ? `<rhk_aktif tahun="${tahunIni}">` : `<rhk_aktif tahun="${tahunIni}" status="belum-ada">`,
+      ...(rencana?.rhk ?? []).map(
+        (r) =>
+          `${r.code} | ${r.short_title} | satuan bawaan: ${r.default_satuan ?? "-"}\n  RHK: ${r.title}\n  Indikator: ${r.indikator.join(" || ")}`,
+      ),
+      `</rhk_aktif>`,
+      `<log_30_hari_terakhir>`,
+      ...(logs ?? []).map((l) => {
+        const bukti = [...new Set([...(l.dokumen_pendukung ?? []), ...(l.link_bukti ? [l.link_bukti] : [])].map((s) => s.trim()).filter(Boolean))];
+        const ind = l.indikator_teks ? ` | output SKP: ${l.indikator_teks}` : "";
+        return amanXml(
+          l.is_holiday
+            ? `${l.id} | ${l.tanggal} | LIBUR | ${l.nama_aktivitas}`
+            : `${l.id} | ${l.tanggal} | ${kodeLog(l)} | ${l.nama_aktivitas}${ind} | ${l.kuantitas ?? "-"} ${l.satuan ?? ""} | bukti: ${bukti.join("; ") || "-"}`,
+        );
+      }),
+      `</log_30_hari_terakhir>`,
+      ...((logLama ?? []) as LogMirip[]).length
+        ? [
+            `<log_lama_mirip>`,
+            ...((logLama ?? []) as LogMirip[]).map((l) =>
+              amanXml(
+                `${l.tanggal} | ${kodeLog(l)} | ${l.nama_aktivitas} | ${l.kuantitas ?? "-"} ${l.satuan ?? ""} | bukti: ${(l.dokumen_pendukung ?? []).join("; ") || "-"}`,
+              ),
+            ),
+            `</log_lama_mirip>`,
+          ]
+        : [],
+      `<percakapan_sebelumnya>`,
+      ...(riwayat ?? [])
+        .reverse()
+        .map((m) =>
+          m.role === "user"
+            ? `Pengguna: ${amanXml(m.content)}`
+            : `Asisten: ${amanXml(ringkasDraf(m.content, m.draf as DrafTersimpan | null))}`,
+        ),
+      `</percakapan_sebelumnya>`,
+      `<cerita_baru>\n${amanXml(ceritaEfektif)}\n</cerita_baru>`,
+      ...pdfLampiran,
+    ].join("\n");
+
+    const temuanPesan = deteksiDataSensitif(pesan);
+    ringkasanPrivasi = gabungRingkasanRedaksi(temuanPesan, ringkasanRedaksiLampiran);
+    peringatanPrivasi = [];
+    if (ringkasanPrivasi.total > 0) {
+      peringatanPrivasi.push(
+        `Data sensitif otomatis disamarkan sebelum dikirim ke AI: ${formatRingkasRedaksi(ringkasanPrivasi)}.`,
+      );
+    }
+    for (const info of peringatanLampiran) {
+      if (info && !peringatanPrivasi.includes(info)) {
+        peringatanPrivasi.push(info);
+      }
+    }
+
+    const pesanUntukSimpan = redaksiKredensial(pesan);
+    ringkasLampiran = formatRingkasLampiran(namaLampiran);
+    pesanTersimpan = [pesanUntukSimpan, ringkasLampiran].filter(Boolean).join("\n");
+
+    const { data: pesanUserBaru, error: galatSimpan } = await supabase
+      .from("chat_messages")
+      .insert({ user_id: userId, role: "user", content: pesanTersimpan })
+      .select("id")
+      .single();
+    if (galatSimpan || !pesanUserBaru) {
+      if (!kredit.kunciAktif) await lepasKreditTahan(supabase, permintaanId, uidFilter);
+      return { ok: false, status: 500, galat: "Gagal menyimpan pesan." };
+    }
+    pesanUser = pesanUserBaru;
+  } catch (err) {
+    if (!kredit.kunciAktif) await lepasKreditTahan(supabase, permintaanId, uidFilter);
+    throw err;
   }
 
   const kontenAi: BlokKonten[] = [{ type: "text", text: konteks }, ...gambarLampiran];

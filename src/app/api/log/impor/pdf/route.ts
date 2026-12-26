@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { GalatAI, GalatDibatalkan, panggilTerstruktur } from "@/lib/ai/klien";
 import { SkemaImporLog, SYSTEM_IMPOR_LOG } from "@/lib/ai/revisi";
 import { PdfTidakTerbaca, teksPdf } from "@/lib/ai/konversi";
-import { siapkanKreditAtauTolak } from "@/lib/kredit-server";
+import { lepasKreditTahan, siapkanKreditAtauTolak } from "@/lib/kredit-server";
 import { porsiAsing } from "@/lib/periksa-impor";
 import { BATAS_BARIS_IMPOR } from "@/lib/impor-log";
 import { amanXml, redaksiSensitif } from "@/lib/privasi";
@@ -89,7 +89,10 @@ export async function POST(request: Request) {
         const jsonTolak = (await kredit.response.json().catch(() => ({}))) as Record<string, unknown>;
         return { ok: false as const, status: kredit.response.status, payload: jsonTolak };
       }
-      if (signal.aborted) throw new GalatDibatalkan();
+      if (signal.aborted) {
+        if (!kredit.kunciAktif) await lepasKreditTahan(supabase, permintaanId);
+        throw new GalatDibatalkan();
+      }
 
       onTahap?.("ai", "AI sedang mengekstrak daftar kegiatan dari PDF…");
       const hasil = await panggilTerstruktur({
