@@ -274,7 +274,7 @@ export const selectClass =
   "h-8 rounded-md border border-slate-200 bg-white px-2 text-[14px] text-slate-700 hover:bg-slate-50 cursor-pointer";
 
 export const inputClass =
-  "h-8 w-full rounded-md border border-slate-200 bg-slate-50/60 px-2.5 text-[14px] text-slate-800 placeholder:text-slate-400";
+  "h-8 w-full rounded-md border border-slate-200 bg-slate-50/60 px-2.5 text-[14px] text-slate-800 placeholder:text-slate-500";
 
 export interface SectionTitleProps {
   children: React.ReactNode;

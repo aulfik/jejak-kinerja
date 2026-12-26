@@ -74,7 +74,7 @@ export function Topbar({
         aria-label="Breadcrumb"
       >
         <span className="hidden truncate px-1 sm:inline">SKP {tahun}</span>
-        <span className="hidden text-slate-300 sm:inline">/</span>
+        <span className="hidden text-slate-500 sm:inline" aria-hidden="true">/</span>
         <span
           className="flex min-w-0 items-center gap-1 truncate rounded-md px-1 py-0.5 text-slate-800 sm:gap-1.5 sm:px-1.5"
           title={currentPage.label}

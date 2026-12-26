@@ -12,6 +12,7 @@ import {
   ViewTab,
   Pill,
   SectionTitle,
+  inputClass,
 } from "../ui";
 
 describe("Notion UI components", () => {
@@ -115,5 +116,17 @@ describe("Notion UI components", () => {
     const btnWhite = screen.getByRole("button", { name: "Batal" });
     expect(btnWhite.className).toContain("text-slate-700");
     expect(screen.getByText("SKP 2026")).toBeDefined();
+  });
+
+  it("inputClass memakai placeholder:text-slate-500 agar kontras memenuhi ambang WCAG (UI-K02)", () => {
+    const daftarKelasKonstanta = inputClass.split(/\s+/);
+    expect(daftarKelasKonstanta).toContain("placeholder:text-slate-500");
+    expect(daftarKelasKonstanta).not.toContain("placeholder:text-slate-400");
+
+    render(<input className={inputClass} placeholder="Cari" />);
+    const input = screen.getByPlaceholderText("Cari");
+    const daftarKelasInput = input.className.split(/\s+/);
+    expect(daftarKelasInput).toContain("placeholder:text-slate-500");
+    expect(daftarKelasInput).not.toContain("placeholder:text-slate-400");
   });
 });

@@ -62,7 +62,7 @@ function PratinjauFitur({ slug }: { slug: string }) {
         <div className="space-y-2.5 rounded-lg border border-slate-200 bg-white p-4 shadow-2xs">
           <div className="ml-auto max-w-[90%] rounded-xl rounded-br-sm bg-blue-600 px-3.5 py-2.5 text-[12px] text-white space-y-1">
             <div className="font-semibold">Pesan suara · 0:14</div>
-            <p className="text-white/95">
+            <p className="text-white">
               &ldquo;Baru selesai rapat koordinasi revisi SOP layanan bersama bidang teknis.&rdquo;
             </p>
           </div>

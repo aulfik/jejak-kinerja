@@ -78,4 +78,18 @@ describe("Topbar", () => {
     const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumb" });
     expect(breadcrumb.textContent).toContain("Admin · Token AI");
   });
+
+  it("pemisah breadcrumb memakai text-slate-500 dan aria-hidden=true (UI-K05)", () => {
+    pathnameMock.mockReturnValue("/admin");
+    renderTopbar();
+    const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumb" });
+    const pemisah = [...breadcrumb.querySelectorAll("span")].find(
+      (s) => s.textContent?.trim() === "/",
+    );
+    expect(pemisah).toBeTruthy();
+    const daftarKelas = pemisah!.className.split(/\s+/);
+    expect(daftarKelas).toContain("text-slate-500");
+    expect(daftarKelas).not.toContain("text-slate-300");
+    expect(pemisah!.getAttribute("aria-hidden")).toBe("true");
+  });
 });

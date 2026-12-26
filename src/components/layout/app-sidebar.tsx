@@ -108,7 +108,7 @@ export function AppSidebar({ profile, tahun, logCount, kredit, isAdmin = false }
     <Sidebar>
       <SidebarHeader className="px-1 pt-2">
         <div className="group flex h-8 items-center gap-2 rounded-md px-2 mx-1 hover:bg-default/5">
-          <div className="flex size-[22px] shrink-0 items-center justify-center rounded-[5px] bg-[#e5e3df] text-[11px] font-semibold text-slate-700">
+          <div className="flex size-[22px] shrink-0 items-center justify-center rounded-[5px] bg-slate-200 text-[11px] font-semibold text-slate-700">
             {initials}
           </div>
           <div className="min-w-0 flex-1 truncate text-[14px] font-medium text-slate-800">
