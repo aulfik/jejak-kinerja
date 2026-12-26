@@ -1,4 +1,5 @@
 import "server-only";
+import { bacaBodyTerbatas } from "@/lib/stream-terbatas";
 import type { TombolInlineTelegram } from "@/lib/telegram";
 
 function urlApiTelegram(metode: string): string | null {
@@ -122,12 +123,12 @@ export async function unduhBerkasTelegram(fileId: string): Promise<
       await fileRes.body?.cancel().catch(() => undefined);
       return { ok: false, galat: "Ukuran voice note terlalu besar (maksimal 10 MB)." };
     }
-    const ab = await fileRes.arrayBuffer();
-    if (ab.byteLength === 0 || ab.byteLength > MAKS_BYTES_TELEGRAM) {
+    const hasilBody = await bacaBodyTerbatas(fileRes, MAKS_BYTES_TELEGRAM);
+    if (!hasilBody.ok) {
       return { ok: false, galat: "Ukuran voice note tidak valid atau melebihi 10 MB." };
     }
     const namaBerkas = filePath.split("/").pop() || "voice.ogg";
-    return { ok: true, buffer: Buffer.from(ab), namaBerkas };
+    return { ok: true, buffer: hasilBody.buffer, namaBerkas };
   } catch {
     return { ok: false, galat: "Gangguan jaringan saat mengunduh voice note Telegram." };
   }

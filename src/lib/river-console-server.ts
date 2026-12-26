@@ -1,6 +1,7 @@
 import "server-only";
 import zlib from "node:zlib";
 import { ambilResolusiPenyediaAdmin } from "@/lib/ai-penyedia-server";
+import { bacaBodyTerbatas } from "@/lib/stream-terbatas";
 
 const RIVER_CONSOLE_BASE = "https://console.river.ai";
 
@@ -281,10 +282,17 @@ export async function cekDanUnduhEksporRiver(
     await unduh.body?.cancel().catch(() => undefined);
     return { ok: false, galat: "Ukuran berkas ekspor River melebihi batas 10 MB." };
   }
-  const buf = Buffer.from(await unduh.arrayBuffer());
-  if (buf.byteLength > MAKS_UNDUH_RIVER) {
-    return { ok: false, galat: "Ukuran berkas ekspor River melebihi batas 10 MB." };
+  const hasilBody = await bacaBodyTerbatas(unduh, MAKS_UNDUH_RIVER);
+  if (!hasilBody.ok) {
+    return {
+      ok: false,
+      galat:
+        hasilBody.alasan === "kosong"
+          ? "Berkas ekspor River kosong."
+          : "Ukuran berkas ekspor River melebihi batas 10 MB.",
+    };
   }
+  const buf = hasilBody.buffer;
   const isGzip = buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b;
   let csvTeks: string;
   try {
