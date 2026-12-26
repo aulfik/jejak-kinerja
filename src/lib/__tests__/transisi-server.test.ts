@@ -89,4 +89,79 @@ describe("ambilKartuTransisi (REAUDIT-19)", () => {
     expect(langkahTw4?.selesai).toBe(false);
     expect(langkahTw4?.keterangan).toContain("0 dari 1 RHK");
   });
+
+  it("mengecualikan RHK nonaktif di TW4 dari hitungan realisasiTahunan", async () => {
+    ambilRencanaAktifMock.mockResolvedValue({
+      id: "ren-2025",
+      tahun: 2025,
+      rhk: [
+        { id: "r1", code: "U-1" },
+        { id: "r2", code: "U-2" },
+      ],
+    });
+
+    const supabase = {
+      from: (tabel: string) => {
+        if (tabel === "logs") {
+          return {
+            select: (_kolom: string, opts?: { count?: string; head?: boolean }) => {
+              if (opts?.head) {
+                return {
+                  eq: () => ({
+                    eq: () => ({
+                      gte: () => ({
+                        lte: async () => ({ count: 0, error: null }),
+                      }),
+                    }),
+                  }),
+                };
+              }
+              return {
+                eq: () => ({
+                  gte: () => ({
+                    lte: async () => ({ data: [{ rhk_id: "r1" }], error: null }),
+                  }),
+                }),
+              };
+            },
+          };
+        }
+        if (tabel === "realisasi") {
+          return {
+            select: () => ({
+              eq: () => ({
+                in: async () => ({
+                  data: [
+                    // r2 nonaktif di TW4 (0 log TW4), meskipun punya realisasi Tahunan
+                    { rhk_id: "r2", periode: "Tahunan", teks: "Realisasi tahunan r2" },
+                    { rhk_id: "r1", periode: "TW4", teks: "Realisasi TW4 r1" },
+                  ],
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        if (tabel === "rhk_nonaktif") {
+          return {
+            select: () => ({
+              eq: () => ({
+                in: async () => ({
+                  data: [{ rhk_id: "r2" }],
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        throw new Error(`Tabel tak terduga: ${tabel}`);
+      },
+    } as unknown as SupabaseClient;
+
+    const kartu = await ambilKartuTransisi(supabase, "2026-01-10", [2025]);
+    expect(kartu).not.toBeNull();
+    const langkahTahunan = kartu?.tutup.find((l) => l.kunci === "realisasi-Tahunan");
+    expect(langkahTahunan?.selesai).toBe(false);
+    expect(langkahTahunan?.keterangan).toContain("0 dari 1 RHK");
+  });
 });

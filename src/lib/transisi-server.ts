@@ -65,7 +65,7 @@ export async function ambilKartuTransisi(
     new Set(
       realisasiIsi
         .filter((r) => r.periode === periode && idRhk.has(r.rhk_id as string))
-        .filter((r) => periode !== "TW4" || !nonaktifTw4Efektif.has(r.rhk_id as string))
+        .filter((r) => (periode !== "TW4" && periode !== "Tahunan") || !nonaktifTw4Efektif.has(r.rhk_id as string))
         .map((r) => r.rhk_id),
     ).size;
 
