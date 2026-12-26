@@ -46,4 +46,18 @@ describe("BlokKodeSalin", () => {
     rerender(<BlokKodeSalin isi='{"mcpServers":{}}' bahasa="json" />);
     expect(screen.getByText("JSON")).toBeTruthy();
   });
+
+  it("menjaga tombol Salin prompt satu baris dan membungkus header pada layar 320px (UI-T01)", () => {
+    render(<BlokKodeSalin isi="uji" bahasa="prompt" />);
+    const tombol = screen.getByRole("button", { name: "Salin prompt" });
+    const kelasTombol = tombol.className.split(/\s+/);
+    expect(kelasTombol).toContain("shrink-0");
+    expect(kelasTombol).toContain("whitespace-nowrap");
+
+    const barisHeader = tombol.parentElement!;
+    expect(barisHeader.className.split(/\s+/)).toContain("flex-wrap");
+
+    const labelKiri = screen.getByText("Prompt untuk agen AI").parentElement!;
+    expect(labelKiri.className.split(/\s+/)).toContain("min-w-0");
+  });
 });

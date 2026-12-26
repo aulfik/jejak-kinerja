@@ -50,15 +50,15 @@ export function BlokKodeSalin({ isi, bahasa }: BlokKodeSalinProps) {
   if (adalahPrompt) {
     return (
       <div className="my-4 overflow-hidden rounded-lg border border-blue-200 bg-blue-50/40">
-        <div className="flex items-center justify-between gap-2 border-b border-blue-200/80 bg-white px-3.5 py-2">
-          <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-blue-900">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-blue-200/80 bg-white px-3.5 py-2">
+          <span className="inline-flex min-w-0 items-center gap-1.5 text-[12px] font-semibold text-blue-900">
             <Terminal className="size-3.5 shrink-0 text-blue-700" aria-hidden="true" />
             <span>{labelKiri}</span>
           </span>
           <button
             type="button"
             onClick={() => void salin()}
-            className="inline-flex h-7 items-center gap-1 rounded-[5px] border border-blue-200 bg-blue-50/70 px-2.5 text-[12px] font-medium text-blue-800 hover:bg-blue-100"
+            className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[5px] border border-blue-200 bg-blue-50/70 px-2.5 text-[12px] font-medium text-blue-800 hover:bg-blue-100"
           >
             {tersalin ? (
               <>
@@ -87,7 +87,7 @@ export function BlokKodeSalin({ isi, bahasa }: BlokKodeSalinProps) {
         <button
           type="button"
           onClick={() => void salin()}
-          className="inline-flex h-7 items-center gap-1 rounded-[5px] border border-slate-200 bg-white px-2.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+          className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[5px] border border-slate-200 bg-white px-2.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
         >
           {tersalin ? (
             <>
