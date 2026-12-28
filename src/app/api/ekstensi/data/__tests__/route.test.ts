@@ -140,4 +140,107 @@ describe("GET /api/ekstensi/data", () => {
       targetDeskripsi: "100%",
     });
   });
+
+  it("mendukung parameter ?tw=Tahunan untuk evaluasi akhir tahunan (rentang Jan–Des dan realisasi Tahunan)", async () => {
+    const logGte: string[] = [];
+    const realisasiPeriode: string[] = [];
+    authMock.mockResolvedValue({
+      ok: true,
+      user: { id: "u-1", email: "asn@contoh.go.id" },
+      saldo: 1800,
+      supabase: {
+        from: (tabel: string) => {
+          const buatQueryLacak = (hasil: { data: unknown; error?: unknown }) => {
+            const q: Record<string, unknown> = {
+              select: () => q,
+              eq: (kol: string, val: unknown) => {
+                if (tabel === "realisasi" && kol === "periode") realisasiPeriode.push(String(val));
+                return q;
+              },
+              in: () => q,
+              gte: (kol: string, val: unknown) => {
+                if (tabel === "logs" && kol === "tanggal") logGte.push(String(val));
+                return q;
+              },
+              lte: () => q,
+              neq: () => q,
+              order: () => q,
+              limit: () => q,
+              maybeSingle: async () => hasil,
+              then: (resolve: (v: unknown) => void, reject?: (e: unknown) => void) => Promise.resolve(hasil).then(resolve, reject),
+            };
+            return q;
+          };
+          if (tabel === "rencana_skp") {
+            return buatQueryLacak({ data: [{ id: "ren-2026", tahun: 2026, dokumen: {} }] });
+          }
+          if (tabel === "rhk") {
+            return buatQueryLacak({
+              data: [
+                {
+                  id: "rhk-1",
+                  code: "U-1",
+                  jenis: "Utama",
+                  title: "Perkuliahan RPS",
+                  short_title: "Perkuliahan",
+                  penugasan_dari: [],
+                  indikator: ["Terlaksana 100%"],
+                  indikator_terstruktur: [],
+                  target_deskripsi: "100%",
+                  link_bukti: null,
+                },
+              ],
+            });
+          }
+          if (tabel === "realisasi") {
+            return buatQueryLacak({
+              data: [{ rhk_id: "rhk-1", teks: "Realisasi akhir tahun 2026 lengkap." }],
+            });
+          }
+          if (tabel === "profiles") {
+            return buatQueryLacak({ data: { folder_drive_utama: null } });
+          }
+          return buatQueryLacak({ data: [] });
+        },
+      },
+    });
+
+    const req = new Request("https://jejakkinerja.id/api/ekstensi/data?tahun=2026&tw=Tahunan");
+    const res = await GET(req);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.tw).toBe("Tahunan");
+    expect(realisasiPeriode).toEqual(["Tahunan"]);
+    expect(logGte).toContain("2026-01-01");
+    expect(json.realisasi).toEqual([
+      {
+        rhkId: "rhk-1",
+        rhkCode: "U-1",
+        title: "Perkuliahan RPS",
+        teks: "Realisasi akhir tahun 2026 lengkap.",
+        tautanBukti: null,
+      },
+    ]);
+  });
+
+  it("melakukan fallback ke triwulan hari ini bila ?tw tidak sah", async () => {
+    authMock.mockResolvedValue({
+      ok: true,
+      user: { id: "u-1", email: "asn@contoh.go.id" },
+      saldo: 1500,
+      supabase: {
+        from: (tabel: string) => {
+          if (tabel === "rencana_skp") return buatQuery({ data: [{ id: "ren-2026", tahun: 2026, dokumen: {} }] });
+          if (tabel === "profiles") return buatQuery({ data: { folder_drive_utama: null } });
+          return buatQuery({ data: [] });
+        },
+      },
+    });
+
+    const req = new Request("https://jejakkinerja.id/api/ekstensi/data?tahun=2026&tw=TIDAK_SAH");
+    const res = await GET(req);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(["TW1", "TW2", "TW3", "TW4"]).toContain(json.tw);
+  });
 });

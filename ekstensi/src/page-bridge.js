@@ -75,10 +75,23 @@
       } else if (d.aksi === "select2" && jq && jq(d.selector).length) {
         jq(d.selector).val(d.value || null).trigger("change");
       } else if (d.aksi === "buka_realisasi" && /^\d+$/.test(String(d.hasilKerjaId || ""))) {
-        if (typeof window.form_isi_realisasi === "function") {
-          window.form_isi_realisasi(Number(d.hasilKerjaId));
+        var idReal = String(d.hasilKerjaId);
+        var namaAman = /^form_isi_realisasi(?:_[a-z0-9_]+)?$/i.test(String(d.fnNama || "")) ? String(d.fnNama) : "form_isi_realisasi";
+        if (typeof window[namaAman] === "function") {
+          window[namaAman](Number(idReal));
+        } else if (typeof window.form_isi_realisasi === "function") {
+          window.form_isi_realisasi(Number(idReal));
         } else {
-          var btnReal = document.querySelector("[onclick*='form_isi_realisasi(" + String(d.hasilKerjaId) + ")']");
+          var polaKlik = new RegExp("(?:^|[^a-z0-9_])" + namaAman + "\\(\\s*['\"]?" + idReal + "['\"]?\\s*[,)]", "i");
+          var polaDasar = new RegExp("(?:^|[^a-z0-9_])form_isi_realisasi\\(\\s*['\"]?" + idReal + "['\"]?\\s*[,)]", "i");
+          var semuaKlik = document.querySelectorAll("[onclick]");
+          var btnReal =
+            Array.prototype.find.call(semuaKlik, function (el) {
+              return polaKlik.test(el.getAttribute("onclick") || "");
+            }) ||
+            Array.prototype.find.call(semuaKlik, function (el) {
+              return polaDasar.test(el.getAttribute("onclick") || "");
+            });
           if (btnReal) btnReal.click();
         }
       } else if (d.aksi === "buka_tambah") {
@@ -104,8 +117,21 @@
     var activeEvents = [];
     var calendarEvents = [];
     var deskripsiHtml = null;
+    var realisasiFnSumber = null;
 
     try {
+      var kandidatFn = [];
+      if (/^form_isi_realisasi(?:_[a-z0-9_]+)?$/i.test(String(d.realisasiFnNama || ""))) {
+        kandidatFn.push(String(d.realisasiFnNama));
+      }
+      kandidatFn.push("form_isi_realisasi_akhir", "form_isi_realisasi_tahunan", "form_isi_realisasi");
+      for (var fi = 0; fi < kandidatFn.length; fi++) {
+        var fn = window[kandidatFn[fi]];
+        if (typeof fn === "function") {
+          realisasiFnSumber = String(fn).slice(0, 2000);
+          break;
+        }
+      }
       pasangPendengarKalender();
       if (jq) {
         var cal = jq("#evoCalendar");
@@ -137,6 +163,7 @@
           activeEvents: activeEvents,
           calendarEvents: calendarEvents,
           deskripsiHtml: deskripsiHtml,
+          realisasiFnSumber: realisasiFnSumber,
         },
       }),
     );

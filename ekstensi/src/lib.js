@@ -270,21 +270,96 @@
     return "TW" + Math.ceil(b / 3);
   }
 
-  function tabDariHalaman(pathname) {
+  function adalahHalamanEvaluasi(pathname, teksHalaman) {
     const p = String(pathname || "");
-    if (/evalperiodik/i.test(p)) return "realisasi";
+    const t = String(teksHalaman || "");
+    if (/eval(periodik|akhir|tahunan|final)|evaluasi[-_ ]?(periodik|akhir|tahunan|final)/i.test(p)) return true;
+    if (/\/realisasi[a-z0-9_-]*\/(tahunan|akhir|final)/i.test(p)) return true;
+    return /\b(?:evaluasi\s+(?:kinerja\s+)?(?:periodik|akhir|tahunan|final)|triwulan\s*(?:iv|4)\s*[-–—]?\s*akhir)\b/i.test(t);
+  }
+
+  function tabDariHalaman(pathname, teksHalaman) {
+    const p = String(pathname || "");
+    if (adalahHalamanEvaluasi(p, teksHalaman)) return "realisasi";
     if (/logharian/i.test(p)) return "log";
     if (/\/skp\/pegawai\/skp/i.test(p)) return "rencana";
     return null;
   }
 
-  function twDariHalaman(pathname) {
+  function twDariHalaman(pathname, teksHalaman) {
     const p = String(pathname || "").toLowerCase();
+    // Cek penanda Tahunan/Akhir sebelum tri_empat agar slug seperti tri_empat_akhir tidak terbaca TW4.
+    if (
+      /eval(akhir|tahunan|final)/.test(p) ||
+      /evaluasi[-_]?(akhir|tahunan|final)/.test(p) ||
+      /(?:^|[/_\-?&=.])(akhir|tahunan|final)(?:$|[/_\-?&=.])/.test(p) ||
+      p.includes("tri_empat_akhir") ||
+      p.includes("tri_akhir")
+    ) {
+      return "Tahunan";
+    }
     if (p.includes("tri_satu")) return "TW1";
     if (p.includes("tri_dua")) return "TW2";
     if (p.includes("tri_tiga")) return "TW3";
     if (p.includes("tri_empat")) return "TW4";
+    const t = String(teksHalaman || "");
+    if (/\b(?:evaluasi\s+(?:kinerja\s+)?(?:akhir|tahunan|final)|triwulan\s*(?:iv|4)\s*[-–—]?\s*akhir|periode\s*(?:akhir|tahunan|final))\b/i.test(t)) {
+      return "Tahunan";
+    }
     return null;
+  }
+
+  /** Susun daftar kandidat URL AJAX detail realisasi OSDM (hanya same-origin di bawah /skp/). */
+  function kandidatUrlDetailRealisasi({ origin, pathname, hasilKerjaId, sumberFn }) {
+    const id = String(hasilKerjaId || "").trim();
+    const orig = String(origin || "").trim().replace(/\/+$/, "");
+    if (!/^https?:\/\//i.test(orig) || !/^\d+$/.test(id)) return [];
+    const pathStr = String(pathname || "");
+    const mCtrl = /\/skp\/pegawai\/([a-z0-9_-]+)/i.exec(pathStr);
+    const controller = mCtrl ? mCtrl[1] : null;
+    const prefixAman = `${orig}/skp/`;
+    const hasil = [];
+    const tambah = (urlRaw) => {
+      if (!urlRaw) return;
+      let u;
+      try {
+        u = new URL(urlRaw, orig);
+      } catch {
+        return;
+      }
+      if (!u.href.startsWith(prefixAman)) return;
+      if (!u.searchParams.has("hasil_kerja_id")) u.searchParams.set("hasil_kerja_id", id);
+      if (!hasil.includes(u.href)) hasil.push(u.href);
+    };
+
+    const fnStr = String(sumberFn || "");
+    if (fnStr) {
+      const mUrl = /(['"`])((?:https?:\/\/[^'"`\s]+)?(?:\/skp\/pegawai\/)?[a-z0-9_/-]*get_realisasi[a-z0-9_/-]*(?:\?[^'"`\s]*)?)\1/i.exec(fnStr);
+      if (mUrl && mUrl[2]) {
+        const raw = mUrl[2];
+        if (/^https?:\/\//i.test(raw) || raw.startsWith("/")) {
+          tambah(raw);
+        } else if (controller) {
+          tambah(`${orig}/skp/pegawai/${controller}/${raw}`);
+        }
+      }
+    }
+
+    if (controller && controller.toLowerCase() !== "evalperiodik") {
+      if (controller.toLowerCase() === "realisasikualitatif") {
+        tambah(`${orig}/skp/pegawai/realisasiKualitatif/get_realisasi_tahunan_ajax?hasil_kerja_id=${encodeURIComponent(id)}`);
+      }
+      tambah(`${orig}/skp/pegawai/${controller}/get_realisasi_akhir_ajax?hasil_kerja_id=${encodeURIComponent(id)}`);
+      tambah(`${orig}/skp/pegawai/${controller}/get_realisasi_tahunan_ajax?hasil_kerja_id=${encodeURIComponent(id)}`);
+      tambah(`${orig}/skp/pegawai/${controller}/get_realisasi_periodik_ajax?hasil_kerja_id=${encodeURIComponent(id)}`);
+      tambah(`${orig}/skp/pegawai/${controller}/get_realisasi_ajax?hasil_kerja_id=${encodeURIComponent(id)}`);
+    } else if (twDariHalaman(pathStr) === "Tahunan") {
+      tambah(`${orig}/skp/pegawai/evalperiodik/get_realisasi_akhir_ajax?hasil_kerja_id=${encodeURIComponent(id)}`);
+      tambah(`${orig}/skp/pegawai/evalperiodik/get_realisasi_tahunan_ajax?hasil_kerja_id=${encodeURIComponent(id)}`);
+    }
+
+    tambah(`${orig}/skp/pegawai/evalperiodik/get_realisasi_periodik_ajax?hasil_kerja_id=${encodeURIComponent(id)}`);
+    return hasil;
   }
 
   /** Cocokkan teks opsi dropdown portal kembali ke objek RHK Jejak Kinerja (prioritaskan label optgroup bila ada). */
@@ -611,10 +686,12 @@
         }
 
         let hasilKerjaId = null;
+        let aksiRealisasi = null;
         for (const c of cells) {
-          const m = /form_isi_realisasi\(['"]?(\d+)['"]?\)/.exec(String(c.onclick || ""));
+          const m = /(form_isi_realisasi(?:_[a-z0-9_]+)?)\(\s*['"]?(\d+)['"]?/i.exec(String(c.onclick || ""));
           if (m) {
-            hasilKerjaId = m[1];
+            aksiRealisasi = m[1];
+            hasilKerjaId = m[2];
             break;
           }
         }
@@ -629,6 +706,7 @@
           realisasiText,
           linkBukti,
           hasilKerjaId,
+          aksiRealisasi,
         };
         hasil.push(kini);
         continue;
@@ -661,7 +739,7 @@
       const tgl = normalisasiTanggal(ev?.date);
       if (!tgl) return false;
       if (tahun && Number(tgl.slice(0, 4)) !== Number(tahun)) return false;
-      if (tw && twDari(tgl) !== tw) return false;
+      if (tw && tw !== "Tahunan" && twDari(tgl) !== tw) return false;
       return true;
     });
     const portalTw = saringEventKalender(eventsTahunTw, acuanLogs);
@@ -818,6 +896,7 @@
         portalCode: p.code,
         portalTitle: p.title,
         hasilKerjaId: p.hasilKerjaId || null,
+        aksiRealisasi: p.aksiRealisasi || null,
         rhkId: rhk ? rhk.id : null,
         rhkCode: rhk ? rhk.code : null,
         teksPortal,
@@ -840,6 +919,7 @@
         portalCode: null,
         portalTitle: r.title,
         hasilKerjaId: null,
+        aksiRealisasi: null,
         rhkId: r.id,
         rhkCode: r.code,
         teksPortal: "",
@@ -1603,8 +1683,10 @@
     htmlKeTeks,
     normalisasiTanggal,
     twDari,
+    adalahHalamanEvaluasi,
     tabDariHalaman,
     twDariHalaman,
+    kandidatUrlDetailRealisasi,
     samaAktivitas,
     cariDuplikatLog,
     bandingkanLog,

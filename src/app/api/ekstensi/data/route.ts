@@ -2,9 +2,8 @@ import { NextResponse } from "next/server";
 import { autentikasiEkstensi } from "@/lib/ekstensi";
 import { ambilSlotRateLimit, BATAS_EKSTENSI_RINGAN } from "@/lib/rate-limit";
 import { tautanBukti } from "@/lib/bukti";
-import { hariIniJakarta, rentangPeriode, triwulanDari } from "@/lib/periode";
+import { hariIniJakarta, PERIODE, rentangPeriode, triwulanDari, type Periode } from "@/lib/periode";
 import { pilihTahun } from "@/lib/tahun";
-import { DAFTAR_TW, type TW } from "@/lib/pohon";
 
 // Data untuk ekstensi: RHK aktif, log terlaksana satu triwulan, dan realisasi tersimpan triwulan itu.
 // Log terjadwal (setelah hari ini) tidak dikirim: log harian di portal diisi setelah kegiatan terlaksana.
@@ -67,7 +66,7 @@ export async function GET(request: Request) {
   const sp = new URL(request.url).searchParams;
   const hariIni = hariIniJakarta();
   const twParam = sp.get("tw");
-  const tw: TW = (DAFTAR_TW as string[]).includes(twParam ?? "") ? (twParam as TW) : triwulanDari(hariIni);
+  const tw: Periode = (PERIODE as readonly string[]).includes(twParam ?? "") ? (twParam as Periode) : triwulanDari(hariIni);
 
   const tahunRaw = sp.get("tahun")?.trim() ?? "";
   const tahunNum = /^\d{4}$/.test(tahunRaw) ? Number(tahunRaw) : NaN;

@@ -32,9 +32,9 @@ Popup terbuka ketika Anda mengklik ikon **Jejak Kinerja** di sudut kanan atas br
 
 Seluruh fitur pengisian formulir, perbandingan, dan impor dari portal OSDM berada di panel mengambang pada halaman `osdm.kemdiktisaintek.go.id/skp`. Klik tombol **Jejak Kinerja** di pojok kanan bawah halaman OSDM atau tekan `Alt+S` untuk membuka panel. Di bagian atas panel tersedia beberapa kontrol utama:
 
-- **Tiga tab halaman**: **Rencana** (aktif otomatis di `/skp/pegawai/skp`), **Log harian** (aktif di `/skp/pegawai/logharian/cal`), dan **Realisasi** (aktif di `/skp/pegawai/evalperiodik`).
+- **Tiga tab halaman**: **Rencana** (aktif otomatis di `/skp/pegawai/skp`), **Log harian** (aktif di `/skp/pegawai/logharian/cal`), dan **Realisasi** (aktif di `/skp/pegawai/evalperiodik` serta `/skp/pegawai/realisasi/tahunan` atau `/skp/pegawai/realisasikualitatif/tahunan`).
 - **Perbesar / Perkecil**: membuka **Jendela Besar** agar perbandingan data tampil lega berdampingan. Tekan `Esc` atau klik `×` untuk kembali ke panel ringkas.
-- **Pemilih triwulan**: mengganti periode aktif antara `TW1` hingga `TW4`.
+- **Pemilih periode**: mengganti periode aktif antara `TW1` sampai `TW4` dan `Tahunan` (untuk evaluasi akhir tahun).
 - **Muat Data**: ikon panah melingkar di kanan atas panel ringkas (berlabel **Muat Data** di Jendela Besar) untuk memuat ulang data terbaru dari server Jejak Kinerja tanpa mengubah isi portal OSDM.
 - **Petunjuk tombol otomatis**: arahkan kursor ke tombol utama di panel untuk melihat penjelasan singkat fungsi tombol sebelum menekannya.
 
@@ -104,19 +104,21 @@ Ikuti langkah berikut saat ingin menarik banyak catatan dari kalender OSDM sekal
 
 > Log berstatus **Baru** disimpan sebagai catatan baru, sedangkan log berstatus **Sudah ada** yang sengaja Anda centang akan diperbarui di Jejak Kinerja: seluruh 8 kolom diperbarui jika detail utuh sudah diambil, atau hanya tanggal, aktivitas, deskripsi, dan RHK jika detail utuh belum diambil.
 
-## Tab Realisasi: menyinkronkan Evaluasi Periodik
+## Tab Realisasi: menyinkronkan Evaluasi Periodik dan Evaluasi Akhir
 
-Tab **Realisasi** bekerja di halaman **Evaluasi Periodik** (`/skp/pegawai/evalperiodik/...`) untuk menyelaraskan narasi realisasi dan tautan bukti dukung per triwulan antara Jejak Kinerja dan OSDM.
+Tab **Realisasi** bekerja di halaman **Evaluasi Periodik** (`/skp/pegawai/evalperiodik/...`) dan halaman **Evaluasi Akhir SKP** (`/skp/pegawai/realisasi/tahunan`, yang diarahkan ke `/skp/pegawai/realisasikualitatif/tahunan` untuk SKP kualitatif) untuk menyelaraskan narasi realisasi serta tautan bukti dukung per triwulan maupun tahunan antara Jejak Kinerja dan OSDM.
+
+Saat Anda membuka halaman evaluasi akhir tahun di OSDM, ekstensi mengenali periode `Tahunan` secara otomatis dari URL maupun judul halaman (dengan tetap mengabaikan teks menu bilah samping). Anda juga dapat mengganti periode ke `Tahunan` secara manual lewat pemilih periode di bagian atas panel.
 
 ### Panel ringkas Realisasi
 
-Panel ringkas terdiri dari tiga bagian: kotak deteksi formulir modal realisasi yang sedang terbuka di OSDM (menampilkan tombol **Isi realisasi**, **Impor realisasi ini ke Jejak Kinerja**, atau **Perbarui dari portal**), kartu **Status Sinkron Jejak Kinerja ↔ OSDM** (dilengkapi tombol **Impor Realisasi [TW] dari OSDM** dan **Tambah [N] RHK baru** bila ada RHK di tabel OSDM yang belum tercatat), serta daftar realisasi tersimpan dengan tombol **Salin teks**.
+Panel ringkas terdiri dari tiga bagian: kotak deteksi formulir modal realisasi yang sedang terbuka di OSDM (menampilkan tombol **Isi realisasi**, **Impor realisasi ini ke Jejak Kinerja**, atau **Perbarui dari portal**), kartu **Status Sinkron Jejak Kinerja ↔ OSDM** (dilengkapi tombol **Impor Realisasi [Periode] dari OSDM** dan **Tambah [N] RHK baru** bila ada RHK di tabel OSDM yang belum tercatat), serta daftar realisasi tersimpan dengan tombol **Salin teks**.
 
 ### Jendela Besar Realisasi
 
-Klik **Perbesar** di kanan atas panel untuk membandingkan realisasi seluruh RHK pada triwulan aktif secara berdampingan. Saringan di kiri atas membantu Anda memfokuskan daftar ke `Semua`, `Beda / Perlu aksi`, `Hanya di OSDM`, atau `Hanya di Jejak Kinerja`.
+Klik **Perbesar** di kanan atas panel untuk membandingkan realisasi seluruh RHK pada periode aktif secara berdampingan. Saringan di kiri atas membantu Anda memfokuskan daftar ke `Semua`, `Beda / Perlu aksi`, `Hanya di OSDM`, atau `Hanya di Jejak Kinerja`.
 
-Gunakan tombol **Ambil teks utuh OSDM** untuk membaca narasi realisasi lengkap dan tautan bukti langsung dari tiap modal RHK di OSDM karena tabel evaluasi periodik terkadang hanya menampilkan ringkasan. Jika tabel evaluasi OSDM memuat RHK triwulan yang belum tercatat di Jejak Kinerja, tekan **Tambah [N] RHK baru** untuk melengkapinya tanpa menghapus RHK yang sudah ada. Untuk menyalin seluruh narasi dan tautan bukti satu triwulan sekaligus dari tabel OSDM ke Jejak Kinerja, gunakan **Impor Realisasi [TW] dari OSDM**.
+Gunakan tombol **Ambil teks utuh OSDM** untuk membaca narasi realisasi lengkap dan tautan bukti langsung dari tiap modal RHK di OSDM karena tabel evaluasi terkadang hanya menampilkan ringkasan. Jika tabel evaluasi OSDM memuat RHK yang belum tercatat di Jejak Kinerja, tekan **Tambah [N] RHK baru** untuk melengkapinya tanpa menghapus RHK yang sudah ada. Untuk menyalin seluruh narasi dan tautan bukti satu periode sekaligus dari tabel OSDM ke Jejak Kinerja, gunakan **Impor Realisasi [Periode] dari OSDM**.
 
 Pada setiap kartu RHK, Anda dapat mencentang bidang **Narasi** dan **Link Bukti**, lalu memilih arah sinkronisasi lewat **Simpan ke Jejak Kinerja**, **Isi ke OSDM**, atau **Tambah RHK ke Jejak Kinerja**.
 

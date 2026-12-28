@@ -20,8 +20,15 @@ type Lib = {
   htmlKeTeks: (h: string) => string;
   normalisasiTanggal: (s: string) => string | null;
   twDari: (t: string) => string;
-  tabDariHalaman: (p: string) => string | null;
-  twDariHalaman: (p: string) => string | null;
+  adalahHalamanEvaluasi: (p: string, teksHalaman?: string) => boolean;
+  tabDariHalaman: (p: string, teksHalaman?: string) => string | null;
+  twDariHalaman: (p: string, teksHalaman?: string) => string | null;
+  kandidatUrlDetailRealisasi: (arg: {
+    origin: string;
+    pathname: string;
+    hasilKerjaId: string;
+    sumberFn?: string;
+  }) => string[];
   bandingkanLog: (
     logJk: Record<string, unknown>,
     formPortal: Record<string, unknown>,
@@ -34,7 +41,17 @@ type Lib = {
   ) => { portalId: string | null; tanggal: string; namaAktivitas: string; deskripsi: string; isHoliday: boolean; sudahAda: boolean; duplikatId: string | null }[];
   ekstrakRhkDanRealisasiDariBaris: (
     rows: { cells: { text: string; liTexts?: string[]; links?: string[]; onclick?: string }[] }[],
-  ) => { code: string; jenis: string; title: string; penugasanDari: string[]; indikator: string[]; realisasiText: string; linkBukti: string | null; hasilKerjaId: string | null }[];
+  ) => {
+    code: string;
+    jenis: string;
+    title: string;
+    penugasanDari: string[];
+    indikator: string[];
+    realisasiText: string;
+    linkBukti: string | null;
+    hasilKerjaId: string | null;
+    aksiRealisasi: string | null;
+  }[];
   statusSinkronLog: (arg: {
     logsTw: { diinputPortalAt: string | null; tanggal: string; namaAktivitas: string }[];
     logRingkasTahun?: { tanggal: string; namaAktivitas: string }[];
@@ -51,6 +68,7 @@ type Lib = {
       portalCode: string | null;
       portalTitle: string;
       hasilKerjaId: string | null;
+      aksiRealisasi: string | null;
       rhkId: string | null;
       rhkCode: string | null;
       teksPortal: string;
@@ -1062,5 +1080,95 @@ describe("parser dan sinkronisasi Rencana SKP OSDM (Tahap 1)", () => {
     expect(fmtLog.sesuai).toBe(false);
     expect(fmtLog.peringatan.some((p) => p.kode === "huruf_besar_semua")).toBe(true);
     expect(fmtLog.peringatan.some((p) => p.bidang === "RHK")).toBe(true);
+  });
+
+  it("mendukung deteksi Evaluasi Akhir Tahunan, slug tri_empat_akhir, dan aksi realisasi adaptif", () => {
+    expect(L.adalahHalamanEvaluasi("/skp/pegawai/evalakhir/index")).toBe(true);
+    expect(L.adalahHalamanEvaluasi("/skp/pegawai/evaltahunan/index")).toBe(true);
+    expect(L.adalahHalamanEvaluasi("/skp/pegawai/realisasi/tahunan")).toBe(true);
+    expect(L.adalahHalamanEvaluasi("/skp/pegawai/realisasikualitatif/tahunan")).toBe(true);
+    expect(L.adalahHalamanEvaluasi("/skp/pegawai/realisasikuantitatif/tahunan")).toBe(true);
+    expect(L.adalahHalamanEvaluasi("/skp/pegawai/logharian/cal", "Log Harian")).toBe(false);
+
+    expect(L.tabDariHalaman("/skp/pegawai/evalakhir/index")).toBe("realisasi");
+    expect(L.tabDariHalaman("/skp/pegawai/evaltahunan/index")).toBe("realisasi");
+    expect(L.tabDariHalaman("/skp/pegawai/realisasi/tahunan")).toBe("realisasi");
+    expect(L.tabDariHalaman("/skp/pegawai/realisasikualitatif/tahunan")).toBe("realisasi");
+    expect(L.tabDariHalaman("/skp/pegawai/index", "TRIWULAN IV-AKHIR")).toBe("realisasi");
+    expect(L.tabDariHalaman("/skp/pegawai/index", "Evaluasi Akhir SKP")).toBe("realisasi");
+
+    expect(L.twDariHalaman("/skp/pegawai/evalakhir/index")).toBe("Tahunan");
+    expect(L.twDariHalaman("/skp/pegawai/evaltahunan/index")).toBe("Tahunan");
+    expect(L.twDariHalaman("/skp/pegawai/realisasi/tahunan")).toBe("Tahunan");
+    expect(L.twDariHalaman("/skp/pegawai/realisasikualitatif/tahunan")).toBe("Tahunan");
+    expect(L.twDariHalaman("/skp/pegawai/evalperiodik/akhir")).toBe("Tahunan");
+    expect(L.twDariHalaman("/skp/pegawai/evalperiodik/tahunan")).toBe("Tahunan");
+    expect(L.twDariHalaman("/skp/pegawai/evalperiodik/final")).toBe("Tahunan");
+    expect(L.twDariHalaman("/skp/pegawai/evalperiodik/tri_empat_akhir")).toBe("Tahunan");
+    expect(L.twDariHalaman("/skp/pegawai/evalperiodik/index", "Evaluasi Kinerja Tahunan (Akhir)")).toBe("Tahunan");
+    expect(L.twDariHalaman("/skp/pegawai/evalperiodik/index", "Evaluasi Akhir SKP")).toBe("Tahunan");
+    expect(L.twDariHalaman("/skp/pegawai/evalperiodik/index", "TRIWULAN IV-AKHIR")).toBe("Tahunan");
+    expect(L.twDariHalaman("/skp/pegawai/evalperiodik/tri_empat")).toBe("TW4");
+    expect(L.twDariHalaman("/skp/pegawai/evalperiodik/index", "Evaluasi Periodik")).toBeNull();
+
+    const syncTahunan = L.statusSinkronLog({
+      logsTw: [{ diinputPortalAt: "2026-01-10T00:00:00Z", tanggal: "2026-01-10", namaAktivitas: "Rapat awal" }],
+      calendarEvents: [
+        { id: "kerja_1", name: "Rapat awal", description: "Rapat awal tahun", date: "2026-01-10", type: "event" },
+        { id: "kerja_2", name: "Laporan akhir", description: "Laporan akhir tahun", date: "2026-12-20", type: "event" },
+      ],
+      tw: "Tahunan",
+      tahun: 2026,
+    });
+    expect(syncTahunan.totalPortalTw).toBe(2);
+    expect(syncTahunan.adaDiDbPortal).toBe(1);
+    expect(syncTahunan.belumDiDbPortal).toBe(1);
+
+    const hasilBaris = L.ekstrakRhkDanRealisasiDariBaris([
+      {
+        cells: [
+          { text: "1." },
+          { text: "Terlaksananya penelitian tahunan (Penugasan dari Dekan)" },
+          { text: "Realisasi: 2 artikel" },
+          { text: "", onclick: "form_isi_realisasi_akhir(42)" },
+        ],
+      },
+    ]);
+    expect(hasilBaris[0].hasilKerjaId).toBe("42");
+    expect(hasilBaris[0].aksiRealisasi).toBe("form_isi_realisasi_akhir");
+
+    const syncReal = L.statusSinkronRealisasi({
+      portalItems: hasilBaris,
+      daftarRhk: [{ id: "r1", code: "U-1", title: "Terlaksananya penelitian tahunan" }],
+      realisasiDb: [],
+    });
+    expect(syncReal.items[0].aksiRealisasi).toBe("form_isi_realisasi_akhir");
+    expect(syncReal.items[0].hasilKerjaId).toBe("42");
+
+    const urlsDariSumber = L.kandidatUrlDetailRealisasi({
+      origin: "https://osdm.kemdiktisaintek.go.id",
+      pathname: "/skp/pegawai/realisasikualitatif/tahunan",
+      hasilKerjaId: "42",
+      sumberFn: 'function form_isi_realisasi(id) { $.ajax({ url: "/skp/pegawai/realisasiKualitatif/get_realisasi_tahunan_ajax", type: "get", data: {hasil_kerja_id: id} }); }',
+    });
+    expect(urlsDariSumber[0]).toBe("https://osdm.kemdiktisaintek.go.id/skp/pegawai/realisasiKualitatif/get_realisasi_tahunan_ajax?hasil_kerja_id=42");
+    expect(urlsDariSumber).toContain("https://osdm.kemdiktisaintek.go.id/skp/pegawai/evalperiodik/get_realisasi_periodik_ajax?hasil_kerja_id=42");
+    expect(new Set(urlsDariSumber).size).toBe(urlsDariSumber.length);
+
+    const urlsFallbackKualitatif = L.kandidatUrlDetailRealisasi({
+      origin: "https://osdm.kemdiktisaintek.go.id",
+      pathname: "/skp/pegawai/realisasikualitatif/tahunan",
+      hasilKerjaId: "42",
+    });
+    expect(urlsFallbackKualitatif[0]).toBe("https://osdm.kemdiktisaintek.go.id/skp/pegawai/realisasiKualitatif/get_realisasi_tahunan_ajax?hasil_kerja_id=42");
+
+    const urlsLintasOrigin = L.kandidatUrlDetailRealisasi({
+      origin: "https://osdm.kemdiktisaintek.go.id",
+      pathname: "/skp/pegawai/evalakhir/index",
+      hasilKerjaId: "42",
+      sumberFn: "$.get('https://evil.example/skp/pegawai/get_realisasi_ajax')",
+    });
+    expect(urlsLintasOrigin.some((u) => u.includes("evil.example"))).toBe(false);
+    expect(L.kandidatUrlDetailRealisasi({ origin: "https://osdm.kemdiktisaintek.go.id", pathname: "/skp/pegawai/evalakhir/index", hasilKerjaId: "bukan-angka" })).toEqual([]);
   });
 });

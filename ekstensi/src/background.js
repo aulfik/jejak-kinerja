@@ -182,7 +182,8 @@ const aksi = {
     const qs = params.toString();
     const r = await api(`/api/ekstensi/data${qs ? `?${qs}` : ""}`);
     // Keluar bisa terjadi saat permintaan masih berjalan; jangan menulis cache setelah sesi dihapus.
-    if (r.ok && (await baca("sesi"))) {
+    // Jangan cache respons fallback bila server lama mengembalikan periode berbeda (mis. meminta Tahunan tetapi dibalas TW4).
+    if (r.ok && (await baca("sesi")) && (!tw || r.data?.tw === tw)) {
       await chrome.storage.local.set({
         cache: { kunci, tw: r.data.tw, tahun: r.data.tahun, waktu: Date.now(), data: r.data },
       });

@@ -154,6 +154,94 @@
   padding: 0 6px;
 }
 
+.pilih-periode {
+  position: relative;
+}
+
+.tombol-periode {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 7px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--jk-text-strong);
+  background: var(--jk-bg-surface);
+  border: 1px solid var(--jk-border-cell);
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+
+.tombol-periode:hover {
+  background: var(--jk-bg-hover);
+}
+
+.tombol-periode:focus-visible {
+  outline: none;
+  border-color: var(--jk-blue);
+  box-shadow: 0 0 0 1px var(--jk-blue), 0 0 0 3px rgba(35, 131, 226, 0.15);
+}
+
+.ikon-panah-periode {
+  transition: transform 140ms ease;
+}
+
+.tombol-periode[aria-expanded="true"] .ikon-panah-periode {
+  transform: rotate(180deg);
+}
+
+.menu-periode {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 40;
+  min-width: 136px;
+  padding: 4px;
+  border-radius: 8px;
+  border: 1px solid var(--jk-border-strong);
+  background: var(--jk-bg-modal);
+  box-shadow: var(--jk-shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.opsi-periode {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--jk-text);
+  font-family: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.opsi-periode:hover {
+  background: var(--jk-bg-hover);
+}
+
+.opsi-periode:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--jk-ring);
+}
+
+.opsi-periode[aria-selected="true"] {
+  background: var(--jk-blue-bg);
+  color: var(--jk-blue-text);
+  font-weight: 600;
+}
+
 /* Badan scrollable + toast sticky */
 .badan-panel {
   flex: 1;

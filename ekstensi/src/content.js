@@ -15,14 +15,15 @@
     appUrl: "",
     userId: null,
     data: null,
-    tw: L.twDariHalaman(location.pathname),
+    tw: L.twDariHalaman(location.pathname + location.search),
     idx: 0,
     targetTanggal: null,
     lewatiSudah: true,
-    tab: L.tabDariHalaman(location.pathname) || "log",
+    tab: L.tabDariHalaman(location.pathname + location.search) || "log",
     tabManual: false,
     twManual: false,
     panelBuka: false,
+    periodeBuka: false,
     sinkronBuka: false,
     konfirmasi: null, // { logId } setelah formulir yang diisi ditutup
     portal: {
@@ -95,6 +96,8 @@
     <section class="panel" id="panel" hidden aria-label="Panel Jejak Kinerja"></section>
     <div class="jk-tooltip" id="jk-tooltip" role="tooltip" hidden></div>`;
   document.documentElement.appendChild(host);
+  // Cegah focus trap Bootstrap 4 (focusin.bs.modal) merebut fokus dari <select>/<input> di dalam panel ekstensi.
+  host.addEventListener("focusin", (e) => e.stopPropagation());
   const panel = akar.getElementById("panel");
   const pemicu = akar.getElementById("pemicu");
   const pemicuTitik = akar.getElementById("pemicu-titik");
@@ -126,6 +129,7 @@
 
   function setJendelaBesar(besar) {
     keadaan.jendelaBesar = Boolean(besar);
+    keadaan.periodeBuka = false;
     panel.classList.toggle("besar", keadaan.jendelaBesar);
     latarBesar.hidden = !(keadaan.panelBuka && keadaan.jendelaBesar);
     gambar();
@@ -135,6 +139,7 @@
   function setPanel(buka) {
     if (!buka) sembunyikanTooltip();
     keadaan.panelBuka = buka;
+    keadaan.periodeBuka = false;
     panel.hidden = !buka;
     latarBesar.hidden = !(buka && keadaan.jendelaBesar);
     pemicu.setAttribute("aria-expanded", String(buka));
@@ -385,6 +390,11 @@
     const durSelect = document.querySelector("#pilih_posisi_durasi");
     const durTeks = durSelect?.selectedOptions?.[0]?.textContent?.replace(/\s+/g, " ").trim() || "";
     const periodePortal = durTeks && !/pilih\s+durasi/i.test(durTeks) ? durTeks : null;
+    const judulPortal = judulHalamanPortal();
+    const lokasiPortal = location.pathname + location.search;
+    const twPortal = L.twDariHalaman(lokasiPortal, judulPortal);
+    const tabPortal = L.tabDariHalaman(lokasiPortal, judulPortal);
+    const dariHalamanEvaluasi = L.adalahHalamanEvaluasi(lokasiPortal, judulPortal);
 
     let rencana = null;
     if (tabelHasilKerja) {
@@ -399,7 +409,7 @@
           tahun: tahunPortal,
           periode: periodePortal,
           pendekatan: hasilRencana.pendekatan || pendekatan,
-          dariEvalPeriodik: /evalperiodik/i.test(location.pathname),
+          dariEvalPeriodik: dariHalamanEvaluasi,
           pegawai: identitas.pegawai,
           pejabatPenilai: identitas.pejabatPenilai,
           rhk: hasilRencana.rhk,
@@ -415,6 +425,8 @@
       pejabatPenilai: identitas.pejabatPenilai,
       tahunPortal,
       periodePortal,
+      twPortal,
+      tabPortal,
       rencana,
     };
   }
@@ -480,7 +492,7 @@
   // ---------- Render Panel ----------
   function perbaruiTitikPemicu() {
     if (!pemicuTitik) return;
-    pemicuTitik.hidden = !Boolean(keadaan.portal.form || modalTerbuka("#modalRealisasi"));
+    pemicuTitik.hidden = !Boolean(keadaan.portal.form || modalRealisasiTerbuka());
   }
 
   function gambar() {
@@ -643,8 +655,11 @@
   function gambarSiap() {
     if (keadaan.peringatanImpor) return { nav: "", isi: gambarPeringatanImpor() };
     const d = keadaan.data;
-    const twPilihan = ["TW1", "TW2", "TW3", "TW4"]
-      .map((t) => `<option value="${esc(t)}" ${t === d.tw ? "selected" : ""}>${esc(t)} ${esc(d.tahun)}</option>`)
+    const opsiPeriode = ["TW1", "TW2", "TW3", "TW4", "Tahunan"]
+      .map(
+        (t) =>
+          `<button type="button" class="opsi-periode" role="option" aria-selected="${t === d.tw}" data-aksi="pilih-periode" data-tw="${esc(t)}"><span>${esc(t)} ${esc(d.tahun)}</span>${t === d.tw ? '<span aria-hidden="true">✓</span>' : ""}</button>`,
+      )
       .join("");
     const nav = `<div class="bilah-kendali">
       <div class="jk-tabs" role="tablist">
@@ -653,7 +668,13 @@
         <button type="button" class="jk-tab" role="tab" aria-selected="${keadaan.tab === "realisasi"}" data-aksi="tab" data-tab="realisasi">Realisasi</button>
       </div>
       <div class="kendali-kanan">
-        <select class="jk-select" data-aksi="tw" aria-label="Pilih triwulan">${twPilihan}</select>
+        <div class="pilih-periode">
+          <button type="button" class="tombol-periode" data-aksi="toggle-periode" aria-label="Pilih periode" aria-haspopup="listbox" aria-expanded="${keadaan.periodeBuka}">
+            <span>${esc(d.tw)} ${esc(d.tahun)}</span>
+            <svg class="ikon-panah-periode" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          ${keadaan.periodeBuka ? `<div class="menu-periode" role="listbox" aria-label="Daftar periode">${opsiPeriode}</div>` : ""}
+        </div>
         <button type="button" class="jk-btn jk-btn-white jk-btn-xs ${keadaan.jendelaBesar ? "" : "jk-btn-icon xs"}" data-aksi="muat-ulang" aria-label="Muat Data" ${tipAttr("Muat ulang data terbaru dari server Jejak Kinerja (tidak mengubah data portal)")}>${IKON_SINKRON}${keadaan.jendelaBesar ? "<span>Muat Data</span>" : ""}</button>
       </div>
     </div>`;
@@ -760,7 +781,7 @@
     const daftarJk = logs();
     const eventsTwMentah = allEvents.filter((ev) => {
       const tgl = L.normalisasiTanggal(ev?.date);
-      return Boolean(tgl && L.twDari(tgl) === d.tw && tgl.startsWith(String(d.tahun)));
+      return Boolean(tgl && (d.tw === "Tahunan" || L.twDari(tgl) === d.tw) && tgl.startsWith(String(d.tahun)));
     });
     const evTw = L.saringEventKalender(eventsTwMentah, logRingkas());
     const evBelumDiJk = evTw.filter((ev) => !ev.sudahAda);
@@ -1049,8 +1070,12 @@
     return keadaan.realKolom[rhkKey] || { teks: true, linkBukti: true };
   }
 
+  function kunciRealDetail(hasilKerjaId) {
+    return `${location.pathname}|${hasilKerjaId}`;
+  }
+
   function gabungRealisasiDenganDetail(item) {
-    const det = item.hasilKerjaId ? keadaan.realDetailCache[item.hasilKerjaId] : null;
+    const det = item.hasilKerjaId ? keadaan.realDetailCache[kunciRealDetail(item.hasilKerjaId)] : null;
     if (!det) return item;
     const teksPortal = det.teksRaw !== undefined ? det.teksRaw : item.teksPortal;
     const linkPortal = det.linkBukti !== undefined ? det.linkBukti : item.linkPortal;
@@ -1070,7 +1095,7 @@
     const { tabelRhk } = keadaan.portal;
     const resSinkron = L.statusSinkronRealisasi({ portalItems: tabelRhk, daftarRhk: d.rhk, realisasiDb: d.realisasi });
     const semua = resSinkron.items.map(gabungRealisasiDenganDetail);
-    const perluDetail = semua.filter((x) => x.hasilKerjaId && !keadaan.realDetailCache[x.hasilKerjaId]);
+    const perluDetail = semua.filter((x) => x.hasilKerjaId && !keadaan.realDetailCache[kunciRealDetail(x.hasilKerjaId)]);
     const belumAdaDb = tabelRhk.filter((p) => !L.cocokkanRhkRealisasi(p.title, d.rhk));
 
     const tersaring = semua.filter((x) => {
@@ -1167,9 +1192,9 @@
         ${belumAdaDb.length ? `<button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="tambah-rhk-gabung" ${tipAttr("Tambahkan RHK OSDM yang belum tercatat ke Rencana SKP Jejak Kinerja", keadaan.sedangImpor)} ${keadaan.sedangImpor ? "disabled" : ""}>Tambah ${belumAdaDb.length} RHK baru</button>` : ""}
         ${tabelRhk.length ? `<button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="impor-rhk" ${tipAttr("Ganti Rencana SKP aktif dengan daftar RHK yang terbaca di tabel OSDM")}>Impor RHK dari tabel OSDM</button>` : ""}
       </div>
-      <button type="button" class="jk-btn jk-btn-blue jk-btn-xs" data-aksi="impor-realisasi-tabel" ${tipAttr("Salin narasi realisasi dan tautan bukti triwulan aktif dari tabel OSDM ke Jejak Kinerja", !tabelRhk.length)} ${!tabelRhk.length ? "disabled" : ""}>Impor Realisasi ${esc(d.tw)} dari OSDM</button>
+      <button type="button" class="jk-btn jk-btn-blue jk-btn-xs" data-aksi="impor-realisasi-tabel" ${tipAttr("Salin narasi realisasi dan tautan bukti periode aktif dari tabel OSDM ke Jejak Kinerja", !tabelRhk.length)} ${!tabelRhk.length ? "disabled" : ""}>Impor Realisasi ${esc(d.tw)} dari OSDM</button>
     </div>
-    ${!tabelRhk.length ? `<div class="jk-callout jk-callout-yellow"><div class="jk-callout-isi">Buka halaman Evaluasi Periodik (<code>/skp/pegawai/evalperiodik/...</code>) agar tabel RHK &amp; Realisasi OSDM terbaca untuk dibandingkan.</div></div>` : ""}
+    ${!tabelRhk.length ? `<div class="jk-callout jk-callout-yellow"><div class="jk-callout-isi">Buka halaman Evaluasi Periodik atau Evaluasi Akhir (<code>/skp/pegawai/evalperiodik/...</code> atau <code>/skp/pegawai/realisasi/tahunan</code>) agar tabel RHK &amp; Realisasi OSDM terbaca untuk dibandingkan.</div></div>` : ""}
     ${barisHtml}`;
   }
 
@@ -1500,7 +1525,7 @@
           <strong class="judul-blok">Status Sinkron Jejak Kinerja ↔ OSDM</strong>
           <span class="jk-tag jk-tag-gray">${d.realisasi.length} tersimpan</span>
         </div>
-        <p class="teks-redup">Buka halaman Evaluasi Periodik atau Rencana SKP OSDM untuk cek sinkronisasi RHK &amp; Realisasi ${esc(d.tw)}.</p>
+        <p class="teks-redup">Buka halaman Evaluasi Periodik, Evaluasi Akhir, atau Rencana SKP OSDM untuk cek sinkronisasi RHK &amp; Realisasi ${esc(d.tw)}.</p>
       </div>`;
     }
     const { ringkas } = L.statusSinkronRealisasi({ portalItems: tabelRhk, daftarRhk: d.rhk, realisasiDb: d.realisasi });
@@ -1521,7 +1546,7 @@
         <div class="strip-sel"><span class="strip-label">Hanya tersimpan</span><strong class="strip-nilai">${ringkas.hanyaDb}</strong></div>
       </div>
       <div class="baris">
-        ${bisaImporRealisasi ? `<button type="button" class="jk-btn jk-btn-blue jk-btn-xs" data-aksi="impor-realisasi-tabel" ${tipAttr("Salin narasi realisasi dan tautan bukti triwulan aktif dari tabel OSDM ke Jejak Kinerja")}>Impor Realisasi ${esc(d.tw)} dari OSDM</button>` : ""}
+        ${bisaImporRealisasi ? `<button type="button" class="jk-btn jk-btn-blue jk-btn-xs" data-aksi="impor-realisasi-tabel" ${tipAttr("Salin narasi realisasi dan tautan bukti periode aktif dari tabel OSDM ke Jejak Kinerja")}>Impor Realisasi ${esc(d.tw)} dari OSDM</button>` : ""}
         ${belumAdaDb.length ? `<button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="tambah-rhk-gabung" ${tipAttr("Tambahkan RHK OSDM yang belum tercatat ke Rencana SKP Jejak Kinerja", keadaan.sedangImpor)} ${keadaan.sedangImpor ? "disabled" : ""}>Tambah ${belumAdaDb.length} RHK baru</button>` : ""}
         <button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="impor-rhk" ${tipAttr("Ganti Rencana SKP aktif dengan daftar RHK yang terbaca di tabel OSDM")}>Impor RHK dari tabel OSDM</button>
       </div>
@@ -1531,11 +1556,11 @@
   function gambarRealisasi() {
     const d = keadaan.data;
     const statusKartu = kartuStatusSinkronRealisasi(d);
-    const modal = modalTerbuka("#modalRealisasi");
+    const modal = modalRealisasiTerbuka();
     let deteksi = `<div class="jk-callout"><div class="jk-callout-isi">Buka formulir realisasi sebuah RHK di portal; ekstensi akan mengenali RHK-nya secara otomatis.</div></div>`;
     if (modal) {
-      const judul = modal.querySelector("#isi_realisasi_hasil_kerja")?.value ?? "";
-      const isiPortal = (modal.querySelector("#isi_realisasi_realisasi")?.value ?? "").trim();
+      const judul = fieldHasilKerjaRealisasi(modal)?.value ?? "";
+      const isiPortal = (fieldTeksRealisasi(modal)?.value ?? "").trim();
       const rhk = L.cocokkanRhkRealisasi(judul, d.rhk);
       const item = rhk ? d.realisasi.find((x) => x.rhkId === rhk.id) : null;
       if (!rhk) {
@@ -1707,7 +1732,7 @@
         <button type="button" class="jk-btn jk-btn-white jk-btn-xs" data-aksi="toggle-besar" ${tipAttr("Buka Jendela Besar untuk memilih RHK, indikator, dan metadata satu per satu")}>Bandingkan &amp; Pilih</button>
       </div>
     </div>
-    ${portalRencana.dariEvalPeriodik ? `<div class="jk-callout jk-callout-yellow"><div class="jk-callout-isi">Terbaca dari Evaluasi Periodik (mungkin hanya memuat sebagian RHK triwulan tanpa BerAKHLAK &amp; Lampiran). Buka <strong>Rencana SKP</strong> di OSDM untuk impor paling lengkap.</div></div>` : ""}
+    ${portalRencana.dariEvalPeriodik ? `<div class="jk-callout jk-callout-yellow"><div class="jk-callout-isi">Terbaca dari halaman Evaluasi (mungkin hanya memuat sebagian RHK tanpa BerAKHLAK &amp; Lampiran). Buka <strong>Rencana SKP</strong> di OSDM untuk impor paling lengkap.</div></div>` : ""}
     ${daftarRingkas}`;
   }
 
@@ -1857,7 +1882,7 @@
       </div>
       ${tombolAksi}
     </div>
-    ${portalRencana.dariEvalPeriodik ? `<div class="jk-callout jk-callout-yellow"><div class="jk-callout-isi">Sumber dari Evaluasi Periodik: RHK tahunan atau BerAKHLAK &amp; Lampiran mungkin belum lengkap.</div></div>` : ""}
+    ${portalRencana.dariEvalPeriodik ? `<div class="jk-callout jk-callout-yellow"><div class="jk-callout-isi">Sumber dari halaman Evaluasi: RHK tahunan atau BerAKHLAK &amp; Lampiran mungkin belum lengkap.</div></div>` : ""}
     ${kartuMeta}
     ${kartuRhk}`;
   }
@@ -2170,33 +2195,57 @@
     }
   }
 
-  async function ambilDetailRealisasiOsdm(hasilKerjaId) {
+  async function ambilDetailRealisasiOsdm(hasilKerjaId, aksiRealisasi = null) {
     if (!/^\d+$/.test(String(hasilKerjaId || ""))) return null;
-    if (keadaan.realDetailCache[hasilKerjaId]) return keadaan.realDetailCache[hasilKerjaId];
-    const url = `${location.origin}/skp/pegawai/evalperiodik/get_realisasi_periodik_ajax?hasil_kerja_id=${encodeURIComponent(hasilKerjaId)}`;
-    const res = await fetch(url, { credentials: "same-origin", headers: { "X-Requested-With": "XMLHttpRequest" } });
-    if (!res.ok) return null;
-    const html = await res.text();
-    const doc = new DOMParser().parseFromString(html, "text/html");
-    const teksRaw = (doc.getElementById("isi_realisasi_realisasi")?.value || doc.getElementById("isi_realisasi_realisasi")?.textContent || "").trim();
-    const linkBukti = (doc.getElementById("isi_realisasi_link")?.value || doc.getElementById("isi_realisasi_link")?.getAttribute("value") || "").trim();
-    keadaan.realDetailCache[hasilKerjaId] = { teksRaw, linkBukti };
-    return keadaan.realDetailCache[hasilKerjaId];
+    const kunci = kunciRealDetail(hasilKerjaId);
+    if (keadaan.realDetailCache[kunci]) return keadaan.realDetailCache[kunci];
+    const bridge = await bacaBridge({ realisasiFnNama: aksiRealisasi || undefined });
+    const kandidatUrl = L.kandidatUrlDetailRealisasi({
+      origin: location.origin,
+      pathname: location.pathname,
+      hasilKerjaId,
+      sumberFn: bridge?.realisasiFnSumber || "",
+    });
+    for (const url of kandidatUrl) {
+      let res;
+      try {
+        res = await fetch(url, { credentials: "same-origin", headers: { "X-Requested-With": "XMLHttpRequest" } });
+      } catch {
+        continue;
+      }
+      if (!res.ok) continue;
+      const html = await res.text();
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const teksEl = fieldTeksRealisasi(doc);
+      if (!teksEl) continue;
+      const linkEl = fieldLinkRealisasi(doc);
+      const teksRaw = (teksEl.value || teksEl.textContent || "").trim();
+      const linkBukti = (linkEl?.value || linkEl?.getAttribute("value") || "").trim();
+      keadaan.realDetailCache[kunci] = { teksRaw, linkBukti };
+      return keadaan.realDetailCache[kunci];
+    }
+    return null;
   }
 
   async function ambilSemuaDetailRealisasiOsdm() {
     if (keadaan.sedangAmbilDetail) return;
-    const ids = [...new Set(keadaan.portal.tabelRhk.map((x) => x.hasilKerjaId).filter((id) => id && !keadaan.realDetailCache[id]))];
-    if (!ids.length) return info("Semua teks realisasi dari modal OSDM sudah termuat.");
+    const peta = new Map();
+    for (const x of keadaan.portal.tabelRhk) {
+      if (x.hasilKerjaId && !keadaan.realDetailCache[kunciRealDetail(x.hasilKerjaId)] && !peta.has(x.hasilKerjaId)) {
+        peta.set(x.hasilKerjaId, x.aksiRealisasi || null);
+      }
+    }
+    const daftar = Array.from(peta.entries());
+    if (!daftar.length) return info("Semua teks realisasi dari modal OSDM sudah termuat.");
     keadaan.sedangAmbilDetail = true;
-    keadaan.progresDetail = { selesai: 0, total: ids.length };
+    keadaan.progresDetail = { selesai: 0, total: daftar.length };
     gambar();
     try {
-      for (const id of ids) {
-        await ambilDetailRealisasiOsdm(id).catch(() => null);
+      for (const [id, aksiFn] of daftar) {
+        await ambilDetailRealisasiOsdm(id, aksiFn).catch(() => null);
         keadaan.progresDetail.selesai++;
         gambar();
-        if (keadaan.progresDetail.selesai < ids.length) await tunggu(120);
+        if (keadaan.progresDetail.selesai < daftar.length) await tunggu(120);
       }
       info(`Detail ${keadaan.progresDetail.selesai} realisasi OSDM berhasil dimuat.`);
     } finally {
@@ -2349,19 +2398,19 @@
     const kol = pilihanKolomRealisasi(key);
     if (!kol.teks && !kol.linkBukti) return info("Pilih minimal Narasi atau Link Bukti.");
 
-    let modal = modalTerbuka("#modalRealisasi");
+    let modal = modalRealisasiTerbuka();
     const cocokModal = (m) => {
       if (!m) return false;
-      const judul = m.querySelector("#isi_realisasi_hasil_kerja")?.value ?? "";
+      const judul = fieldHasilKerjaRealisasi(m)?.value ?? "";
       const rhkModal = L.cocokkanRhkRealisasi(judul, d.rhk);
       return rhkModal && rhkModal.id === item.rhkId;
     };
     if (!cocokModal(modal) && item.hasilKerjaId) {
-      aksiHalaman({ aksi: "buka_realisasi", hasilKerjaId: item.hasilKerjaId });
+      aksiHalaman({ aksi: "buka_realisasi", hasilKerjaId: item.hasilKerjaId, fnNama: item.aksiRealisasi || undefined });
       for (let t = 0; t < 3000; t += 120) {
         await tunggu(120);
-        const m = modalTerbuka("#modalRealisasi");
-        if (m && m.querySelector("#isi_realisasi_realisasi") && cocokModal(m)) {
+        const m = modalRealisasiTerbuka();
+        if (m && fieldTeksRealisasi(m) && cocokModal(m)) {
           modal = m;
           break;
         }
@@ -2370,8 +2419,8 @@
     if (!modal || !cocokModal(modal)) {
       return info(`Buka formulir realisasi ${item.rhkCode} di tabel portal, lalu coba lagi.`);
     }
-    if (kol.teks && item.teksDb) setNilai(modal.querySelector("#isi_realisasi_realisasi"), item.teksDb);
-    if (kol.linkBukti && item.linkDb) setNilai(modal.querySelector("#isi_realisasi_link"), item.linkDb);
+    if (kol.teks && item.teksDb) setNilai(fieldTeksRealisasi(modal), item.teksDb);
+    if (kol.linkBukti && item.linkDb) setNilai(fieldLinkRealisasi(modal), item.linkDb);
     setJendelaBesar(false);
     info(`Realisasi ${item.rhkCode} terisi ke formulir OSDM. Periksa, lalu tekan Simpan di portal.`);
   }
@@ -2532,7 +2581,7 @@
       "Jika Rencana SKP aktif tahun ini sudah ada, versi lama akan diarsipkan dan log/realisasi berkode sama dipindahkan otomatis.",
     ];
     if (portalRencana.dariEvalPeriodik) {
-      detail.push("Catatan: halaman Evaluasi Periodik triwulan mungkin hanya memuat sebagian RHK tahunan.");
+      detail.push("Catatan: halaman Evaluasi mungkin hanya memuat sebagian RHK tahunan.");
     }
     mintaKonfirmasiImpor({
       judul: "Impor Semua Rencana SKP",
@@ -2573,8 +2622,8 @@
       `Total RHK terbaca: ${tabelRhk.length} (${tabelRhk.filter((r) => r.jenis === "Utama").length} Utama, ${tabelRhk.filter((r) => r.jenis === "Tambahan").length} Tambahan)`,
       "Jika Rencana SKP aktif tahun ini sudah ada, versi lama akan diarsipkan dan log/realisasi berkode sama dipindahkan otomatis.",
     ];
-    if (/evalperiodik/i.test(location.pathname)) {
-      detail.push("Catatan: halaman Evaluasi Periodik triwulan mungkin hanya memuat sebagian RHK tahunan; gunakan \"Tambah RHK baru\" jika hanya ingin melengkapi RHK yang kurang.");
+    if (L.adalahHalamanEvaluasi(location.pathname + location.search, judulHalamanPortal())) {
+      detail.push("Catatan: halaman Evaluasi mungkin hanya memuat sebagian RHK tahunan; gunakan \"Tambah RHK baru\" jika hanya ingin melengkapi RHK yang kurang.");
     }
     mintaKonfirmasiImpor({
       judul: "Impor RHK dari Tabel OSDM",
@@ -2605,9 +2654,9 @@
 
   async function mintaImporRealisasiModal(rhkId) {
     if (keadaan.sedangImpor || keadaan.status !== "siap") return;
-    const modal = modalTerbuka("#modalRealisasi");
-    const teks = (modal?.querySelector("#isi_realisasi_realisasi")?.value || "").trim();
-    const linkRaw = (modal?.querySelector("#isi_realisasi_link")?.value || "").trim();
+    const modal = modalRealisasiTerbuka();
+    const teks = (fieldTeksRealisasi(modal)?.value || "").trim();
+    const linkRaw = (fieldLinkRealisasi(modal)?.value || "").trim();
     const linkSah = /^https:\/\//i.test(linkRaw) ? linkRaw.slice(0, 500) : null;
     const rhk = rhkDari(rhkId);
     if (!modal || !rhk || (!teks && !linkSah)) return info("Isian realisasi maupun tautan bukti di modal OSDM masih kosong.");
@@ -2691,11 +2740,33 @@
   // ---------- Aksi panel ----------
   panel.addEventListener("click", (e) => {
     if (!e.isTrusted) return;
+    const diDalamPeriode = Boolean(e.target.closest(".pilih-periode"));
     const el = e.target.closest("[data-aksi]");
+    if (keadaan.periodeBuka && !diDalamPeriode) {
+      keadaan.periodeBuka = false;
+      if (!el) {
+        gambar();
+        return;
+      }
+    }
     if (!el) return;
     const a = el.dataset.aksi;
     if (a === "tutup") setPanel(false);
-    else if (a === "tutup-info") {
+    else if (a === "toggle-periode") {
+      keadaan.periodeBuka = !keadaan.periodeBuka;
+      gambar();
+    } else if (a === "pilih-periode" && el.dataset.tw) {
+      keadaan.periodeBuka = false;
+      if (el.dataset.tw === keadaan.data?.tw) {
+        gambar();
+        return;
+      }
+      keadaan.twManual = true;
+      keadaan.tw = el.dataset.tw;
+      keadaan.imporKalender = null;
+      keadaan.peringatanImpor = null;
+      muat(false);
+    } else if (a === "tutup-info") {
       info("");
     } else if (a === "toggle-sinkron") {
       keadaan.sinkronBuka = !keadaan.sinkronBuka;
@@ -2721,7 +2792,7 @@
       ambilBanyakDetailLogOsdm([el.dataset.portalId]);
     } else if (a === "ambil-detail-semua") {
       const daftarJk = logs();
-      const evTw = L.saringEventKalender(keadaan.portal.allEvents, daftarJk).filter((ev) => L.twDari(ev.tanggal) === keadaan.data.tw && ev.tanggal.startsWith(String(keadaan.data.tahun)));
+      const evTw = L.saringEventKalender(keadaan.portal.allEvents, daftarJk).filter((ev) => (keadaan.data.tw === "Tahunan" || L.twDari(ev.tanggal) === keadaan.data.tw) && ev.tanggal.startsWith(String(keadaan.data.tahun)));
       ambilBanyakDetailLogOsdm(evTw.map((e) => e.portalId));
     } else if (a === "ambil-detail-kalender" && keadaan.imporKalender) {
       const targetIds = keadaan.imporKalender.entri.filter((e) => e.terpilih).map((e) => e.portalId);
@@ -2965,20 +3036,27 @@
       keadaan.status = "masuk";
       return gambar();
     }
-    const { tahunPortal } = bacaTabelPortal();
-    const r = await kirim({ aksi: "data", tw: keadaan.tw, tahun: tahunPortal, izinTanpaRencana: true, paksa });
+    const { tahunPortal, twPortal, tabPortal } = bacaTabelPortal();
+    const twKirim = keadaan.twManual ? keadaan.tw : keadaan.tw || twPortal;
+    const r = await kirim({ aksi: "data", tw: twKirim, tahun: tahunPortal, izinTanpaRencana: true, paksa });
     if (r.ok) {
       keadaan.data = r.data;
       keadaan.tw = r.data.tw;
       keadaan.rencanaPilihRhk = {};
       keadaan.rencanaPilihMeta = {};
-      if (!r.data.rencanaAktif && !keadaan.tabManual) keadaan.tab = "rencana";
+      if (!keadaan.tabManual) {
+        if (!r.data.rencanaAktif) keadaan.tab = "rencana";
+        else if (tabPortal === "realisasi") keadaan.tab = "realisasi";
+      }
       segarCocokCacheDetail();
       const targetIdx = keadaan.targetTanggal ? L.indeksUntukTanggal(r.data.logs, keadaan.targetTanggal) : -1;
       keadaan.targetTanggal = null;
       keadaan.idx = targetIdx !== -1 ? targetIdx : L.indeksAwal(r.data.logs);
       keadaan.status = "siap";
       await segarkanDeteksiPortal();
+      if (twKirim && r.data.tw && r.data.tw !== twKirim) {
+        info(`Periode ${twKirim} belum didukung server; menampilkan ${r.data.tw}.`);
+      }
     } else if (r.status === 401) keadaan.status = "masuk";
     else if (r.status === 402) keadaan.status = "langganan";
     else if (r.status === 409) {
@@ -3002,7 +3080,8 @@
     const i = L.indeksBerikutnyaSetelahTandai(logs(), keadaan.idx);
     if (i !== -1) keadaan.idx = i;
     const semuaSudah = logs().every((x) => Boolean(x.diinputPortalAt));
-    info(semuaSudah ? "Log ditandai. Semua log triwulan ini sudah di portal." : "Log ditandai sudah masuk portal.");
+    const labelPeriode = keadaan.data?.tw === "Tahunan" ? "tahun ini" : "triwulan ini";
+    info(semuaSudah ? `Log ditandai. Semua log ${labelPeriode} sudah di portal.` : "Log ditandai sudah masuk portal.");
   }
 
   // ---------- Formulir portal ----------
@@ -3015,6 +3094,35 @@
   function modalTerbuka(sel) {
     const el = document.querySelector(sel);
     return terlihat(el) ? el : null;
+  }
+  function judulHalamanPortal() {
+    const kandidat = document.querySelectorAll("h1, h2, h3, h4, .card-header, .breadcrumb");
+    const bagian = [];
+    for (const el of kandidat) {
+      if (el.closest("nav, aside, .sidebar, .navbar, #accordionSidebar, #jk-ekstensi")) continue;
+      const t = (el.textContent || "").replace(/\s+/g, " ").trim();
+      if (t) bagian.push(t);
+    }
+    return bagian.join(" | ");
+  }
+  function fieldHasilKerjaRealisasi(root) {
+    return root?.querySelector("#isi_realisasi_hasil_kerja, [name='hasil_kerja'], [id*='hasil_kerja']") || null;
+  }
+  function fieldTeksRealisasi(root) {
+    return root?.querySelector("#isi_realisasi_realisasi, textarea[name='realisasi'], textarea[id*='realisasi']") || null;
+  }
+  function fieldLinkRealisasi(root) {
+    return root?.querySelector("#isi_realisasi_link, input[name='link'], input[id*='realisasi_link']") || null;
+  }
+  function modalRealisasiTerbuka() {
+    const langsung = modalTerbuka("#modalRealisasi");
+    if (langsung) return langsung;
+    const semuaModal = document.querySelectorAll(".modal");
+    for (const m of semuaModal) {
+      if (!terlihat(m)) continue;
+      if (m.querySelector("#isi_realisasi_realisasi, textarea[name='realisasi']")) return m;
+    }
+    return null;
   }
 
   function setNilai(el, nilai) {
@@ -3142,11 +3250,11 @@
   }
 
   function isiRealisasi(rhkId) {
-    const modal = modalTerbuka("#modalRealisasi");
+    const modal = modalRealisasiTerbuka();
     const item = keadaan.data?.realisasi.find((x) => x.rhkId === rhkId);
     if (!modal || !item) return info("Formulir realisasi tidak terbuka.");
-    setNilai(modal.querySelector("#isi_realisasi_realisasi"), item.teks);
-    if (item.tautanBukti) setNilai(modal.querySelector("#isi_realisasi_link"), item.tautanBukti);
+    setNilai(fieldTeksRealisasi(modal), item.teks);
+    if (item.tautanBukti) setNilai(fieldLinkRealisasi(modal), item.tautanBukti);
     const fmt = L.periksaFormatTeksPortal(item.teks, { jenis: "realisasi", wajib: true, labelBidang: "Realisasi" });
     const pengingat = fmt.peringatan.length ? ` Periksa format: ${fmt.peringatan[0].pesan}` : "";
     info(`Realisasi ${item.rhkCode} terisi. Periksa, lalu tekan Simpan di portal.${pengingat}`);
@@ -3180,9 +3288,9 @@
   function relevanMutasi(m) {
     const t = m.target;
     if (!t || t === host || host.contains(t)) return false;
-    if (t.closest?.("#modalUbah, #modalTambah, #modalRealisasi, #ajax_modal_update, .calendar-events, #evoCalendar")) return true;
+    if (t.closest?.("#modalUbah, #modalTambah, #modalRealisasi, [id*='modalRealisasi'], #ajax_modal_update, .calendar-events, #evoCalendar")) return true;
     for (const n of m.addedNodes || []) {
-      if (n.nodeType === 1 && (n.matches?.(".modal, #modalUbah, #modalTambah, #modalRealisasi") || n.querySelector?.("#modalUbah, #modalTambah, #modalRealisasi"))) {
+      if (n.nodeType === 1 && (n.matches?.(".modal, #modalUbah, #modalTambah, #modalRealisasi, [id*='modalRealisasi']") || n.querySelector?.("#modalUbah, #modalTambah, #modalRealisasi, [id*='modalRealisasi']"))) {
         return true;
       }
     }
@@ -3212,7 +3320,7 @@
     (e) => {
       const el = e.target;
       if (!el || host.contains(el)) return;
-      if (el.closest?.("#modalUbah, #modalTambah, #modalRealisasi")) {
+      if (el.closest?.("#modalUbah, #modalTambah, #modalRealisasi, [id*='modalRealisasi']")) {
         jadwalkanSegarkan();
       }
     },
@@ -3234,10 +3342,18 @@
   document.addEventListener(
     "keydown",
     (e) => {
-      if (e.key === "Escape" && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && keadaan.panelBuka && keadaan.jendelaBesar) {
-        e.preventDefault();
-        setJendelaBesar(false);
-        return;
+      if (e.key === "Escape" && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && keadaan.panelBuka) {
+        if (keadaan.periodeBuka) {
+          e.preventDefault();
+          keadaan.periodeBuka = false;
+          gambar();
+          return;
+        }
+        if (keadaan.jendelaBesar) {
+          e.preventDefault();
+          setJendelaBesar(false);
+          return;
+        }
       }
       if (!e.altKey || e.ctrlKey || e.metaKey) return;
       const peta = { ArrowRight: () => pindah(1), KeyN: () => pindah(1), ArrowLeft: () => pindah(-1), KeyP: () => pindah(-1), KeyF: isiLog, KeyS: () => setPanel(!keadaan.panelBuka) };
