@@ -1,0 +1,18 @@
+---
+import type { CollectionEntry } from "astro:content";
+import { formatTanggal } from "../lib/format";
+import LencanaKategori from "./LencanaKategori.astro";
+interface Props { artikel: CollectionEntry<"artikel">; }
+const { artikel } = Astro.props;
+const d = artikel.data;
+---
+<article style="border:1px solid var(--garis); border-radius:var(--radius); padding:1rem 1.15rem; background:var(--latar)">
+  <div style="display:flex; align-items:center; gap:.6rem; font-size:.82rem; color:var(--tinta-redup)">
+    <LencanaKategori kategori={d.kategori} />
+    <time datetime={d.tanggal}>{formatTanggal(d.tanggal)}</time>
+  </div>
+  <h2 style="margin:.5rem 0 .35rem; font-size:1.2rem; line-height:1.35">
+    <a href={`/artikel/${artikel.id}/`} style="color:var(--tinta); text-decoration:none">{d.judul}</a>
+  </h2>
+  <p style="margin:0; color:var(--tinta-redup); font-size:.95rem">{d.ringkasan}</p>
+</article>

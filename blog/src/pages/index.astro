@@ -1,0 +1,57 @@
+---
+import { getCollection } from "astro:content";
+import BaseLayout from "../layouts/BaseLayout.astro";
+import KartuArtikel from "../components/KartuArtikel.astro";
+
+const semua = (await getCollection("artikel", ({ data }) => !data.draf)).sort((a, b) =>
+  b.data.tanggal.localeCompare(a.data.tanggal),
+);
+const unggulan = semua.filter((a) => a.data.unggulan);
+
+const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: "Blog Jejak Kinerja",
+    url: "https://blog.jejakkinerja.id/",
+    inLanguage: "id-ID",
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: "Jejak Kinerja",
+    url: "https://jejakkinerja.id",
+    sameAs: [
+      "https://github.com/aulfik/jejak-kinerja",
+      "https://www.instagram.com/simer_id/",
+      "https://t.me/simer_id",
+      "https://www.youtube.com/channel/UChrFJMlH5kz_ShYwGY0el7Q",
+    ],
+  },
+];
+---
+<BaseLayout judul="Blog Jejak Kinerja" deskripsi="Artikel panduan SKP, e-Kinerja, dan informasi akademik Si Mer." kanonis="/" jsonLd={jsonLd}>
+  <section style="padding:2.5rem 0 1rem">
+    <h1 style="font-size:2rem; line-height:1.2; margin:0 0 .5rem">Artikel Jejak Kinerja &amp; Si Mer</h1>
+    <p style="color:var(--tinta-redup); max-width:640px">
+      Panduan menyusun SKP dan e-Kinerja untuk ASN dan dosen, plus pengumuman akademik yang dikurasi Si Mer dari
+      Instagram, Telegram, dan YouTube.
+    </p>
+  </section>
+
+  {unggulan.length > 0 && (
+    <section aria-labelledby="unggulan" style="margin-bottom:2rem">
+      <h2 id="unggulan" style="font-size:1.1rem">Pilihan</h2>
+      <div style="display:grid; gap:.75rem">
+        {unggulan.map((a) => <KartuArtikel artikel={a} />)}
+      </div>
+    </section>
+  )}
+
+  <section aria-labelledby="terbaru">
+    <h2 id="terbaru" style="font-size:1.1rem">Artikel terbaru</h2>
+    <div style="display:grid; gap:.75rem">
+      {semua.map((a) => <KartuArtikel artikel={a} />)}
+    </div>
+  </section>
+</BaseLayout>

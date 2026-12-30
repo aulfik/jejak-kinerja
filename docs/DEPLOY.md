@@ -297,6 +297,7 @@ Pada menu **Environment Variables**, tambahkan variabel berikut:
 | `NEXT_PUBLIC_WA_ADMIN` | **Disarankan** | Nomor WhatsApp Bisnis CS untuk bantuan & pembelian kredit (format tanpa `+`, misal: `6281234567890`) |
 | `NEXT_PUBLIC_URL_PORTAL` | Opsional | Alamat portal SKP untuk tombol "OSDM" (bawaan `https://osdm.kemdiktisaintek.go.id/skp/`) |
 | `NEXT_PUBLIC_URL_EKSTENSI` | Opsional (T3) | Tautan Chrome Web Store (unlisted/publik) untuk tombol **Pasang ekstensi** di `/integrasi` & `/log` |
+| `NEXT_PUBLIC_URL_BLOG` | Opsional | Tautan blog statis di menu utama dan footer publik (bawaan `https://blog.jejakkinerja.id`) |
 | `NEXT_PUBLIC_URL_GITHUB`, `NEXT_PUBLIC_URL_INSTAGRAM`, `NEXT_PUBLIC_URL_FACEBOOK`, `NEXT_PUBLIC_URL_YOUTUBE`, `NEXT_PUBLIC_URL_X`, `NEXT_PUBLIC_URL_LINKEDIN`, `NEXT_PUBLIC_URL_TIKTOK` | Opsional | Tautan GitHub (bawaan repositori resmi) & akun media sosial publik pada footer, `/tentang`, dan `/kontak` |
 | `ADMIN_EMAILS` | **Disarankan** | Lapis pengaman tambahan daftar email pengelola `/admin` (pisah koma bila lebih dari satu) |
 | `BYOK_ENCRYPTION_KEY` | **Wajib (bila fitur kunci pribadi aktif)** | Rahasia acak ≥32 karakter untuk enkripsi AES-256-GCM kunci API Anthropic/OpenAI pengguna |
@@ -323,3 +324,83 @@ Segera setelah aplikasi tayang di domain produksi Anda, lakukan verifikasi mandi
 - [ ] **6. Susun Realisasi Periodik:** Buka menu Realisasi, pilih Triwulan berjalan, klik tombol **Susun dengan AI**, periksa kemajuan indikator "x dari y RHK selesai", dan simpan narasi.
 - [ ] **7. Tautan Kebijakan Privasi & Syarat Layanan:** Pastikan halaman `/privasi` dan `/syarat` dapat diakses langsung oleh publik tanpa login.
 - [ ] **8. Mode Gelap & Panel Admin:** Verifikasi tombol pengalih tema (Terang/Gelap/Sistem) persisten setelah muat ulang, pastikan akun non-admin menerima 404 di `/admin`, dan akun admin terdaftar dapat mengakses `/admin`.
+
+---
+
+## 6. Blog statis `blog.jejakkinerja.id`
+
+Blog artikel pendukung Jejak Kinerja dan konten Si Mer (`@simer_id`) ada di folder `blog/` (Astro 7, output statis) dan dilayani Caddy langsung dari berkas statis, tanpa proses Node.js tambahan.
+
+### 6.1 DNS
+
+Di Cloudflare → `jejakkinerja.id` → DNS → Add record:
+
+| Type | Name | Content | Proxy status |
+| --- | --- | --- | --- |
+| `A` | `blog` | `43.128.101.74` | **DNS only** (awan abu-abu) |
+
+Verifikasi: `dig +short A blog.jejakkinerja.id` → `43.128.101.74` (sama dengan `sop.jejakkinerja.id` dan `skp.jejakkinerja.id`).
+
+### 6.2 Konfigurasi lingkungan blog
+
+Buat `/opt/jejak-kinerja/blog/.env` (jangan di-commit, `chmod 600`):
+
+```env
+PUBLIC_POSTHOG_KEY=phc_...
+PUBLIC_POSTHOG_HOST=https://us.i.posthog.com
+PUBLIC_GOOGLE_SITE_VERIFICATION=...
+```
+
+Tanpa `PUBLIC_POSTHOG_KEY`, build tetap berhasil dan analytics non-aktif (no-op).
+
+### 6.3 Build & tes
+
+```bash
+cd /opt/jejak-kinerja/blog
+npm ci
+npm run periksa        # validasi konten artikel
+npm run build          # periksa → astro build → dist/
+npm test               # node --test tests/
+ls -la dist             # index.html, artikel/, rss.xml, robots.txt, llms.txt, sitemap-index.xml, 404.html, _astro/
+```
+
+Jangan jalankan build aplikasi utama dan build blog bersamaan agar RAM VPS cukup.
+
+### 6.4 Caddy
+
+Tambahkan blok di `blog/deploy/Caddyfile.example` ke `/etc/caddy/Caddyfile`, lalu:
+
+```bash
+sudo cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak.$(date +%Y%m%d%H%M%S)
+sudoedit /etc/caddy/Caddyfile
+sudo caddy validate --config /etc/caddy/Caddyfile
+sudo systemctl reload caddy
+systemctl is-active caddy
+```
+
+Blok tersebut melayani `root * /opt/jejak-kinerja/blog/dist`, cache immutable untuk `/_astro/*`, `handle_errors` 404 → `/404.html`, dan CSP yang mengizinkan PostHog (`connect-src 'self' https://us.i.posthog.com https://us-assets.i.posthog.com`) dengan `script-src 'self'`.
+
+### 6.5 Verifikasi pasca-deploy
+
+```bash
+curl -sI https://blog.jejakkinerja.id/ | head -15
+curl -sI https://blog.jejakkinerja.id/ | grep -i content-security-policy
+curl -s -o /dev/null -w 'HOME=%{http_code}\n' https://blog.jejakkinerja.id/
+curl -s -o /dev/null -w 'ARTIKEL=%{http_code}\n' https://blog.jejakkinerja.id/artikel/cara-mengisi-log-harian-skp-ekinerja/
+curl -s -o /dev/null -w 'RSS=%{http_code}\n' https://blog.jejakkinerja.id/rss.xml
+curl -s -o /dev/null -w 'SITEMAP=%{http_code}\n' https://blog.jejakkinerja.id/sitemap-index.xml
+curl -s -o /dev/null -w 'ROBOTS=%{http_code}\n' https://blog.jejakkinerja.id/robots.txt
+curl -s -o /dev/null -w 'LLMS=%{http_code}\n' https://blog.jejakkinerja.id/llms.txt
+curl -s -o /dev/null -w '404=%{http_code}\n' https://blog.jejakkinerja.id/artikel/tidak-ada/
+curl -s https://blog.jejakkinerja.id/robots.txt
+curl -s https://blog.jejakkinerja.id/artikel/cara-mengisi-log-harian-skp-ekinerja/ | grep -o '"@type":"BlogPosting"'
+curl -s https://blog.jejakkinerja.id/ | grep -c 'posthog'
+curl -s -o /dev/null -w 'APP_HEALTH=%{http_code}\n' https://jejakkinerja.id/api/health
+curl -s https://jejakkinerja.id/tentang | grep -c 'blog.jejakkinerja.id'
+```
+
+Expected: `HOME=200`, `ARTIKEL=200`, `RSS=200`, `SITEMAP=200`, `ROBOTS=200`, `LLMS=200`, `404=404`, `APP_HEALTH=200`, CSP memuat host PostHog, `robots.txt` memuat `Sitemap: https://blog.jejakkinerja.id/sitemap-index.xml`, dan halaman artikel memuat `"@type":"BlogPosting"`. Bila `NEXT_PUBLIC_URL_BLOG` terpasang di aplikasi utama, `https://jejakkinerja.id/tentang` memuat tautan `blog.jejakkinerja.id`.
+
+### 6.6 Rollback
+
+Hapus/komentari blok `blog.jejakkinerja.id` di `/etc/caddy/Caddyfile` (atau pulihkan dari `Caddyfile.bak.*`), lalu `sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy`. Aplikasi utama tidak terpengaruh karena tidak ada proses systemd tambahan untuk blog.

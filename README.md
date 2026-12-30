@@ -83,6 +83,22 @@ Privasi: `person_profiles: "identified_only"` (aplikasi tidak pernah memanggil `
 
 Melihat data: buka PostHog → *Product analytics* → buat insight *Funnels* dengan urutan `demo_dibuka` → `daftar_berhasil` → (`log_dibuat` atau `rencana_skp_diimpor`) → `pembayaran_sukses`; pecah `demo_dibuka` per `utm_source` untuk mengukur CTR konten per kanal.
 
+### Blog statis (`blog.jejakkinerja.id`)
+
+Folder [`blog/`](blog/README.md) berisi situs blog statis (Astro 7) untuk artikel pendukung Jejak Kinerja dan konten Si Mer (`@simer_id`) dari Instagram, Telegram, dan YouTube. Blog di-deploy terpisah dari aplikasi utama dan dilayani Caddy sebagai berkas statis. Detail lengkap ada di [blog/README.md](blog/README.md) dan bagian 6 di [docs/DEPLOY.md](docs/DEPLOY.md).
+
+Tautan **Blog** di menu utama dan footer halaman publik aplikasi utama dapat diatur lewat `NEXT_PUBLIC_URL_BLOG` (bawaan `https://blog.jejakkinerja.id`).
+
+```bash
+cd blog
+npm ci               # pasang dependensi blog
+npm run dev         # server pengembangan Astro
+npm run periksa     # validasi konten artikel
+npm run build       # periksa + astro build → dist/
+npm test             # node --test tests/
+node scripts/dari-simer.mjs <slug> --tulis   # konversi korsel Si Mer → draf artikel
+```
+
 ---
 
 ## Daftar Perintah Penting
@@ -133,6 +149,7 @@ Untuk transkripsi audio server fallback (`POST /api/catat/transkrip` & *voice no
 - **Panduan Komputer Lokal Baru:** [docs/LOKAL.md](docs/LOKAL.md)
 - **Panduan Operasional Admin & SQL:** [docs/ADMIN.md](docs/ADMIN.md)
 - **Panduan Deploy Produksi (Supabase Cloud, VPS, Vercel):** [docs/DEPLOY.md](docs/DEPLOY.md)
+- **Dokumentasi Blog Statis (`blog.jejakkinerja.id`):** [blog/README.md](blog/README.md)
 - **Dokumentasi Ekstensi Chrome:** [ekstensi/README.md](ekstensi/README.md)
 
 ---

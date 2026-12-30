@@ -1,0 +1,14 @@
+{
+  "slug": "simer-contoh",
+  "audiens": "Dosen",
+  "link": "https://lldikti7.kemdiktisaintek.go.id/pengumuman/contoh",
+  "asal_website": "LLDIKTI Wilayah VII",
+  "caption": "Ringkasan pembukaan usulan kenaikan jabatan akademik dosen dan syarat dokumen BKD di SISTER.",
+  "hashtag": "#SiMer #Dosen #JAD #SISTER",
+  "slides": [
+    { "tipe": "cover", "judul": "Usulan Kenaikan Jabatan Akademik" },
+    { "tipe": "poin", "judul": "Syarat Utama", "isi": ["BKD tersedia di SISTER", "Dokumen AK lengkap"] },
+    { "tipe": "tabel", "judul": "Jadwal", "kolom": ["Tahap", "Tanggal"], "baris": [["Pengajuan", "1-26 Des 2026"]] },
+    { "tipe": "sumber" }
+  ]
+}

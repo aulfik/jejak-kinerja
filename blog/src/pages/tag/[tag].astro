@@ -1,0 +1,30 @@
+---
+import { getCollection } from "astro:content";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import KartuArtikel from "../../components/KartuArtikel.astro";
+
+function slugTag(t: string): string {
+  return t.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+export async function getStaticPaths() {
+  const keSlug = (t: string) =>
+    t.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const semua = await getCollection("artikel", ({ data }) => !data.draf);
+  const perSlug = new Map<string, string>();
+  for (const t of semua.flatMap((a) => a.data.tag)) {
+    const slug = keSlug(t);
+    if (!perSlug.has(slug)) perSlug.set(slug, t);
+  }
+  return [...perSlug].map(([slug, nama]) => ({ params: { tag: slug }, props: { nama } }));
+}
+const { nama } = Astro.props as { nama: string };
+const artikel = (await getCollection("artikel", ({ data }) => !data.draf && data.tag.includes(nama)))
+  .sort((a, b) => b.data.tanggal.localeCompare(a.data.tanggal));
+---
+<BaseLayout judul={`Tag: ${nama} · Blog Jejak Kinerja`} deskripsi={`Artikel dengan tag ${nama}.`} kanonis={`/tag/${slugTag(nama)}/`}>
+  <h1 style="margin:2rem 0 1rem; font-size:1.6rem">Tag: {nama}</h1>
+  <div style="display:grid; gap:.75rem">
+    {artikel.map((a) => <KartuArtikel artikel={a} />)}
+  </div>
+</BaseLayout>

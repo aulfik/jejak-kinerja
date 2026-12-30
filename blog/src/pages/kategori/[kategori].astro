@@ -1,0 +1,19 @@
+---
+import { getCollection } from "astro:content";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import KartuArtikel from "../../components/KartuArtikel.astro";
+import { KATEGORI, LABEL_KATEGORI, type Kategori } from "../../konstanta";
+
+export async function getStaticPaths() {
+  return KATEGORI.map((kategori) => ({ params: { kategori } }));
+}
+const kategori = Astro.params.kategori as Kategori;
+const artikel = (await getCollection("artikel", ({ data }) => !data.draf && data.kategori === kategori))
+  .sort((a, b) => b.data.tanggal.localeCompare(a.data.tanggal));
+---
+<BaseLayout judul={`${LABEL_KATEGORI[kategori]} · Blog Jejak Kinerja`} deskripsi={`Daftar artikel kategori ${LABEL_KATEGORI[kategori]}.`} kanonis={`/kategori/${kategori}/`}>
+  <h1 style="margin:2rem 0 1rem; font-size:1.6rem">{LABEL_KATEGORI[kategori]}</h1>
+  <div style="display:grid; gap:.75rem">
+    {artikel.map((a) => <KartuArtikel artikel={a} />)}
+  </div>
+</BaseLayout>

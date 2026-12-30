@@ -1,0 +1,71 @@
+---
+import Kepala from "../components/Kepala.astro";
+import Kaki from "../components/Kaki.astro";
+import { serialisasiJsonLd } from "../lib/seo";
+import "../styles/global.css";
+
+interface Props {
+  judul: string;
+  deskripsi: string;
+  kanonis: string;
+  gambar?: string;
+  tipe?: "website" | "article";
+  terbit?: string;
+  diubah?: string;
+  jsonLd?: Record<string, unknown> | Record<string, unknown>[];
+}
+
+const {
+  judul,
+  deskripsi,
+  kanonis,
+  gambar = "/og-bawaan.png",
+  tipe = "website",
+  terbit,
+  diubah,
+  jsonLd,
+} = Astro.props;
+const urlKanonis = new URL(kanonis, Astro.site).toString();
+const urlGambar = new URL(gambar, Astro.site).toString();
+const verifikasi = import.meta.env.PUBLIC_GOOGLE_SITE_VERIFICATION;
+const daftarJsonLd = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
+---
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{judul}</title>
+    <meta name="description" content={deskripsi} />
+    <link rel="canonical" href={urlKanonis} />
+    <link rel="alternate" type="application/rss+xml" title="RSS Blog Jejak Kinerja" href="/rss.xml" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    {verifikasi && <meta name="google-site-verification" content={verifikasi} />}
+    <meta property="og:locale" content="id_ID" />
+    <meta property="og:site_name" content="Blog Jejak Kinerja" />
+    <meta property="og:type" content={tipe} />
+    <meta property="og:title" content={judul} />
+    <meta property="og:description" content={deskripsi} />
+    <meta property="og:url" content={urlKanonis} />
+    <meta property="og:image" content={urlGambar} />
+    {terbit && <meta property="article:published_time" content={terbit} />}
+    {diubah && <meta property="article:modified_time" content={diubah} />}
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={judul} />
+    <meta name="twitter:description" content={deskripsi} />
+    <meta name="twitter:image" content={urlGambar} />
+    {daftarJsonLd.map((data) => (
+      <script type="application/ld+json" set:html={serialisasiJsonLd(data)} />
+    ))}
+  </head>
+  <body>
+    <Kepala />
+    <main class="wadah">
+      <slot />
+    </main>
+    <Kaki />
+    <script>
+      import "../scripts/analitik";
+    </script>
+  </body>
+</html>

@@ -1,0 +1,97 @@
+---
+import { getCollection, render, type CollectionEntry } from "astro:content";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import LencanaKategori from "../../components/LencanaKategori.astro";
+import { formatTanggal, waktuBaca } from "../../lib/format";
+import { LABEL_KATEGORI } from "../../konstanta";
+
+export async function getStaticPaths() {
+  const semua = await getCollection("artikel", ({ data }) => !data.draf);
+  return semua.map((artikel) => ({ params: { slug: artikel.id }, props: { artikel } }));
+}
+
+const { artikel } = Astro.props as { artikel: CollectionEntry<"artikel"> };
+const { Content } = await render(artikel);
+const d = artikel.data;
+const slug = artikel.id;
+const url = new URL(`/artikel/${slug}/`, Astro.site).toString();
+const cta = `https://jejakkinerja.id/demo?utm_source=blog&utm_medium=artikel&utm_campaign=${slug}`;
+const terkait = (await getCollection("artikel", ({ data, id }) => !data.draf && data.kategori === d.kategori && id !== slug))
+  .sort((a, b) => b.data.tanggal.localeCompare(a.data.tanggal))
+  .slice(0, 3);
+
+const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    headline: d.judul,
+    description: d.ringkasan,
+    datePublished: d.tanggal,
+    dateModified: d.diperbarui ?? d.tanggal,
+    inLanguage: "id-ID",
+    author: { "@type": "Organization", name: d.penulis },
+    publisher: { "@type": "Organization", name: "Jejak Kinerja", url: "https://jejakkinerja.id" },
+    mainEntityOfPage: { "@type": "WebPage", "@id": url },
+    articleSection: d.kategori,
+    keywords: d.tag.join(", "),
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Beranda", item: "https://blog.jejakkinerja.id/" },
+      { "@type": "ListItem", position: 2, name: LABEL_KATEGORI[d.kategori], item: `https://blog.jejakkinerja.id/kategori/${d.kategori}/` },
+      { "@type": "ListItem", position: 3, name: d.judul, item: url },
+    ],
+  },
+];
+---
+<BaseLayout judul={`${d.judul} · Blog Jejak Kinerja`} deskripsi={d.ringkasan} kanonis={`/artikel/${slug}/`} tipe="article" terbit={d.tanggal} diubah={d.diperbarui} jsonLd={jsonLd}>
+  <nav aria-label="Remah roti" style="font-size:.85rem; color:var(--tinta-redup); margin:1.25rem 0">
+    <a href="/">Beranda</a> › <a href={`/kategori/${d.kategori}/`}>{LABEL_KATEGORI[d.kategori]}</a>
+  </nav>
+  <article class="baca">
+    <header style="margin-bottom:1.5rem">
+      <LencanaKategori kategori={d.kategori} />
+      <h1 style="font-size:2rem; line-height:1.25; margin:.6rem 0 .5rem">{d.judul}</h1>
+      <p style="margin:0; color:var(--tinta-redup); font-size:.9rem">
+        <time datetime={d.tanggal}>{formatTanggal(d.tanggal)}</time>
+        {d.diperbarui && <> · Diperbarui <time datetime={d.diperbarui}>{formatTanggal(d.diperbarui)}</time></>}
+        · ± {waktuBaca(artikel.body ?? d.judul)} menit baca · {d.penulis}
+      </p>
+    </header>
+    <div class="prosa">
+      <Content />
+    </div>
+    {d.sumber && (
+      <aside style="margin-top:2rem; padding:1rem; border:1px solid var(--garis); border-radius:var(--radius); background:var(--latar-lembut); font-size:.9rem">
+        <strong>Sumber:</strong> {d.sumber.label ?? d.sumber.akun ?? d.sumber.kanal} —{" "}
+        <a href={d.sumber.url} rel="noopener noreferrer">{d.sumber.url}</a>
+      </aside>
+    )}
+    <aside style="margin-top:1.25rem; padding:1rem; border:1px solid var(--garis); border-radius:var(--radius); background:var(--latar-lembut); font-size:.9rem">
+      <strong>Diskusi &amp; pembaruan:</strong> ikuti channel Telegram{" "}
+      <a href="https://t.me/simer_id" rel="noopener noreferrer">@simer_id (Update Dosen)</a>{" "}
+      untuk komentar artikel dan pengumuman terbaru.
+    </aside>
+    <aside style="margin-top:1.5rem; padding:1.25rem; border-radius:var(--radius); background:var(--latar-lembut); border:1px solid var(--garis)">
+      <strong>Coba Jejak Kinerja</strong>
+      <p style="margin:.35rem 0 .75rem; color:var(--tinta-redup); font-size:.92rem">
+        Catat log SKP harian dan susun narasi realisasi tanpa ketik ulang ke portal e-Kinerja.
+      </p>
+      <a href={cta} style="display:inline-block; background:var(--biru); color:#fff; text-decoration:none; padding:.5rem .9rem; border-radius:6px">
+        Buka Demo Jejak Kinerja
+      </a>
+    </aside>
+    {terkait.length > 0 && (
+      <section style="margin-top:2rem">
+        <h2 style="font-size:1.05rem">Artikel terkait</h2>
+        <ul>
+          {terkait.map((a) => (
+            <li><a href={`/artikel/${a.id}/`}>{a.data.judul}</a></li>
+          ))}
+        </ul>
+      </section>
+    )}
+  </article>
+</BaseLayout>

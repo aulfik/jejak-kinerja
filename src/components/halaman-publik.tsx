@@ -16,6 +16,8 @@ const MENU = [
   { href: "/kontak", label: "Kontak" },
 ];
 
+const URL_BLOG = process.env.NEXT_PUBLIC_URL_BLOG?.trim() || "https://blog.jejakkinerja.id";
+
 /** Kerangka halaman publik (tanpa login): Fitur, Bantuan, Tentang, Kontak, Privasi, Syarat. */
 export function HalamanPublik({ children, lebar = "max-w-3xl" }: { children: ReactNode; lebar?: string }) {
   const artikelBantuan = daftarArtikel().map(({ slug, judul, kategori }) => ({
@@ -37,6 +39,14 @@ export function HalamanPublik({ children, lebar = "max-w-3xl" }: { children: Rea
                 {m.label}
               </Link>
             ))}
+            <a
+              href={URL_BLOG}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-md px-2.5 py-1.5 text-slate-700 hover:bg-slate-50"
+            >
+              Blog
+            </a>
             <TombolTema />
             <TombolLebar className="max-sm:hidden" />
             <Link href="/masuk" className="ml-1 hidden rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-700 sm:inline-block">
@@ -93,6 +103,14 @@ export function KakiPublik({ lebar = "max-w-5xl" }: { lebar?: string } = {}) {
                 {m.label}
               </Link>
             ))}
+            <a
+              href={URL_BLOG}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline-offset-2 hover:text-slate-900 hover:underline"
+            >
+              Blog
+            </a>
           </nav>
           <p className="text-[12px] text-slate-500">Lisensi sumber terbuka AGPL-3.0</p>
         </div>

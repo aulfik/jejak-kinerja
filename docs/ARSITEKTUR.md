@@ -89,6 +89,7 @@ Dokumen ini adalah referensi teknis menyeluruh mengenai arsitektur, struktur kod
 | `ekstensi/` | Kode sumber Ekstensi Chrome Manifest V3 (`ekstensi/src/`), skrip bangun (`scripts/bangun-ekstensi.cjs`), dan keluaran `ekstensi/dist/` |
 | `scripts/` | Skrip CLI operasional: `uji-prod-live.cjs`, `cron-pemeliharaan.cjs`, `mcp-server.cjs`, `admin-kelola.cjs`, `admin-bayar.cjs`, `uji-alur.cjs`, `uji-keamanan.cjs`, `uji-ai.cjs`, `uji-e2e-prod.cjs`, `pantau/*` |
 | `e2e/` | 28 skenario uji Playwright E2E (lokal, masuk daftar `.gitignore`) |
+| `blog/` | Situs blog statis Astro 7 untuk `blog.jejakkinerja.id`: `konten/artikel/*.md`, `scripts/periksa-konten.mjs`, `scripts/dari-simer.mjs`, `src/`, `tests/`, `deploy/Caddyfile.example` (lihat [blog/README.md](../blog/README.md)) |
 | `docs/` | Dokumentasi pengembangan, lokal, admin, deploy, arsitektur, API, dan uji manual |
 
 ---
@@ -192,7 +193,7 @@ Seluruh perubahan skema tercatat secara kronologis dalam 39 berkas migrasi (`202
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET` | Kredensial Bot Telegram & secret header `x-telegram-bot-api-secret-token` |
 | `PAYMENT_GATEWAY_PROVIDER`, `PAYMENT_GATEWAY_SECRET` | Provider & secret verifikasi webhook pembayaran (`midtrans` / `xendit` atau kosong bila manual via CS) |
 | `NEXT_PUBLIC_TELEGRAM_ADMIN`, `NEXT_PUBLIC_WA_ADMIN` | Fallback kontak CS jika belum diisi lewat panel `/admin/pengaturan` |
-| `NEXT_PUBLIC_URL_PORTAL`, `NEXT_PUBLIC_URL_EKSTENSI` | Tautan portal e-Kinerja & halaman listing Ekstensi Chrome |
+| `NEXT_PUBLIC_URL_PORTAL`, `NEXT_PUBLIC_URL_EKSTENSI`, `NEXT_PUBLIC_URL_BLOG` | Tautan portal e-Kinerja, halaman listing Ekstensi Chrome, dan blog statis (`https://blog.jejakkinerja.id`) |
 | `NEXT_PUBLIC_URL_GITHUB`, `NEXT_PUBLIC_URL_INSTAGRAM`, `..._FACEBOOK`, `..._YOUTUBE`, `..._X`, `..._LINKEDIN`, `..._TIKTOK` | Tautan media sosial di halaman publik (isi `"off"` untuk menyembunyikan bawaan) |
 
 ### 7.5 Variabel Khusus Pengembangan, Pengujian, & Utilitas CLI
@@ -209,3 +210,10 @@ Seluruh perubahan skema tercatat secara kronologis dalam 39 berkas migrasi (`202
 ### 8.2 Pemeliharaan Otomatis (`scripts/cron-pemeliharaan.cjs`)
 - Dijalankan via `npm run cron:pemeliharaan` atau crontab VPS (`15 19 * * *` UTC / `02:15 WIB`).
 - Membersihkan kode OAuth MCP kedaluwarsa, kode tautan Telegram lama, riwayat delivery webhook > 30 hari, serta riwayat cron > 90 hari; menyelisih estimasi saldo lokal vs saldo resmi `console.river.ai/api/billing/balance` (`cron-river-YYYY-MM-DD`); menyinkronkan tarif publik River; dan mengirim peringatan ke admin bila saldo kritis.
+
+### 8.3 Blog Statis (`blog/`)
+- Situs statis Astro 7 (output `static`, `trailingSlash: "always"`) di `blog/`, terpisah dari aplikasi Next.js dan tanpa proses systemd tambahan.
+- Konten: `blog/konten/artikel/*.md` dibaca content collection `artikel` (`blog/src/content.config.ts`); artikel `draf: true` tidak terbit di halaman, RSS, `llms.txt`, maupun sitemap.
+- Halaman: beranda, `/artikel/[slug]/`, `/kategori/[kategori]/`, `/tag/[tag]/`, `/tentang/`, `404`, `rss.xml`, `robots.txt`, `llms.txt`, sitemap via `@astrojs/sitemap`.
+- Analitik: `public.posthog-js` dimuat dinamis hanya bila `PUBLIC_POSTHOG_KEY` terisi (`blog/src/scripts/analitik.ts`, opsi di `blog/src/lib/opsi-analitik.ts`); Google Search Console lewat `PUBLIC_GOOGLE_SITE_VERIFICATION`.
+- Deploy: Caddy melayani `blog/dist` untuk `blog.jejakkinerja.id`; contoh konfigurasi di `blog/deploy/Caddyfile.example`; langkah lengkap di [blog/README.md](../blog/README.md) dan [docs/DEPLOY.md](DEPLOY.md) bagian 6.

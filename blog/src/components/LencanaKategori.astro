@@ -1,0 +1,8 @@
+---
+import { LABEL_KATEGORI, WARNA_KATEGORI, type Kategori } from "../konstanta";
+interface Props { kategori: Kategori; }
+const { kategori } = Astro.props;
+---
+<span style={`display:inline-block; font-size:.78rem; font-weight:600; color:#fff; background:${WARNA_KATEGORI[kategori]}; padding:.15rem .55rem; border-radius:999px`}>
+  {LABEL_KATEGORI[kategori]}
+</span>
