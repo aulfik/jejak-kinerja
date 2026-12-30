@@ -6,6 +6,7 @@
 //   TARGET_URL=http://127.0.0.1:3000 node scripts/uji-prod-live.cjs
 
 const TARGET = (process.env.TARGET_URL || "https://jejakkinerja.id").replace(/\/+$/, "");
+const ORIGIN = new URL(TARGET).origin;
 const CEK_SEMUA = process.argv.includes("--semua");
 const CEK_JALUR_A = CEK_SEMUA || process.argv.includes("--dengan-jalur-a");
 const CEK_JALUR_B = CEK_SEMUA || process.argv.includes("--dengan-jalur-b");
@@ -91,6 +92,9 @@ async function utama() {
     wajib(teks.includes("OAuth 2.1"), "Tidak memuat OAuth 2.1");
     wajib(teks.includes("ambil_realisasi"), "Tidak memuat tool ambil_realisasi");
     wajib(teks.includes("ubah_log_terverifikasi"), "Tidak memuat tool ubah_log_terverifikasi");
+    wajib(teks.includes("ambil_rencana_aksi"), "Tidak memuat tool ambil_rencana_aksi");
+    wajib(teks.includes("susun_draf_rencana_aksi"), "Tidak memuat tool susun_draf_rencana_aksi");
+    wajib(teks.includes("simpan_rencana_aksi_terverifikasi"), "Tidak memuat tool simpan_rencana_aksi_terverifikasi");
   });
 
   await cek("GET /.well-known/oauth-protected-resource (RFC 9728) -> 200", async () => {
@@ -186,7 +190,8 @@ async function utama() {
     const cekEndpoint = async (jalur, method = "GET", body) => {
       const r = await fetch(`${TARGET}${jalur}`, {
         method,
-        ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
+        headers: { Origin: ORIGIN, ...(body ? { "Content-Type": "application/json" } : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {}),
       });
       wajib(r.status === 401, `${jalur} mengembalikan ${r.status}, seharusnya 401`);
     };

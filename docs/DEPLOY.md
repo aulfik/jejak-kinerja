@@ -32,7 +32,7 @@ Dokumentasi resmi Supabase Deployment: [https://supabase.com/docs/guides/deploym
    - **anon / public key:** Kunci panjang berawalan `ey...` (digunakan sebagai `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`).
 
 ### 2.2. Menerapkan Skema & Migrasi Database
-> ✅ **Terbukti di Lokal & Produksi:** Seluruh 32 berkas migrasi (`20261101000000_skema_awal.sql` s.d. `20261130000032_telegram_webhook_rpc.sql`) diterapkan secara berurutan pada basis data baru tanpa konflik dependensi tabel. Setelah `db push`, daftarkan email pengelola pertama melalui `npm run admin:tambah -- <email-anda>` atau SQL sesuai [docs/ADMIN.md](ADMIN.md).
+> ✅ **Terbukti di Lokal & Produksi:** Seluruh 54 berkas migrasi (`20261101000000_skema_awal.sql` s.d. `20261230000053_fitur_ai_rencana_aksi.sql`) diterapkan secara berurutan pada basis data baru tanpa konflik dependensi tabel. Setelah `db push`, daftarkan email pengelola pertama melalui `npm run admin:tambah -- <email-anda>` atau SQL sesuai [docs/ADMIN.md](ADMIN.md).
 
 Dari komputer lokal Anda di dalam direktori proyek `jejak-kinerja`:
 
