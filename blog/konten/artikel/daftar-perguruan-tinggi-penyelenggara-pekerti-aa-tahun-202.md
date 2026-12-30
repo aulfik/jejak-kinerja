@@ -17,8 +17,6 @@ Kementerian Pendidikan Tinggi, Sains, dan Teknologi (Kemdiktisaintek) menetapkan
 
 Pelaksanaan pelatihan mengacu pada Keputusan Direktur Jenderal Pendidikan Tinggi No. 35/B/KPT/2026 tentang Petunjuk Teknis Penyelenggaraan PEKERTI dan AA, yang ditetapkan 26 Februari 2026. Artikel ini merangkum korsel Si Mer sekaligus mengecek ulang ketentuannya ke dokumen resmi: daftar lengkap penyelenggara, syarat peserta, alur daring dan luring, serta syarat bagi kampus yang ingin menjadi penyelenggara.
 
-Universitas Tanjungpura termasuk dalam daftar resmi tersebut, di nomor 70.
-
 ## Apa bedanya PEKERTI dan AA?
 
 Menurut Juknis, **PEKERTI** adalah pelatihan dasar bagi dosen pemula atau dosen yang belum mengikuti pelatihan pedagogik formal. Adapun **AA** adalah pelatihan lanjutan setelah PEKERTI untuk mengembangkan kemampuan instruksional dosen dalam menyusun perangkat pembelajaran serta merancang, melaksanakan, dan mengevaluasi pembelajaran.
