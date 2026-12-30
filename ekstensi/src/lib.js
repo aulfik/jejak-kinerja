@@ -1668,6 +1668,413 @@
     return { sesuai: gabungan.length === 0, peringatan: gabungan, jumlahKritis, jumlahPeringatan };
   }
 
+  // ---------- Helper murni e-Kinerja BKN ----------
+  const BULAN_BKN = {
+    januari: "01",
+    jan: "01",
+    februari: "02",
+    feb: "02",
+    maret: "03",
+    mar: "03",
+    april: "04",
+    apr: "04",
+    mei: "05",
+    juni: "06",
+    jun: "06",
+    juli: "07",
+    jul: "07",
+    agustus: "08",
+    agu: "08",
+    agt: "08",
+    september: "09",
+    sep: "09",
+    sept: "09",
+    oktober: "10",
+    okt: "10",
+    november: "11",
+    nov: "11",
+    desember: "12",
+    des: "12",
+  };
+  const POLA_NAMA_BULAN_BKN =
+    "(januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|sept|jan|feb|mar|apr|jun|jul|agu|agt|sep|okt|nov|des)";
+
+  function tanggalValidIso(thn, bln, hri) {
+    const y = Number(thn);
+    const m = Number(bln);
+    const d = Number(hri);
+    if (!Number.isInteger(y) || y < 2000 || y > 2100) return null;
+    if (!Number.isInteger(m) || m < 1 || m > 12) return null;
+    if (!Number.isInteger(d) || d < 1 || d > 31) return null;
+    const uji = new Date(Date.UTC(y, m - 1, d));
+    if (uji.getUTCFullYear() !== y || uji.getUTCMonth() !== m - 1 || uji.getUTCDate() !== d) return null;
+    return `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  }
+
+  /** Kenali kode periode e-Kinerja BKN ("B01".."B12" | "Tahunan" | null) dari teks halaman. */
+  function periodeDariTeksBkn(teks) {
+    const raw = String(teks || "").replace(/\s+/g, " ").trim();
+    if (!raw) return null;
+    const rendah = raw.toLowerCase();
+
+    const kode = /\b(B(?:0[1-9]|1[0-2]))\b/i.exec(raw);
+    if (kode) return kode[1].toUpperCase();
+
+    if (/\b(tahunan|akhir\s+tahun|evaluasi\s+tahunan)\b/i.test(rendah)) return "Tahunan";
+
+    // Rentang numerik DD-MM-YYYY s/d DD-MM-YYYY atau DD/MM/YYYY s/d DD/MM/YYYY
+    const rNum = /(\d{1,2})[-/](\d{1,2})[-/](\d{4})\s*(?:s\/d|s\.d\.?|sd|–|—|-|hingga|sampai)\s*(\d{1,2})[-/](\d{1,2})[-/](\d{4})/i.exec(rendah);
+    if (rNum) {
+      const m1 = rNum[2].padStart(2, "0");
+      const m2 = rNum[5].padStart(2, "0");
+      if (m1 === "01" && m2 === "12") return "Tahunan";
+      if (m1 === m2 && Number(m1) >= 1 && Number(m1) <= 12) return `B${m1}`;
+      return null;
+    }
+
+    // Rentang ISO YYYY-MM-DD s/d YYYY-MM-DD
+    const rIso = /(\d{4})-(\d{2})-(\d{2})\s*(?:s\/d|s\.d\.?|sd|–|—|hingga|sampai)\s*(\d{4})-(\d{2})-(\d{2})/i.exec(rendah);
+    if (rIso) {
+      if (rIso[2] === "01" && rIso[5] === "12") return "Tahunan";
+      if (rIso[2] === rIso[5] && Number(rIso[2]) >= 1 && Number(rIso[2]) <= 12) return `B${rIso[2]}`;
+      return null;
+    }
+
+    // Rentang atau penyebutan nama bulan Indonesia
+    const semuaBulan = [...rendah.matchAll(new RegExp(`\\b${POLA_NAMA_BULAN_BKN}\\b`, "gi"))].map(
+      (m) => BULAN_BKN[m[1].toLowerCase()],
+    );
+    if (semuaBulan.length) {
+      const unik = [...new Set(semuaBulan)];
+      if (unik.length === 1) return `B${unik[0]}`;
+      if (unik[0] === "01" && unik[unik.length - 1] === "12") return "Tahunan";
+      return null;
+    }
+
+    if (/\btahun\s+20\d{2}\b/i.test(rendah)) return "Tahunan";
+    return null;
+  }
+
+  /** Parse tanggal tenggat pengisian dari teks banner e-Kinerja BKN. */
+  function parseBannerTenggat(teks) {
+    const raw = String(teks || "").replace(/\s+/g, " ").trim();
+    if (!raw) return null;
+
+    const iso = /(?:tanggal|tenggat|batas\s*waktu|sampai|hingga)[^0-9]{0,20}(\d{4})-(\d{2})-(\d{2})\b/i.exec(raw) ||
+      /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(raw);
+    if (iso) {
+      const t = tanggalValidIso(iso[1], iso[2], iso[3]);
+      if (t) return { tanggal: t };
+    }
+
+    const indo = new RegExp(`\\b(\\d{1,2})\\s+${POLA_NAMA_BULAN_BKN}\\s+(20\\d{2})\\b`, "i").exec(raw);
+    if (indo) {
+      const bln = BULAN_BKN[indo[2].toLowerCase()];
+      const t = bln ? tanggalValidIso(indo[3], bln, indo[1]) : null;
+      if (t) return { tanggal: t };
+    }
+
+    const num = /(?:tanggal|tenggat|batas\s*waktu|sampai|hingga)[^0-9]{0,20}(\d{1,2})[-/](\d{1,2})[-/](20\d{2})\b/i.exec(raw);
+    if (num) {
+      const t = tanggalValidIso(num[3], num[2], num[1]);
+      if (t) return { tanggal: t };
+    }
+
+    return null;
+  }
+
+  function teksBersihSel(sel) {
+    if (!sel) return "";
+    const klon = sel.cloneNode(true);
+    klon.querySelectorAll("button, .btn, [role='button'], script, style, svg").forEach((el) => el.remove());
+    return String(klon.textContent || "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function kembangkanGridTabel(rows) {
+    const grid = [];
+    for (let r = 0; r < rows.length; r++) {
+      if (!grid[r]) grid[r] = [];
+      let c = 0;
+      const cells = Array.from(rows[r].querySelectorAll("th, td"));
+      for (const cell of cells) {
+        while (grid[r][c]) c++;
+        const rowspan = Math.max(1, parseInt(cell.getAttribute("rowspan") || "1", 10) || 1);
+        const colspan = Math.max(1, parseInt(cell.getAttribute("colspan") || "1", 10) || 1);
+        for (let dr = 0; dr < rowspan; dr++) {
+          if (!grid[r + dr]) grid[r + dr] = [];
+          for (let dc = 0; dc < colspan; dc++) {
+            grid[r + dr][c + dc] = { cell, rowStart: r, colStart: c, isOrigin: dr === 0 && dc === 0 };
+          }
+        }
+        c += colspan;
+      }
+    }
+    return grid;
+  }
+
+  function deteksiKolomEviden(tabel) {
+    const theadRows = Array.from(tabel.querySelectorAll("thead tr"));
+    const headerRows = theadRows.length
+      ? theadRows
+      : Array.from(tabel.querySelectorAll("tr")).filter((tr) => tr.querySelector("th")).slice(0, 2);
+    if (!headerRows.length) return null;
+
+    const grid = kembangkanGridTabel(headerRows);
+    const maksKol = grid.reduce((m, row) => Math.max(m, row.length), 0);
+    const labelKol = [];
+    for (let c = 0; c < maksKol; c++) {
+      const seen = new Set();
+      const bagian = [];
+      for (let r = 0; r < grid.length; r++) {
+        const entry = grid[r]?.[c];
+        if (!entry || seen.has(entry.cell)) continue;
+        seen.add(entry.cell);
+        const t = teksBersihSel(entry.cell).toLowerCase();
+        if (t) bagian.push(t);
+      }
+      labelKol.push(bagian.join(" "));
+    }
+
+    const cari = (pola, kecuali) => {
+      for (let i = 0; i < labelKol.length; i++) {
+        if (kecuali && kecuali.test(labelKol[i])) continue;
+        if (pola.test(labelKol[i])) return i;
+      }
+      return -1;
+    };
+
+    const idx = {
+      no: cari(/^(no|nomor)\b/),
+      rhk: cari(/\brhk\b|rencana\s+hasil\s+kerja/, /pimpinan|atasan/),
+      indikator: cari(/\biki\b|indikator\s*kinerja|indikator/),
+      realisasi: cari(/realisasi/),
+      bukti: cari(/bukti\s*dukung|eviden/),
+      feedback: cari(/feedback|umpan\s*balik/),
+    };
+
+    if (idx.rhk === -1) return null;
+    if (idx.realisasi === -1 && idx.bukti === -1 && idx.feedback === -1) return null;
+    return idx;
+  }
+
+  function pisahRealisasiDanSumber(teks) {
+    const raw = String(teks || "").replace(/\s+/g, " ").trim();
+    if (!raw || raw === "-") return { realisasi: "", sumberData: "" };
+    const m = /^(.*?)(?:[;\n,.\s]+)?sumber\s*data\s*:\s*(.+)$/i.exec(raw);
+    if (m) {
+      return {
+        realisasi: m[1].replace(/[;\s]+$/, "").trim(),
+        sumberData: m[2].trim(),
+      };
+    }
+    return { realisasi: raw, sumberData: "" };
+  }
+
+  /**
+   * Parse tabel eviden e-Kinerja BKN (mendukung rowspan/colspan dan urutan kolom berbeda).
+   * Mengembalikan daftar baris logis per RHK beserta realisasi, bukti dukung, dan feedback.
+   */
+  function parseTabelEviden(html) {
+    if (typeof DOMParser === "undefined") return [];
+    const doc = new DOMParser().parseFromString(String(html || ""), "text/html");
+    const tabelList = Array.from(doc.querySelectorAll("table"));
+    let tabelTerpilih = null;
+    let kol = null;
+
+    for (const tabel of tabelList) {
+      const kandidat = deteksiKolomEviden(tabel);
+      if (kandidat) {
+        tabelTerpilih = tabel;
+        kol = kandidat;
+        break;
+      }
+    }
+    if (!tabelTerpilih || !kol) return [];
+
+    const bodyRows = tabelTerpilih.tBodies?.length
+      ? Array.from(tabelTerpilih.tBodies).flatMap((tb) => Array.from(tb.rows))
+      : Array.from(tabelTerpilih.querySelectorAll("tr")).filter((tr) => !tr.closest("thead") && tr.querySelector("td"));
+    if (!bodyRows.length) return [];
+
+    const grid = kembangkanGridTabel(bodyRows);
+    const kelompok = [];
+    let aktif = null;
+    let cellRhkTerakhir = null;
+
+    for (let r = 0; r < bodyRows.length; r++) {
+      const tr = bodyRows[r];
+      const baris = grid[r] || [];
+      if (!baris.length) continue;
+
+      // Lewati baris pemisah kategori (mis. baris colspan penuh "UTAMA" / "TAMBAHAN")
+      const selUnik = new Set(baris.filter(Boolean).map((x) => x.cell));
+      if (selUnik.size === 1) {
+        const teksTunggal = teksBersihSel([...selUnik][0]);
+        if (/^(utama|tambahan|hasil\s+kerja)/i.test(teksTunggal)) continue;
+      }
+
+      const entriRhk = baris[kol.rhk];
+      if (!entriRhk) continue;
+      const teksRhk = teksBersihSel(entriRhk.cell);
+      if (!teksRhk) continue;
+
+      const lanjutRhk =
+        aktif &&
+        (entriRhk.cell === cellRhkTerakhir ||
+          (!entriRhk.isOrigin && entriRhk.cell === cellRhkTerakhir));
+
+      if (!lanjutRhk) {
+        cellRhkTerakhir = entriRhk.cell;
+        aktif = {
+          urutan: kelompok.length + 1,
+          rhk: teksRhk,
+          indikatorSet: new Set(),
+          realisasiSet: new Set(),
+          sumberSet: new Set(),
+          buktiDukung: [],
+          buktiKunci: new Set(),
+          feedbackSet: new Set(),
+          _realisasiCellSeen: new Set(),
+          _feedbackCellSeen: new Set(),
+          _buktiCellSeen: new Set(),
+          _indikatorCellSeen: new Set(),
+          _barisIndeks: [r],
+          _no: kol.no !== -1 ? teksBersihSel(baris[kol.no]?.cell) : "",
+        };
+        kelompok.push(aktif);
+      } else {
+        aktif._barisIndeks.push(r);
+      }
+
+      if (kol.indikator !== -1 && baris[kol.indikator]?.cell) {
+        const cInd = baris[kol.indikator].cell;
+        if (!aktif._indikatorCellSeen.has(cInd)) {
+          aktif._indikatorCellSeen.add(cInd);
+          const t = teksBersihSel(cInd);
+          if (t && t !== "-") aktif.indikatorSet.add(t);
+        }
+      }
+
+      if (kol.realisasi !== -1 && baris[kol.realisasi]?.cell) {
+        const cReal = baris[kol.realisasi].cell;
+        if (!aktif._realisasiCellSeen.has(cReal)) {
+          aktif._realisasiCellSeen.add(cReal);
+          const klon = cReal.cloneNode(true);
+          klon.querySelectorAll("button, .btn, [role='button'], script, style, svg").forEach((el) => el.remove());
+          const sumberEl = klon.querySelector(".sumber-data, [data-sumber-data]");
+          if (sumberEl) {
+            const sTeks = String(sumberEl.textContent || "").replace(/\s+/g, " ").trim().replace(/^sumber\s*data\s*:\s*/i, "").trim();
+            if (sTeks) aktif.sumberSet.add(sTeks);
+            sumberEl.remove();
+          }
+          const bersih = String(klon.textContent || "").replace(/\s+/g, " ").trim();
+          const { realisasi, sumberData } = pisahRealisasiDanSumber(bersih);
+          if (realisasi) aktif.realisasiSet.add(realisasi);
+          if (sumberData) aktif.sumberSet.add(sumberData);
+        }
+      }
+
+      if (kol.bukti !== -1 && baris[kol.bukti]?.cell) {
+        const cBukti = baris[kol.bukti].cell;
+        if (!aktif._buktiCellSeen.has(cBukti)) {
+          aktif._buktiCellSeen.add(cBukti);
+          const tautan = Array.from(cBukti.querySelectorAll("a[href]"));
+          for (const a of tautan) {
+            const url = String(a.getAttribute("href") || "").trim();
+            if (!url || url === "#" || /^javascript:/i.test(url)) continue;
+            const nama = (a.textContent || "").replace(/\s+/g, " ").trim() || url;
+            const kunci = `${nama}::${url}`;
+            if (!aktif.buktiKunci.has(kunci)) {
+              aktif.buktiKunci.add(kunci);
+              aktif.buktiDukung.push({ nama, url });
+            }
+          }
+        }
+      }
+
+      if (kol.feedback !== -1 && baris[kol.feedback]?.cell) {
+        const cFb = baris[kol.feedback].cell;
+        if (!aktif._feedbackCellSeen.has(cFb)) {
+          aktif._feedbackCellSeen.add(cFb);
+          const t = teksBersihSel(cFb);
+          if (t && t !== "-") aktif.feedbackSet.add(t);
+        }
+      }
+
+      // Abaikan warning unused
+      void tr;
+    }
+
+    return kelompok.map((g) => ({
+      urutan: g.urutan,
+      rhk: g.rhk,
+      indikator: [...g.indikatorSet].join("; "),
+      realisasi: [...g.realisasiSet].join("; "),
+      sumberData: [...g.sumberSet].join("; "),
+      buktiDukung: g.buktiDukung,
+      feedback: [...g.feedbackSet].join("\n"),
+    }));
+  }
+
+  /**
+   * Cocokkan judul RHK Jejak Kinerja dengan daftar judul baris tabel BKN.
+   * `ke` memilih kemunculan ke-n (0-based) bila ada judul kembar.
+   */
+  function cocokkanBarisBkn(daftarJudul, judulJk, ke = 0) {
+    const daftar = Array.isArray(daftarJudul) ? daftarJudul : [];
+    const target = normal(judulJk);
+    if (!daftar.length || !target) return null;
+    const pilih = (arr, cara) => {
+      if (!arr.length) return null;
+      const idx = Math.min(Math.max(0, Number(ke) || 0), arr.length - 1);
+      return { indeks: arr[idx], cara };
+    };
+
+    const persis = [];
+    for (let i = 0; i < daftar.length; i++) {
+      if (normal(daftar[i]) === target) persis.push(i);
+    }
+    if (persis.length) return pilih(persis, "persis");
+
+    if (target.length >= 12) {
+      const memuat = [];
+      for (let i = 0; i < daftar.length; i++) {
+        const nd = normal(daftar[i]);
+        if (nd.length >= 12 && (nd.includes(target) || target.includes(nd))) memuat.push(i);
+      }
+      if (memuat.length) return pilih(memuat, "memuat");
+    }
+
+    const kandidatMirip = [];
+    for (let i = 0; i < daftar.length; i++) {
+      const skor = mirip(daftar[i], judulJk);
+      if (skor >= 0.55) kandidatMirip.push({ i, skor });
+    }
+    if (kandidatMirip.length) {
+      kandidatMirip.sort((a, b) => b.skor - a.skor || a.i - b.i);
+      const skorMax = kandidatMirip[0].skor;
+      const terbaik = kandidatMirip.filter((k) => Math.abs(k.skor - skorMax) < 0.08).map((k) => k.i);
+      return pilih(terbaik, "mirip");
+    }
+    return null;
+  }
+
+  /** Potong teks secara aman agar panjangnya tidak pernah melebihi `maks`. */
+  function potongKe(teks, maks) {
+    const batas = Math.max(0, Math.floor(Number(maks) || 0));
+    const bersih = String(teks ?? "").trim();
+    if (bersih.length <= batas) return bersih;
+    if (batas === 0) return "";
+    const potongan = bersih.slice(0, batas);
+    const spasi = potongan.lastIndexOf(" ");
+    if (spasi >= Math.floor(batas * 0.7)) {
+      return potongan.slice(0, spasi).trim();
+    }
+    return potongan.trim();
+  }
+
   globalThis.JKLib = {
     normal,
     mirip,
@@ -1709,5 +2116,10 @@
     adalahHurufBesarSemua,
     periksaFormatTeksPortal,
     periksaFormatLogPortal,
+    periodeDariTeksBkn,
+    parseBannerTenggat,
+    parseTabelEviden,
+    cocokkanBarisBkn,
+    potongKe,
   };
 })();

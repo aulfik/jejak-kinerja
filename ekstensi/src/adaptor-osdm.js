@@ -1,13 +1,15 @@
-// Content script Jejak Kinerja di portal SKP. Hanya membaca/mengisi formulir yang dibuka pengguna;
+// Adaptor Jejak Kinerja untuk portal OSDM. Hanya membaca/mengisi formulir yang dibuka pengguna;
 // tidak pernah menekan Simpan, tidak pernah mengirim formulir otomatis, tidak membaca kata sandi.
-// Logika murni ada di lib.js (globalThis.JKLib).
+// Logika murni ada di lib.js (JKLib), pengisian DOM di dom-reaktif.js (JKDom), dan panel bersama di panel-inti.js (JKInti).
 (function () {
   "use strict";
   if (window.__JK_KONTEN__) return;
   window.__JK_KONTEN__ = true;
 
   const L = globalThis.JKLib;
-  const kirim = (pesan) => chrome.runtime.sendMessage(pesan);
+  const Dom = globalThis.JKDom;
+  const Inti = globalThis.JKInti;
+  const kirim = Inti.kirim;
 
   const keadaan = {
     status: "memuat", // memuat | masuk | langganan | rencana | galat | siap
@@ -70,53 +72,27 @@
     info: "",
   };
 
-  // ---------- Ikon & CSS (disuntikkan saat build dari ui.css + panel.css) ----------
-  const PANEL_CSS = "__JK_PANEL_CSS__";
-  const IKON_LOGO = `<span class="jk-logo-ikon sm" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 4.5h6"/><path d="M8.5 10.5h7"/><path d="M8.5 14.5l2 2 4.5-4.5"/></svg></span>`;
-  const IKON_SINKRON = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>`;
-  const IKON_PERBESAR = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>`;
-  const IKON_PERKECIL = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>`;
-  const IKON_TUTUP = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`;
-  const IKON_KIRI = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>`;
-  const IKON_KANAN = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>`;
-  const IKON_BAWAH = `<svg class="sinkron-ikon-putar" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
-  const IKON_PERINGATAN = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>`;
-  const IKON_SALIN = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`;
+  // ---------- Ikon & Panel bersama (diambil dari panel-inti.js) ----------
+  const IKON_LOGO = Inti.IKON.LOGO;
+  const IKON_SINKRON = Inti.IKON.SINKRON;
+  const IKON_PERBESAR = Inti.IKON.PERBESAR;
+  const IKON_PERKECIL = Inti.IKON.PERKECIL;
+  const IKON_TUTUP = Inti.IKON.TUTUP;
+  const IKON_KIRI = Inti.IKON.KIRI;
+  const IKON_KANAN = Inti.IKON.KANAN;
+  const IKON_BAWAH = Inti.IKON.BAWAH;
+  const IKON_PERINGATAN = Inti.IKON.PERINGATAN;
+  const IKON_SALIN = Inti.IKON.SALIN;
 
-  // ---------- Panel (Shadow DOM supaya gaya portal tidak bercampur) ----------
-  const host = document.createElement("div");
-  host.id = "jk-ekstensi";
-  host.dataset.tema = "sistem";
-  // Produksi memakai Shadow DOM closed; build lokal memakai open agar locator Playwright (e2e/17) dapat menguji panel.
-  const modeShadow = globalThis.JK_KONFIG?.produksi ? "closed" : "open";
-  const akar = host.attachShadow({ mode: modeShadow });
-  akar.innerHTML = `<style>${PANEL_CSS}</style>
-    <div class="latar-besar" id="latar-besar" hidden></div>
-    <button type="button" class="pemicu" id="pemicu" aria-expanded="false" aria-controls="panel">${IKON_LOGO}<span>Jejak Kinerja</span><span class="pemicu-titik" id="pemicu-titik" aria-hidden="true" hidden></span></button>
-    <section class="panel" id="panel" hidden aria-label="Panel Jejak Kinerja"></section>
-    <div class="jk-tooltip" id="jk-tooltip" role="tooltip" hidden></div>`;
-  document.documentElement.appendChild(host);
-  // Cegah focus trap Bootstrap 4 (focusin.bs.modal) merebut fokus dari <select>/<input> di dalam panel ekstensi.
-  host.addEventListener("focusin", (e) => e.stopPropagation());
-  const panel = akar.getElementById("panel");
-  const pemicu = akar.getElementById("pemicu");
-  const pemicuTitik = akar.getElementById("pemicu-titik");
-  const latarBesar = akar.getElementById("latar-besar");
-  const tooltipEl = akar.getElementById("jk-tooltip");
+  const uiPanel = Inti.buatPanel({
+    onTogglePemicu: () => setPanel(!keadaan.panelBuka),
+    onKlikLatar: () => setJendelaBesar(false),
+  });
+  const { host, panel, pemicu, pemicuTitik, latarBesar, tipAttr, sembunyikanTooltip } = uiPanel;
   let htmlPanelTerakhir = "";
   let konteksGulirTerakhir = "";
   let tanggalHariTerakhir = "";
   let timerInfo = null;
-  let timerTooltip = null;
-  let targetTooltip = null;
-  pemicu.addEventListener("click", (e) => {
-    if (!e.isTrusted) return;
-    setPanel(!keadaan.panelBuka);
-  });
-  latarBesar.addEventListener("click", (e) => {
-    if (!e.isTrusted) return;
-    setJendelaBesar(false);
-  });
 
   function muatDetailAktifJikaPerlu() {
     if (!keadaan.panelBuka || !keadaan.jendelaBesar || keadaan.status !== "siap" || keadaan.tab !== "log") return;
@@ -149,66 +125,8 @@
     }
   }
 
-  const esc = (s) =>
-    String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-
-  function tautanSah(raw) {
-    const s = String(raw || "").trim();
-    if (!/^https:\/\//i.test(s) || s.length > 500) return null;
-    try {
-      const u = new URL(s);
-      return u.protocol === "https:" ? s : null;
-    } catch {
-      return null;
-    }
-  }
-
-  function tipAttr(teks, nonaktif = false) {
-    if (!teks) return "";
-    return nonaktif ? `title="${esc(teks)}"` : `data-tip="${esc(teks)}"`;
-  }
-
-  function sembunyikanTooltip() {
-    if (timerTooltip) {
-      clearTimeout(timerTooltip);
-      timerTooltip = null;
-    }
-    targetTooltip = null;
-    tooltipEl.hidden = true;
-    tooltipEl.textContent = "";
-  }
-
-  function posisikanTooltip(el) {
-    const teks = el?.dataset?.tip;
-    if (!teks || !keadaan.panelBuka) return sembunyikanTooltip();
-    tooltipEl.textContent = teks;
-    tooltipEl.style.left = "-9999px";
-    tooltipEl.style.top = "-9999px";
-    tooltipEl.hidden = false;
-    const r = el.getBoundingClientRect();
-    const tr = tooltipEl.getBoundingClientRect();
-    if (!r.width && !r.height) return sembunyikanTooltip();
-    const atas = r.top >= tr.height + 15;
-    const top = atas ? r.top - tr.height - 7 : Math.min(window.innerHeight - tr.height - 8, r.bottom + 7);
-    const left = Math.max(8, Math.min(window.innerWidth - tr.width - 8, r.left + r.width / 2 - tr.width / 2));
-    tooltipEl.style.top = `${Math.round(top)}px`;
-    tooltipEl.style.left = `${Math.round(left)}px`;
-  }
-
-  function jadwalkanTooltip(el, langsung = false) {
-    if (!el?.dataset?.tip || el.disabled) return;
-    if (targetTooltip === el && !tooltipEl.hidden) return;
-    sembunyikanTooltip();
-    targetTooltip = el;
-    if (langsung) {
-      posisikanTooltip(el);
-    } else {
-      timerTooltip = setTimeout(() => {
-        timerTooltip = null;
-        if (targetTooltip === el && el.isConnected) posisikanTooltip(el);
-      }, 150);
-    }
-  }
+  const esc = Inti.esc;
+  const tautanSah = (raw) => Inti.tautanSah(raw);
 
   function logs() {
     return keadaan.data?.logs ?? [];
@@ -2981,22 +2899,7 @@
     }
   });
 
-  panel.addEventListener("mouseover", (e) => {
-    const el = e.target?.closest?.("[data-tip]");
-    if (el) jadwalkanTooltip(el, false);
-    else if (targetTooltip) sembunyikanTooltip();
-  });
-  panel.addEventListener("mouseout", (e) => {
-    if (!targetTooltip) return;
-    if (e.relatedTarget?.closest?.("[data-tip]") !== targetTooltip) sembunyikanTooltip();
-  });
-  panel.addEventListener("focusin", (e) => {
-    const el = e.target?.closest?.("[data-tip]");
-    if (el && el.matches(":focus-visible")) jadwalkanTooltip(el, true);
-  });
-  panel.addEventListener("focusout", sembunyikanTooltip);
-  panel.addEventListener("pointerdown", sembunyikanTooltip);
-  panel.addEventListener("scroll", sembunyikanTooltip, true);
+  uiPanel.pasangTooltipPanel();
 
   function info(teks) {
     if (timerInfo) {
@@ -3125,16 +3028,7 @@
     return null;
   }
 
-  function setNilai(el, nilai) {
-    if (!el) return false;
-    const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : el.tagName === "SELECT" ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
-    const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
-    if (setter) setter.call(el, nilai ?? "");
-    else el.value = nilai ?? "";
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-    el.dispatchEvent(new Event("change", { bubbles: true }));
-    return true;
-  }
+  const setNilai = (el, nilai) => Dom.isiInputNative(el, nilai);
 
   function aksiHalaman(detail) {
     document.dispatchEvent(new CustomEvent("JK_AKSI", { detail }));
@@ -3366,16 +3260,8 @@
     true,
   );
 
-  chrome.runtime.onMessage.addListener((pesan) => {
-    // Masuk/keluar dari popup atau 401 dari background → muat ulang panel tanpa mengekspos token.
-    if (pesan?.tipe === "sesi-berubah") muat(false);
-  });
-
-  chrome.storage.onChanged.addListener((perubahan, area) => {
-    if (area === "local" && perubahan.tema) {
-      host.dataset.tema = perubahan.tema.newValue || "sistem";
-    }
-  });
+  // Masuk/keluar dari popup atau 401 dari background → muat ulang panel tanpa mengekspos token.
+  Inti.dengarSesiBerubah(() => muat(false));
 
   chrome.storage.local.get(["lewatiSudah", "panelBuka", "tema"]).then((s) => {
     host.dataset.tema = s.tema || "sistem";

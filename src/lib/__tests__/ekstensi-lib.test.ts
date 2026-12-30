@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeAll, describe, expect, it } from "vitest";
 
 type Lib = {
@@ -192,6 +193,19 @@ type Lib = {
     jumlahKritis: number;
     jumlahPeringatan: number;
   };
+  periodeDariTeksBkn: (teks: string) => string | null;
+  parseBannerTenggat: (teks: string) => { tanggal: string } | null;
+  parseTabelEviden: (html: string) => {
+    urutan: number;
+    rhk: string;
+    indikator: string;
+    realisasi: string;
+    sumberData: string;
+    buktiDukung: { nama: string; url: string }[];
+    feedback: string;
+  }[];
+  cocokkanBarisBkn: (daftarJudul: string[], judulJk: string, ke?: number) => { indeks: number; cara: string } | null;
+  potongKe: (teks: string, maks: number) => string;
 };
 let L: Lib;
 beforeAll(async () => {
@@ -1170,5 +1184,137 @@ describe("parser dan sinkronisasi Rencana SKP OSDM (Tahap 1)", () => {
     });
     expect(urlsLintasOrigin.some((u) => u.includes("evil.example"))).toBe(false);
     expect(L.kandidatUrlDetailRealisasi({ origin: "https://osdm.kemdiktisaintek.go.id", pathname: "/skp/pegawai/evalakhir/index", hasilKerjaId: "bukan-angka" })).toEqual([]);
+  });
+});
+
+describe("helper murni e-Kinerja BKN", () => {
+  it("periodeDariTeksBkn mengenali bulan Indonesia, rentang tanggal, tahun, dan null", () => {
+    expect(L.periodeDariTeksBkn("Periode Januari 2026")).toBe("B01");
+    expect(L.periodeDariTeksBkn("01 Februari 2026 s/d 28 Februari 2026")).toBe("B02");
+    expect(L.periodeDariTeksBkn("01-03-2026 s/d 31-03-2026")).toBe("B03");
+    expect(L.periodeDariTeksBkn("Desember")).toBe("B12");
+    expect(L.periodeDariTeksBkn("01 Januari 2026 s/d 31 Desember 2026")).toBe("Tahunan");
+    expect(L.periodeDariTeksBkn("01-01-2026 s/d 31-12-2026")).toBe("Tahunan");
+    expect(L.periodeDariTeksBkn("Tahun 2026")).toBe("Tahunan");
+    expect(L.periodeDariTeksBkn("Evaluasi Tahunan 2026")).toBe("Tahunan");
+    expect(L.periodeDariTeksBkn("B07")).toBe("B07");
+    expect(L.periodeDariTeksBkn("")).toBeNull();
+    expect(L.periodeDariTeksBkn("Halaman beranda")).toBeNull();
+  });
+
+  it("parseBannerTenggat mengenali ISO dan tanggal Indonesia", () => {
+    expect(L.parseBannerTenggat("Batas waktu pengisian tanggal 2026-02-10")).toEqual({ tanggal: "2026-02-10" });
+    expect(L.parseBannerTenggat("Tenggat pengisian: 10 Februari 2026")).toEqual({ tanggal: "2026-02-10" });
+    expect(L.parseBannerTenggat("Batas waktu sampai 5 Maret 2026")).toEqual({ tanggal: "2026-03-05" });
+    expect(L.parseBannerTenggat("Tidak ada tenggat pada teks ini")).toBeNull();
+    expect(L.parseBannerTenggat("tanggal 2026-02-31")).toBeNull();
+  });
+
+  it("parseTabelEviden menangani rowspan, colspan, multi bukti dukung, dan pembersihan tombol", () => {
+    const html = `
+      <table>
+        <thead>
+          <tr>
+            <th>No</th>
+            <th>RHK Pimpinan</th>
+            <th>RHK</th>
+            <th>IKI</th>
+            <th>REALISASI</th>
+            <th>BUKTI DUKUNG</th>
+            <th>FEEDBACK</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td colspan="7">UTAMA</td>
+          </tr>
+          <tr>
+            <td rowspan="2">1</td>
+            <td rowspan="2">Tata kelola baik</td>
+            <td rowspan="2">Terlaksananya layanan kepegawaian</td>
+            <td rowspan="2">Persentase tepat waktu</td>
+            <td rowspan="2">12 laporan selesai; Sumber data: SIA <button>Edit</button></td>
+            <td><a href="https://drive.google.com/file/d/a">Rekap A</a></td>
+            <td rowspan="2">Pertahankan mutu <button>Ubah</button></td>
+          </tr>
+          <tr>
+            <td><a href="https://drive.google.com/file/d/b">Daftar B</a></td>
+          </tr>
+        </tbody>
+      </table>
+    `;
+    const hasil = L.parseTabelEviden(html);
+    expect(hasil).toHaveLength(1);
+    expect(hasil[0]).toMatchObject({
+      urutan: 1,
+      rhk: "Terlaksananya layanan kepegawaian",
+      indikator: "Persentase tepat waktu",
+      realisasi: "12 laporan selesai",
+      sumberData: "SIA",
+      feedback: "Pertahankan mutu",
+      buktiDukung: [
+        { nama: "Rekap A", url: "https://drive.google.com/file/d/a" },
+        { nama: "Daftar B", url: "https://drive.google.com/file/d/b" },
+      ],
+    });
+  });
+
+  it("parseTabelEviden mendukung urutan kolom berbeda", () => {
+    const html = `
+      <table>
+        <thead>
+          <tr><th>FEEDBACK</th><th>BUKTI DUKUNG</th><th>REALISASI</th><th>Rencana Hasil Kerja</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Bagus</td>
+            <td><a href="https://contoh.go.id/doc">Dokumen</a></td>
+            <td>3 dokumen</td>
+            <td>Penyusunan laporan triwulanan</td>
+          </tr>
+        </tbody>
+      </table>
+    `;
+    const hasil = L.parseTabelEviden(html);
+    expect(hasil).toHaveLength(1);
+    expect(hasil[0].rhk).toBe("Penyusunan laporan triwulanan");
+    expect(hasil[0].realisasi).toBe("3 dokumen");
+    expect(hasil[0].feedback).toBe("Bagus");
+    expect(hasil[0].buktiDukung).toEqual([{ nama: "Dokumen", url: "https://contoh.go.id/doc" }]);
+  });
+
+  it("cocokkanBarisBkn mendukung persis, memuat, mirip, dan indeks kemunculan kembar", () => {
+    const daftar = [
+      "Tersusunnya laporan evaluasi kinerja bulanan",
+      "Terlaksananya layanan administrasi kepegawaian tepat waktu",
+      "Tersusunnya laporan evaluasi kinerja bulanan",
+    ];
+    expect(L.cocokkanBarisBkn(daftar, "Tersusunnya laporan evaluasi kinerja bulanan", 0)).toEqual({
+      indeks: 0,
+      cara: "persis",
+    });
+    expect(L.cocokkanBarisBkn(daftar, "Tersusunnya laporan evaluasi kinerja bulanan", 1)).toEqual({
+      indeks: 2,
+      cara: "persis",
+    });
+    expect(L.cocokkanBarisBkn(daftar, "layanan administrasi kepegawaian", 0)).toEqual({
+      indeks: 1,
+      cara: "memuat",
+    });
+    expect(L.cocokkanBarisBkn(daftar, "Tersusunnya laporan evaluasi kinerja tiap bulan", 0)).toEqual({
+      indeks: 0,
+      cara: "mirip",
+    });
+    expect(L.cocokkanBarisBkn(daftar, "Kegiatan yang sama sekali berbeda", 0)).toBeNull();
+  });
+
+  it("potongKe menjaga panjang tidak melebihi batas", () => {
+    expect(L.potongKe("Pendek", 45)).toBe("Pendek");
+    const panjang = "Terlaksana kegiatan koordinasi dan penyusunan laporan evaluasi kinerja bulanan secara tepat waktu";
+    const h45 = L.potongKe(panjang, 45);
+    expect(h45.length).toBeLessThanOrEqual(45);
+    expect(h45.length).toBeGreaterThan(20);
+    expect(L.potongKe("A".repeat(300), 255).length).toBe(255);
+    expect(L.potongKe("Halo", 0)).toBe("");
   });
 });

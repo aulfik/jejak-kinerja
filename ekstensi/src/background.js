@@ -29,7 +29,9 @@ async function baca(kunci) {
 
 async function beriTahuTabSesi() {
   try {
-    const tabs = await chrome.tabs.query({ url: ["https://osdm.kemdiktisaintek.go.id/skp/*"] });
+    const tabs = await chrome.tabs.query({
+      url: ["https://osdm.kemdiktisaintek.go.id/skp/*", "https://kinerja.bkn.go.id/*"],
+    });
     for (const tab of tabs) {
       if (tab.id) chrome.tabs.sendMessage(tab.id, { tipe: "sesi-berubah" }).catch(() => null);
     }
@@ -169,21 +171,25 @@ const aksi = {
     return { ok: true, email: r.data.user?.email ?? null };
   },
 
-  async data({ tw, tahun, izinTanpaRencana, paksa }) {
-    const kunci = `${tahun || ""}:${tw || ""}`;
+  async data({ portal, rencanaId, periode, tw, tahun, izinTanpaRencana, paksa }) {
+    const periodeReq = periode || tw || "";
+    const kunci = `${portal || ""}:${rencanaId || ""}:${tahun || ""}:${periodeReq}:${izinTanpaRencana ? "1" : "0"}`;
     const cache = await baca("cache");
     if (!paksa && cache && cache.kunci === kunci && Date.now() - cache.waktu < MASA_CACHE_MS) {
       return { ok: true, status: 200, data: cache.data };
     }
     const params = new URLSearchParams();
-    if (tw) params.set("tw", tw);
+    if (portal) params.set("portal", portal);
+    if (rencanaId) params.set("rencanaId", rencanaId);
+    if (periode) params.set("periode", periode);
+    else if (tw) params.set("tw", tw);
     if (tahun) params.set("tahun", String(tahun));
     if (izinTanpaRencana) params.set("izinTanpaRencana", "1");
     const qs = params.toString();
     const r = await api(`/api/ekstensi/data${qs ? `?${qs}` : ""}`);
     // Keluar bisa terjadi saat permintaan masih berjalan; jangan menulis cache setelah sesi dihapus.
-    // Jangan cache respons fallback bila server lama mengembalikan periode berbeda (mis. meminta Tahunan tetapi dibalas TW4).
-    if (r.ok && (await baca("sesi")) && (!tw || r.data?.tw === tw)) {
+    // Jangan cache respons fallback bila server lama mengembalikan periode berbeda.
+    if (r.ok && (await baca("sesi")) && (!periodeReq || r.data?.tw === periodeReq)) {
       await chrome.storage.local.set({
         cache: { kunci, tw: r.data.tw, tahun: r.data.tahun, waktu: Date.now(), data: r.data },
       });
@@ -191,14 +197,28 @@ const aksi = {
     return r;
   },
 
-  async tandai({ logId, sudah }) {
-    const r = await api("/api/ekstensi/tandai", { method: "POST", body: JSON.stringify({ logId, sudah }) });
-    if (r.ok) {
+  async tandai({ jenis, id, sudah, logId }) {
+    const jenisTarget = jenis || "log";
+    const idTarget = id || logId;
+    const r = await api("/api/ekstensi/tandai", {
+      method: "POST",
+      body: JSON.stringify({ jenis: jenisTarget, id: idTarget, sudah }),
+    });
+    if (r.ok && (await baca("sesi"))) {
       const cache = await baca("cache");
-      const log = cache?.data?.logs?.find((l) => l.id === logId);
-      if (log && (await baca("sesi"))) {
-        log.diinputPortalAt = r.data.diinputPortalAt;
-        await chrome.storage.local.set({ cache });
+      if (cache?.data) {
+        const petaDaftar = {
+          log: cache.data.logs,
+          realisasi: cache.data.realisasi,
+          rencana_aksi: cache.data.rencanaAksi,
+          bukti_dukung: cache.data.buktiDukung,
+        };
+        const daftar = petaDaftar[jenisTarget];
+        const entri = Array.isArray(daftar) ? daftar.find((x) => x.id === idTarget) : null;
+        if (entri) {
+          entri.diinputPortalAt = r.data.diinputPortalAt;
+          await chrome.storage.local.set({ cache });
+        }
       }
     }
     return r;
@@ -219,6 +239,12 @@ const aksi = {
 
   async imporRhk({
     tahun,
+    portal,
+    rencanaId,
+    eksternalSkpId,
+    periodeMulai,
+    periodeAkhir,
+    periodeEvaluasi,
     mode,
     periode,
     pendekatan,
@@ -230,6 +256,12 @@ const aksi = {
     rhk,
   }) {
     const payload = { tahun, rhk };
+    if (portal) payload.portal = portal;
+    if (rencanaId) payload.rencanaId = rencanaId;
+    if (eksternalSkpId) payload.eksternalSkpId = eksternalSkpId;
+    if (periodeMulai) payload.periodeMulai = periodeMulai;
+    if (periodeAkhir) payload.periodeAkhir = periodeAkhir;
+    if (periodeEvaluasi) payload.periodeEvaluasi = periodeEvaluasi;
     if (mode) payload.mode = mode;
     if (periode) payload.periode = periode;
     if (pendekatan) payload.pendekatan = pendekatan;
@@ -250,6 +282,28 @@ const aksi = {
 
   async imporRealisasi({ tahun, periode, items }) {
     const r = await api("/api/ekstensi/impor/realisasi", {
+      method: "POST",
+      body: JSON.stringify({ tahun, periode, items }),
+    });
+    if (r.ok && (await baca("sesi"))) {
+      await chrome.storage.local.remove("cache");
+    }
+    return r;
+  },
+
+  async imporRencanaAksi({ tahun, periode, items }) {
+    const r = await api("/api/ekstensi/impor/rencana-aksi", {
+      method: "POST",
+      body: JSON.stringify({ tahun, periode, items }),
+    });
+    if (r.ok && (await baca("sesi"))) {
+      await chrome.storage.local.remove("cache");
+    }
+    return r;
+  },
+
+  async imporBuktiDukung({ tahun, periode, items }) {
+    const r = await api("/api/ekstensi/impor/bukti-dukung", {
       method: "POST",
       body: JSON.stringify({ tahun, periode, items }),
     });
