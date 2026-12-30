@@ -11,6 +11,7 @@ import {
 import { konteksTahun } from "@/lib/tahun-server";
 import { tahunDari } from "@/lib/tahun";
 import { ambilKontakAdmin } from "@/lib/kontak-server";
+import { kinerjaHarianAktif } from "@/lib/portal";
 import { RencanaBelumAda } from "@/components/rencana-belum-ada";
 import { PemilihRencana } from "@/components/pemilih-rencana";
 import { ambilKreditCached, ambilProfilCached, serverSupabase } from "@/lib/sesi-server";
@@ -95,7 +96,7 @@ export default async function HalamanRealisasi({
       rhkIds.length
         ? supabase
             .from("rencana_aksi")
-            .select("id, rhk_id, indikator_kunci, periode, tahun, urutan, deskripsi, target, eksternal_id, diinput_portal_at")
+            .select("id, rhk_id, indikator_kunci, periode, tahun, urutan, deskripsi, target, is_trajectory, target_angka, target_satuan, eksternal_id, diinput_portal_at")
             .in("rhk_id", rhkIds)
             .eq("periode", periodeBkn)
             .eq("tahun", rencana.tahun)
@@ -141,6 +142,11 @@ export default async function HalamanRealisasi({
       urutan: Number(row.urutan ?? 1),
       deskripsi: row.deskripsi as string,
       target: (row.target as string | null) ?? "",
+      isTrajectory:
+        row.is_trajectory === null || row.is_trajectory === undefined ? null : Boolean(row.is_trajectory),
+      targetAngka:
+        row.target_angka === null || row.target_angka === undefined ? null : Number(row.target_angka),
+      targetSatuan: (row.target_satuan as string | null) ?? null,
       eksternalId: (row.eksternal_id as string | null) ?? null,
       diinputPortalAt: (row.diinput_portal_at as string | null) ?? null,
     }));
@@ -194,6 +200,7 @@ export default async function HalamanRealisasi({
           daftarPeriode={daftarPeriode}
           pendekatan={rencana.pendekatan ?? null}
           labelPeriodeSkp={rencana.label_periode ?? rencana.periode ?? null}
+          isKinerjaHarian={kinerjaHarianAktif(rencana.dokumen)}
           subtabAwal={subtabAwal}
           rhk={rencana.rhk.map((r) => ({
             id: r.id,

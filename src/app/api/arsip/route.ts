@@ -4,15 +4,17 @@ import { konteksTahun } from "@/lib/tahun-server";
 import {
   susunMarkdownRealisasi,
   susunRingkasanArsip,
+  type ArsipBuktiDukung,
   type ArsipLog,
   type ArsipProfil,
   type ArsipRealisasi,
   type ArsipRencana,
+  type ArsipRencanaAksi,
   type ArsipRhk,
   type DataArsipTahunan,
 } from "@/lib/arsip";
 import { buatArsipTahunanPdf } from "@/lib/arsip-pdf";
-import { susunCsvLog, type BarisLogCsv } from "@/lib/csv-log";
+import { susunCsvLampiranBkn, susunCsvLog, type BarisLogCsv } from "@/lib/csv-log";
 import { buatArsipZip } from "@/lib/zip";
 import { ambilSlotRateLimit, BATAS_ARSIP } from "@/lib/rate-limit";
 import { ambilSemuaHalaman } from "@/lib/paginasi-supabase";
@@ -67,7 +69,7 @@ export async function GET(request: NextRequest) {
       let q = supabase
         .from("rencana_skp")
         .select(
-          "tahun, versi, periode_evaluasi, dokumen, rhk(id, code, jenis, short_title, title, indikator, target_deskripsi, default_satuan, link_bukti, urutan)",
+          "tahun, versi, portal, periode_evaluasi, dokumen, rhk(id, code, jenis, short_title, title, indikator, target_deskripsi, default_satuan, link_bukti, urutan)",
         )
         .eq("tahun", tahun)
         .eq("status", "aktif")
@@ -89,7 +91,7 @@ export async function GET(request: NextRequest) {
     ambilSemuaHalaman<ArsipRealisasi>((dari, sampai) =>
       supabase
         .from("realisasi")
-        .select("rhk_id, periode, teks, updated_at")
+        .select("rhk_id, indikator_kunci, periode, teks, sumber_data, updated_at")
         .eq("tahun", tahun)
         .order("rhk_id", { ascending: true })
         .order("periode", { ascending: true })
@@ -112,6 +114,7 @@ export async function GET(request: NextRequest) {
     ? {
         tahun: rencanaRow.tahun,
         versi: rencanaRow.versi,
+        portal: (rencanaRow as { portal?: string | null }).portal ?? null,
         periode_evaluasi: rencanaRow.periode_evaluasi,
         periode: dok.periode ?? null,
         pejabat_penilai: pejabatNama,
@@ -123,8 +126,29 @@ export async function GET(request: NextRequest) {
     void _u;
     return bersih;
   });
-  const rhkAktifSet = new Set(rhk.map((r) => r.id));
+  const rhkIds = rhk.map((r) => r.id);
+  const rhkAktifSet = new Set(rhkIds);
   const realisasiAktif = (realisasi ?? []).filter((r) => rhkAktifSet.has(r.rhk_id));
+
+  let rencanaAksiAktif: ArsipRencanaAksi[] = [];
+  let buktiDukungAktif: ArsipBuktiDukung[] = [];
+  if (rencana?.portal === "bkn" && rhkIds.length > 0) {
+    const [resRa, resBd] = await Promise.all([
+      supabase
+        .from("rencana_aksi")
+        .select("rhk_id, indikator_kunci, periode, tahun, urutan, deskripsi, target, is_trajectory, target_angka, target_satuan")
+        .in("rhk_id", rhkIds)
+        .eq("tahun", tahun)
+        .order("urutan", { ascending: true }),
+      supabase
+        .from("bukti_dukung")
+        .select("rhk_id, indikator_kunci, periode, tahun, nama, url")
+        .in("rhk_id", rhkIds)
+        .eq("tahun", tahun),
+    ]);
+    rencanaAksiAktif = ((resRa.data ?? []) as ArsipRencanaAksi[]).filter((x) => rhkAktifSet.has(x.rhk_id));
+    buktiDukungAktif = ((resBd.data ?? []) as ArsipBuktiDukung[]).filter((x) => rhkAktifSet.has(x.rhk_id));
+  }
 
   const data: DataArsipTahunan = {
     tahun,
@@ -134,6 +158,8 @@ export async function GET(request: NextRequest) {
     rhk,
     logs: (logs ?? []) as ArsipLog[],
     realisasi: realisasiAktif,
+    rencanaAksi: rencanaAksiAktif,
+    buktiDukung: buktiDukungAktif,
   };
 
   if (format === "json") {
@@ -154,32 +180,58 @@ export async function GET(request: NextRequest) {
       ...l,
       rhk: l.rhk_id ? (petaRhk.get(l.rhk_id) ?? null) : null,
     }));
+    const adalahBkn = rencana?.portal === "bkn";
     const [pdf, csv, realisasiMd] = await Promise.all([
       buatArsipTahunanPdf(data),
-      Promise.resolve(susunCsvLog(barisCsv, data.profil?.folder_drive_utama ?? null)),
+      Promise.resolve(
+        susunCsvLog(
+          barisCsv,
+          data.profil?.folder_drive_utama ?? null,
+          adalahBkn
+            ? {
+                lampiranBkn: {
+                  periodeEvaluasi: rencana?.periode_evaluasi,
+                  rencanaAksi: data.rencanaAksi,
+                  buktiDukung: data.buktiDukung,
+                  realisasi: data.realisasi,
+                },
+              }
+            : undefined,
+        ),
+      ),
       Promise.resolve(susunMarkdownRealisasi(data)),
     ]);
     const jsonCadangan = JSON.stringify({ ...data, ringkasan }, null, 2);
+    const berkasZip: { nama: string; isi: Uint8Array | Buffer | string }[] = [
+      { nama: `arsip-skp-${tahun}.pdf`, isi: pdf },
+      { nama: `log-harian-${tahun}.csv`, isi: csv },
+      { nama: `realisasi-${tahun}.md`, isi: realisasiMd },
+      { nama: `rencana-skp-${tahun}.json`, isi: jsonCadangan },
+    ];
+    if (adalahBkn) {
+      berkasZip.push({
+        nama: `lampiran-ekinerja-bkn-${tahun}.csv`,
+        isi: susunCsvLampiranBkn(data),
+      });
+    }
     const catatanTxt = [
       `Arsip Kinerja Jejak Kinerja — Tahun ${tahun}`,
       `Diunduh pada: ${hariIni}`,
       "",
       "Isi berkas:",
-      `- arsip-skp-${tahun}.pdf      : Ringkasan Rencana SKP, rekap log per RHK, dan narasi realisasi.`,
-      `- log-harian-${tahun}.csv     : Seluruh catatan log harian beserta bukti dukung (UTF-8 BOM untuk Excel).`,
-      `- realisasi-${tahun}.md       : Narasi realisasi periodik per RHK dalam format Markdown.`,
-      `- rencana-skp-${tahun}.json   : Salinan cadangan data terstruktur lengkap.`,
+      `- arsip-skp-${tahun}.pdf               : Ringkasan Rencana SKP, rekap log per RHK, dan narasi realisasi.`,
+      `- log-harian-${tahun}.csv              : Seluruh catatan log harian beserta bukti dukung (UTF-8 BOM untuk Excel).`,
+      ...(adalahBkn
+        ? [`- lampiran-ekinerja-bkn-${tahun}.csv : Lampiran terstruktur Rencana Aksi, Bukti Dukung, dan Realisasi e-Kinerja BKN.`]
+        : []),
+      `- realisasi-${tahun}.md                : Narasi realisasi periodik per RHK dalam format Markdown.`,
+      `- rencana-skp-${tahun}.json            : Salinan cadangan data terstruktur lengkap.`,
       "",
       "Jejak Kinerja tidak berafiliasi dengan BKN, KemenPANRB, atau Kemdiktisaintek.",
     ].join("\n");
+    berkasZip.push({ nama: "README.txt", isi: catatanTxt });
 
-    const zipBuf = buatArsipZip([
-      { nama: `arsip-skp-${tahun}.pdf`, isi: pdf },
-      { nama: `log-harian-${tahun}.csv`, isi: csv },
-      { nama: `realisasi-${tahun}.md`, isi: realisasiMd },
-      { nama: `rencana-skp-${tahun}.json`, isi: jsonCadangan },
-      { nama: "README.txt", isi: catatanTxt },
-    ]);
+    const zipBuf = buatArsipZip(berkasZip);
 
     return new NextResponse(new Uint8Array(zipBuf), {
       headers: {

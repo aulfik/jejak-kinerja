@@ -834,6 +834,84 @@ const DRAF = {
     halamanChecks.map(([p, s]) => `${p}=${s}`).join(", "),
   );
 
+  // Tahap 4: toggle isKinerjaHarian, kolom trajectory rencana_aksi, dan ekspor arsip/CSV/ZIP BKN
+  const rKhOff = await app(M.cookie, "/api/rencana-aksi", {
+    method: "POST",
+    body: JSON.stringify({
+      rhkId: rhkBkn2?.id,
+      indikatorKunci: "ind-1",
+      periode: "B07",
+      tahun: 2026,
+      deskripsi: "Coba trajectory saat flag nonaktif",
+      target: "100%",
+      isTrajectory: true,
+      targetAngka: 100,
+      targetSatuan: "%",
+    }),
+  });
+  const rKhOn = await app(M.cookie, "/api/rencana/kinerja-harian", {
+    method: "PATCH",
+    body: JSON.stringify({ rencanaId: bkn2?.id, aktif: true }),
+  });
+  const rRaKh = await app(M.cookie, "/api/rencana-aksi", {
+    method: "POST",
+    body: JSON.stringify({
+      rhkId: rhkBkn2?.id,
+      indikatorKunci: "ind-1",
+      periode: "B07",
+      tahun: 2026,
+      deskripsi: "Rencana aksi trajectory BKN",
+      target: "100%",
+      isTrajectory: true,
+      targetAngka: 100,
+      targetSatuan: "%",
+    }),
+  });
+  const rGetRaKh = await app(M.cookie, `/api/rencana-aksi?rhkId=${rhkBkn2?.id}&periode=B07&tahun=2026`);
+  const raKhCocok = (rGetRaKh.json?.items || []).find((x) => x.id === rRaKh.json?.id);
+  cek(
+    "Tahap 4: toggle isKinerjaHarian dan validasi kolom trajectory rencana_aksi",
+    rKhOff.status === 400 &&
+      rKhOn.status === 200 &&
+      rKhOn.json?.isKinerjaHarian === "1" &&
+      rRaKh.status === 200 &&
+      raKhCocok?.isTrajectory === true &&
+      raKhCocok?.targetAngka === 100 &&
+      raKhCocok?.targetSatuan === "%",
+    `off=${rKhOff.status}, on=${rKhOn.status}/${rKhOn.json?.isKinerjaHarian}, post=${rRaKh.status}, get=${JSON.stringify({ isTrajectory: raKhCocok?.isTrajectory, targetAngka: raKhCocok?.targetAngka, targetSatuan: raKhCocok?.targetSatuan })}`,
+  );
+
+  const rArsipJson = await app(M.cookie, `/api/arsip?tahun=2026&rencanaId=${bkn2?.id}&format=json`);
+  const rArsipPdfRes = await fetch(`${APP}/api/arsip?tahun=2026&rencanaId=${bkn2?.id}&format=pdf`, {
+    headers: { cookie: M.cookie },
+  });
+  const pdfHead = Buffer.from(await rArsipPdfRes.arrayBuffer()).subarray(0, 5).toString("ascii");
+  const rArsipZipRes = await fetch(`${APP}/api/arsip?tahun=2026&rencanaId=${bkn2?.id}&format=zip`, {
+    headers: { cookie: M.cookie },
+  });
+  const zipBuf = Buffer.from(await rArsipZipRes.arrayBuffer());
+  const adaLampiranCsvZip = zipBuf.indexOf(Buffer.from("lampiran-ekinerja-bkn-2026.csv")) !== -1;
+  const rEksporCsvRes = await fetch(`${APP}/api/log/ekspor?tahun=2026&rencanaId=${bkn2?.id}`, {
+    headers: { cookie: M.cookie },
+  });
+  const csvHeader = (await rEksporCsvRes.text()).replace(/^\uFEFF/, "").split(/\r?\n/)[0] || "";
+  cek(
+    "Tahap 4: arsip JSON/PDF/ZIP dan ekspor CSV memuat lampiran e-Kinerja BKN",
+    rArsipJson.status === 200 &&
+      Array.isArray(rArsipJson.json?.rencanaAksi) &&
+      rArsipJson.json.rencanaAksi.length >= 1 &&
+      Array.isArray(rArsipJson.json?.buktiDukung) &&
+      rArsipJson.json.buktiDukung.length >= 1 &&
+      rArsipJson.json?.realisasi?.some((x) => Boolean(x.sumber_data)) &&
+      rArsipPdfRes.status === 200 &&
+      pdfHead === "%PDF-" &&
+      rArsipZipRes.status === 200 &&
+      adaLampiranCsvZip &&
+      rEksporCsvRes.status === 200 &&
+      csvHeader.includes("Realisasi BKN"),
+    `json=${rArsipJson.status}(ra=${rArsipJson.json?.rencanaAksi?.length},bd=${rArsipJson.json?.buktiDukung?.length}), pdf=${rArsipPdfRes.status}/${pdfHead}, zip=${rArsipZipRes.status}/${adaLampiranCsvZip}, csv=${rEksporCsvRes.status}/${csvHeader.includes("Realisasi BKN")}`,
+  );
+
   // Bersihkan akun uji multi-portal agar tidak meninggalkan sisa
   await app(M.cookie, "/api/pengguna/hapus", { method: "POST", body: JSON.stringify({ konfirmasi: "HAPUS" }) });
 

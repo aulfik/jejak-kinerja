@@ -2075,6 +2075,54 @@
     return potongan.trim();
   }
 
+  /** Kenali periode dari segmen URL `/kinerja_harian/{skp_id}/{periode}/0` atau teks halaman. */
+  function periodeDariSegmenKinerjaHarian(segmen, teksHalaman) {
+    const s = String(segmen ?? "").trim();
+    if (s) {
+      let m = /^0?([1-9]|1[0-2])$/.exec(s);
+      if (m) return `B${m[1].padStart(2, "0")}`;
+      m = /^B(0[1-9]|1[0-2])$/i.exec(s);
+      if (m) return `B${m[1]}`;
+      m = /^\d{4}-(0[1-9]|1[0-2])$/.exec(s);
+      if (m) return `B${m[1]}`;
+      m = /^(TW[1-4])$/i.exec(s);
+      if (m) return m[1].toUpperCase();
+      if (/^tahunan$/i.test(s)) return "Tahunan";
+      if (/^final$/i.test(s)) return "Final";
+    }
+    if (teksHalaman) return periodeDariTeksBkn(teksHalaman);
+    return null;
+  }
+
+  /** Pilih item Rencana Aksi yang sesuai dengan RHK (dan periode bila tersedia) milik log. */
+  function cocokkanRencanaAksiUntukLog(daftarRencanaAksi, log, periode) {
+    const daftar = Array.isArray(daftarRencanaAksi) ? daftarRencanaAksi : [];
+    if (!log || !log.rhkId) return null;
+    if (periode) {
+      const tepat = daftar.find((a) => a && a.rhkId === log.rhkId && a.periode === periode);
+      if (tepat) return tepat;
+    }
+    return daftar.find((a) => a && a.rhkId === log.rhkId) || null;
+  }
+
+  /** Susun teks Kegiatan Harian dari deskripsi atau nama aktivitas log. */
+  function teksKegiatanHarian(log) {
+    if (!log || typeof log !== "object") return "";
+    return String(log.deskripsi || log.namaAktivitas || "").trim();
+  }
+
+  /** Kembalikan string bilangan bulat positif (> 0) untuk realisasi Progress Harian, atau null. */
+  function realisasiBulatPositif(kuantitas) {
+    if (kuantitas === null || kuantitas === undefined || kuantitas === "" || typeof kuantitas === "boolean") {
+      return null;
+    }
+    const teks = String(kuantitas).trim();
+    if (!/^\d+$/.test(teks)) return null;
+    const n = Number(teks);
+    if (!Number.isInteger(n) || n <= 0) return null;
+    return String(n);
+  }
+
   globalThis.JKLib = {
     normal,
     mirip,
@@ -2121,5 +2169,9 @@
     parseTabelEviden,
     cocokkanBarisBkn,
     potongKe,
+    periodeDariSegmenKinerjaHarian,
+    cocokkanRencanaAksiUntukLog,
+    teksKegiatanHarian,
+    realisasiBulatPositif,
   };
 })();

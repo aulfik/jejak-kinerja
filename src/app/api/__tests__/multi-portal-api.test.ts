@@ -456,4 +456,332 @@ describe("API Multi-Portal Tahap 2", () => {
     expect(resBd.status).toBe(200);
     expect(await resBd.json()).toMatchObject({ tersimpan: 1, diperbarui: 1, ditambahkan: 0 });
   });
+
+  it("POST dan PATCH /api/rencana-aksi memvalidasi kolom Progress Harian berdasarkan flag isKinerjaHarian", async () => {
+    const { POST, PATCH } = await import("@/app/api/rencana-aksi/route");
+    let flagAktif = true;
+    const rowRa = {
+      id: ITEM_ID,
+      rhk_id: RHK_ID,
+      indikator_kunci: "ind-1",
+      periode: "B07",
+      tahun: 2026,
+      urutan: 1,
+      deskripsi: "Aksi KH",
+      target: "100%",
+      is_trajectory: true,
+      target_angka: 100,
+      target_satuan: "%",
+      eksternal_id: null,
+      diinput_portal_at: null,
+      created_at: "2026-07-01T00:00:00Z",
+      updated_at: "2026-07-01T00:00:00Z",
+    };
+    const supabase = {
+      auth: { getUser: async () => ({ data: { user: { id: USER_ID } } }) },
+      from: vi.fn((t: string) => {
+        if (t === "rhk") {
+          return buatRantai({
+            data: {
+              id: RHK_ID,
+              rencana_skp: {
+                status: "aktif",
+                tahun: 2026,
+                portal: "bkn",
+                dokumen: flagAktif ? { isKinerjaHarian: "1" } : { isKinerjaHarian: "0" },
+              },
+            },
+          });
+        }
+        return buatRantai({ data: rowRa });
+      }),
+    };
+    mockCreateClient.mockResolvedValue(supabase);
+
+    const okPost = await POST(
+      new Request("http://localhost/api/rencana-aksi", {
+        method: "POST",
+        body: JSON.stringify({
+          rhkId: RHK_ID,
+          periode: "B07",
+          tahun: 2026,
+          deskripsi: "Aksi KH",
+          target: "100%",
+          isTrajectory: true,
+          targetAngka: 100,
+          targetSatuan: "%",
+        }),
+      }),
+    );
+    expect(okPost.status).toBe(200);
+    expect((await okPost.json()).item).toMatchObject({
+      isTrajectory: true,
+      targetAngka: 100,
+      targetSatuan: "%",
+    });
+
+    const badSatuan = await POST(
+      new Request("http://localhost/api/rencana-aksi", {
+        method: "POST",
+        body: JSON.stringify({
+          rhkId: RHK_ID,
+          periode: "B07",
+          tahun: 2026,
+          deskripsi: "Aksi KH",
+          targetSatuan: "x".repeat(26),
+        }),
+      }),
+    );
+    expect(badSatuan.status).toBe(400);
+
+    const badNegatif = await POST(
+      new Request("http://localhost/api/rencana-aksi", {
+        method: "POST",
+        body: JSON.stringify({
+          rhkId: RHK_ID,
+          periode: "B07",
+          tahun: 2026,
+          deskripsi: "Aksi KH",
+          targetAngka: -5,
+        }),
+      }),
+    );
+    expect(badNegatif.status).toBe(400);
+
+    const okPatch = await PATCH(
+      new Request("http://localhost/api/rencana-aksi", {
+        method: "PATCH",
+        body: JSON.stringify({
+          id: ITEM_ID,
+          isTrajectory: null,
+          targetAngka: null,
+          targetSatuan: null,
+        }),
+      }),
+    );
+    expect(okPatch.status).toBe(200);
+
+    flagAktif = false;
+    const tolakPost = await POST(
+      new Request("http://localhost/api/rencana-aksi", {
+        method: "POST",
+        body: JSON.stringify({
+          rhkId: RHK_ID,
+          periode: "B07",
+          tahun: 2026,
+          deskripsi: "Aksi KH",
+          isTrajectory: true,
+        }),
+      }),
+    );
+    expect(tolakPost.status).toBe(400);
+
+    const tolakPatch = await PATCH(
+      new Request("http://localhost/api/rencana-aksi", {
+        method: "PATCH",
+        body: JSON.stringify({ id: ITEM_ID, targetAngka: 10 }),
+      }),
+    );
+    expect(tolakPatch.status).toBe(400);
+  });
+
+  it("GET /api/ekstensi/data mengembalikan isKinerjaHarian dan kolom trajectory rencanaAksi", async () => {
+    const { GET } = await import("@/app/api/ekstensi/data/route");
+    mockAutentikasiEkstensi.mockResolvedValue({
+      ok: true,
+      user: { id: USER_ID, email: "u@example.com" },
+      saldo: 100,
+      supabase: {
+        from: vi.fn((t: string) => {
+          if (t === "rencana_skp") {
+            return buatRantai({
+              data: [
+                {
+                  id: RENCANA_ID,
+                  tahun: 2026,
+                  portal: "bkn",
+                  created_at: "2026-07-01T00:00:00Z",
+                  dokumen: { isKinerjaHarian: "1" },
+                },
+              ],
+            });
+          }
+          if (t === "rhk") {
+            return buatRantai({
+              data: [
+                {
+                  id: RHK_ID,
+                  code: "U-1",
+                  jenis: "Utama",
+                  title: "RHK",
+                  short_title: "RHK",
+                  penugasan_dari: [],
+                  indikator: [],
+                  indikator_terstruktur: [],
+                  target_deskripsi: "",
+                  link_bukti: null,
+                },
+              ],
+            });
+          }
+          if (t === "rencana_aksi") {
+            return buatRantai({
+              data: [
+                {
+                  id: ITEM_ID,
+                  rhk_id: RHK_ID,
+                  indikator_kunci: "ind-1",
+                  periode: "B07",
+                  tahun: 2026,
+                  urutan: 1,
+                  deskripsi: "Aksi 1",
+                  target: "100%",
+                  is_trajectory: true,
+                  target_angka: 100,
+                  target_satuan: "%",
+                  eksternal_id: null,
+                  diinput_portal_at: null,
+                },
+              ],
+            });
+          }
+          return buatRantai({ data: [] });
+        }),
+      },
+    });
+
+    const res = await GET(new Request(`http://localhost/api/ekstensi/data?rencanaId=${RENCANA_ID}&periode=B07`));
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.isKinerjaHarian).toBe(true);
+    expect(json.dokumen.isKinerjaHarian).toBe("1");
+    expect(json.rencanaAksi[0]).toMatchObject({
+      isTrajectory: true,
+      targetAngka: 100,
+      targetSatuan: "%",
+    });
+  });
+
+  it("POST /api/ekstensi/impor/rhk menyimpan isKinerjaHarian ke dokumen dan menolak nilai tidak valid", async () => {
+    const { POST } = await import("@/app/api/ekstensi/impor/rhk/route");
+    let capturedUpdate: Record<string, unknown> | null = null;
+    mockAutentikasiEkstensi.mockResolvedValue({
+      ok: true,
+      user: { id: USER_ID, email: "u@example.com" },
+      supabase: {
+        from: vi.fn((t: string) => {
+          if (t === "rencana_skp") {
+            const r = buatRantai({ data: [{ id: RENCANA_ID, dokumen: { pendekatan: "Kuantitatif" } }] });
+            const origUpdate = r.update as (v: Record<string, unknown>) => unknown;
+            r.update = vi.fn((v: Record<string, unknown>) => {
+              capturedUpdate = v;
+              return origUpdate(v);
+            });
+            return r;
+          }
+          return buatRantai({ data: [] });
+        }),
+      },
+    });
+
+    const bad = await POST(
+      new Request("http://localhost/api/ekstensi/impor/rhk", {
+        method: "POST",
+        body: JSON.stringify({ tahun: 2026, portal: "bkn", mode: "sinkron", isKinerjaHarian: "mungkin", rhk: [] }),
+      }),
+    );
+    expect(bad.status).toBe(400);
+
+    const ok = await POST(
+      new Request("http://localhost/api/ekstensi/impor/rhk", {
+        method: "POST",
+        body: JSON.stringify({
+          tahun: 2026,
+          portal: "bkn",
+          rencanaId: RENCANA_ID,
+          mode: "sinkron",
+          pendekatan: "Kuantitatif",
+          isKinerjaHarian: true,
+          rhk: [],
+        }),
+      }),
+    );
+    expect(ok.status).toBe(200);
+    expect((capturedUpdate as { dokumen?: Record<string, unknown> } | null)?.dokumen).toMatchObject({
+      pendekatan: "Kuantitatif",
+      isKinerjaHarian: "1",
+    });
+  });
+
+  it("PATCH /api/rencana/kinerja-harian menangani 401, 404, 400 non-BKN, dan 200 BKN", async () => {
+    const { PATCH } = await import("@/app/api/rencana/kinerja-harian/route");
+
+    mockCreateClient.mockResolvedValue({
+      auth: { getUser: async () => ({ data: { user: null } }) },
+      from: vi.fn(),
+    });
+    expect(
+      (
+        await PATCH(
+          new Request("http://localhost/api/rencana/kinerja-harian", {
+            method: "PATCH",
+            body: JSON.stringify({ rencanaId: RENCANA_ID, aktif: true }),
+          }),
+        )
+      ).status,
+    ).toBe(401);
+
+    mockCreateClient.mockResolvedValue({
+      auth: { getUser: async () => ({ data: { user: { id: USER_ID } } }) },
+      from: vi.fn(() => buatRantai({ data: null })),
+    });
+    expect(
+      (
+        await PATCH(
+          new Request("http://localhost/api/rencana/kinerja-harian", {
+            method: "PATCH",
+            body: JSON.stringify({ rencanaId: RENCANA_ID, aktif: true }),
+          }),
+        )
+      ).status,
+    ).toBe(404);
+
+    mockCreateClient.mockResolvedValue({
+      auth: { getUser: async () => ({ data: { user: { id: USER_ID } } }) },
+      from: vi.fn(() => buatRantai({ data: { id: RENCANA_ID, portal: "osdm", dokumen: {} } })),
+    });
+    expect(
+      (
+        await PATCH(
+          new Request("http://localhost/api/rencana/kinerja-harian", {
+            method: "PATCH",
+            body: JSON.stringify({ rencanaId: RENCANA_ID, aktif: true }),
+          }),
+        )
+      ).status,
+    ).toBe(400);
+
+    let updatedDoc: Record<string, unknown> | null = null;
+    mockCreateClient.mockResolvedValue({
+      auth: { getUser: async () => ({ data: { user: { id: USER_ID } } }) },
+      from: vi.fn(() => {
+        const r = buatRantai({ data: { id: RENCANA_ID, portal: "bkn", dokumen: { periode: "2026" } } });
+        const origUpdate = r.update as (v: Record<string, unknown>) => unknown;
+        r.update = vi.fn((v: Record<string, unknown>) => {
+          updatedDoc = (v.dokumen ?? null) as Record<string, unknown> | null;
+          return origUpdate(v);
+        });
+        return r;
+      }),
+    });
+    const okRes = await PATCH(
+      new Request("http://localhost/api/rencana/kinerja-harian", {
+        method: "PATCH",
+        body: JSON.stringify({ rencanaId: RENCANA_ID, aktif: true }),
+      }),
+    );
+    expect(okRes.status).toBe(200);
+    expect(await okRes.json()).toEqual({ ok: true, rencanaId: RENCANA_ID, isKinerjaHarian: "1" });
+    expect(updatedDoc).toEqual({ periode: "2026", isKinerjaHarian: "1" });
+  });
 });

@@ -461,8 +461,12 @@ export function KartuMcp({ tokensAwal, auditAwal = [], appUrl }: KartuMcpProps) 
           <p className="text-[11px] text-slate-500">
             Aturan keselamatan: AI hanya menyusun draf dan meminta persetujuan Anda sebelum memanggil{" "}
             <code className="rounded bg-slate-200/70 px-1 py-0.5 text-slate-700">simpan_log_terverifikasi</code>,{" "}
-            <code className="rounded bg-slate-200/70 px-1 py-0.5 text-slate-700">ubah_log_terverifikasi</code>, atau{" "}
-            <code className="rounded bg-slate-200/70 px-1 py-0.5 text-slate-700">simpan_realisasi_terverifikasi</code>.
+            <code className="rounded bg-slate-200/70 px-1 py-0.5 text-slate-700">ubah_log_terverifikasi</code>,{" "}
+            <code className="rounded bg-slate-200/70 px-1 py-0.5 text-slate-700">simpan_realisasi_terverifikasi</code>, atau{" "}
+            <code className="rounded bg-slate-200/70 px-1 py-0.5 text-slate-700">simpan_rencana_aksi_terverifikasi</code>.{" "}
+            Untuk membaca dan menyusun Rencana Aksi tersedia{" "}
+            <code className="rounded bg-slate-200/70 px-1 py-0.5 text-slate-700">ambil_rencana_aksi</code> dan{" "}
+            <code className="rounded bg-slate-200/70 px-1 py-0.5 text-slate-700">susun_draf_rencana_aksi</code>.
             Klien MCP modern juga mendukung login satu klik OAuth 2.1 + PKCE lewat{" "}
             <code className="rounded bg-slate-200/70 px-1 py-0.5 text-slate-700">{endpointMcp}</code> (
             <Link href="/bantuan/18-panduan-mcp-asisten-ai" className="text-blue-600 underline">

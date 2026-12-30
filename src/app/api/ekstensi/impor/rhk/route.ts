@@ -68,12 +68,23 @@ const Masukan = z
     perilaku: z.array(PerilakuPortal).max(20).optional(),
     lampiran: LampiranPortal.nullable().optional(),
     perbaruiMetadata: z.array(KunciMetadata).max(4).optional(),
+    isKinerjaHarian: z.union([z.boolean(), z.enum(["1", "0", "true", "false"])]).optional(),
     rhk: z.array(RhkPortal).max(100).default([]),
   })
   .refine(
-    (v) => (v.mode === "sinkron" ? v.rhk.length > 0 || Boolean(v.perbaruiMetadata?.length) : v.rhk.length > 0),
+    (v) =>
+      v.mode === "sinkron"
+        ? v.rhk.length > 0 || Boolean(v.perbaruiMetadata?.length) || v.isKinerjaHarian !== undefined
+        : v.rhk.length > 0,
     { message: "Pilih minimal satu RHK atau bagian metadata untuk diimpor." },
   );
+
+function normalisasiFlagKinerjaHarian(nilai: unknown): { ok: true; nilai: "1" | "0" | null } | { ok: false } {
+  if (nilai === undefined) return { ok: true, nilai: null };
+  if (nilai === true || nilai === "1" || nilai === "true") return { ok: true, nilai: "1" };
+  if (nilai === false || nilai === "0" || nilai === "false") return { ok: true, nilai: "0" };
+  return { ok: false };
+}
 
 function normalisasiJudulRhk(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -240,6 +251,14 @@ export async function POST(request: Request) {
 
   try {
   const body = await request.json().catch(() => null);
+  const cekFlagKh = normalisasiFlagKinerjaHarian(
+    body && typeof body === "object" ? (body as Record<string, unknown>).isKinerjaHarian : undefined,
+  );
+  if (!cekFlagKh.ok) {
+    return NextResponse.json({ galat: "Nilai isKinerjaHarian tidak valid." }, { status: 400 });
+  }
+  const isKinerjaHarianNilai = cekFlagKh.nilai;
+
   const hasil = Masukan.safeParse(body);
   if (!hasil.success) {
     const isu = hasil.error.issues[0];
@@ -420,6 +439,10 @@ export async function POST(request: Request) {
         dokLama.lampiran = lampiran;
         metadataDiperbarui.push("lampiran");
       }
+      if (isKinerjaHarianNilai !== null) {
+        dokLama.isKinerjaHarian = isKinerjaHarianNilai;
+        metadataDiperbarui.push("isKinerjaHarian");
+      }
 
       if (metadataDiperbarui.length || periode || pendekatan) {
         const { error: errDok } = await auth.supabase
@@ -586,6 +609,18 @@ export async function POST(request: Request) {
         }
       }
 
+      if (isKinerjaHarianNilai !== null) {
+        const dokLama =
+          rencanaAktif.dokumen && typeof rencanaAktif.dokumen === "object"
+            ? { ...(rencanaAktif.dokumen as Record<string, unknown>) }
+            : {};
+        dokLama.isKinerjaHarian = isKinerjaHarianNilai;
+        await auth.supabase
+          .from("rencana_skp")
+          .update({ dokumen: dokLama })
+          .eq("id", rencanaAktif.id);
+      }
+
       return NextResponse.json({
         id: rencanaAktif.id,
         jumlahRhk: sisip.length,
@@ -598,7 +633,7 @@ export async function POST(request: Request) {
     }
   }
 
-  const draf: DrafRencana = {
+  const draf: DrafRencana & { isKinerjaHarian?: "1" | "0" } = {
     dokumenDikenali: true,
     portal,
     eksternalId: eksternalSkpId ?? null,
@@ -608,6 +643,7 @@ export async function POST(request: Request) {
     tahun,
     periode: periode || `1 Januari – 31 Desember ${tahun}`,
     pendekatan: pendekatan || "Kuantitatif",
+    ...(isKinerjaHarianNilai !== null ? { isKinerjaHarian: isKinerjaHarianNilai } : {}),
     instansi: null,
     pegawai: bersihkanOrangTanpaNip(pegawai),
     pejabatPenilai: bersihkanOrangTanpaNip(pejabatPenilai),

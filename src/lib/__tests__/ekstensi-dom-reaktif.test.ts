@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 type DomApi = {
   isiInputVue: (el: Element | null, nilai: string) => boolean;
   isiInputNative: (el: Element | null, nilai: string) => boolean;
+  isiCheckbox: (el: Element | null, nilai: boolean) => boolean;
   tunggu: <T>(fn: () => T | null | undefined | false, opsi?: { ms?: number; interval?: number }) => Promise<T | null>;
 };
 
@@ -71,5 +72,22 @@ describe("dom-reaktif JKDom", () => {
 
     const gagal = await Dom.tunggu(() => null, { ms: 60, interval: 15 });
     expect(gagal).toBeNull();
+  });
+
+  it("isiCheckbox mencentang dan melepas checkbox serta memicu event input dan change", () => {
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    document.body.appendChild(cb);
+
+    const events: string[] = [];
+    cb.addEventListener("input", () => events.push(`input:${cb.checked}`));
+    cb.addEventListener("change", () => events.push(`change:${cb.checked}`));
+
+    expect(Dom.isiCheckbox(cb, true)).toBe(true);
+    expect(cb.checked).toBe(true);
+    expect(Dom.isiCheckbox(cb, false)).toBe(true);
+    expect(cb.checked).toBe(false);
+    expect(events).toEqual(["input:true", "change:true", "input:false", "change:false"]);
+    cb.remove();
   });
 });

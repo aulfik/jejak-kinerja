@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   adalahHurufBesarSemua,
   BATAS_KARAKTER_PORTAL_BKN,
+  kinerjaHarianAktif,
   normalisasiUrlBkn,
   periksaFormatBidangPortal,
   periksaFormatBkn,
@@ -175,5 +176,18 @@ describe("periksaFormatBkn", () => {
     });
     expect(raPanjang.jumlahKritis).toBe(1);
     expect(raPanjang.peringatan[0].bidang).toBe("Rencana Aksi");
+  });
+});
+
+describe("kinerjaHarianAktif", () => {
+  it("mengembalikan true hanya untuk nilai aktif isKinerjaHarian", () => {
+    expect(kinerjaHarianAktif({ isKinerjaHarian: "1" })).toBe(true);
+    expect(kinerjaHarianAktif({ isKinerjaHarian: 1 })).toBe(true);
+    expect(kinerjaHarianAktif({ isKinerjaHarian: true })).toBe(true);
+    expect(kinerjaHarianAktif({ isKinerjaHarian: "0" })).toBe(false);
+    expect(kinerjaHarianAktif({})).toBe(false);
+    expect(kinerjaHarianAktif(null)).toBe(false);
+    expect(kinerjaHarianAktif(undefined)).toBe(false);
+    expect(kinerjaHarianAktif({ lain: "1" })).toBe(false);
   });
 });

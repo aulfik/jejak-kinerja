@@ -68,6 +68,11 @@
     sedangProses: false,
     barisEviden: [],
     tenggat: null,
+    isKinerjaHarian: false,
+    jamMulai: "08:00",
+    jamSelesai: "16:00",
+    isSelesai: false,
+    logBaruDiisiId: null,
   };
 
   let timerInfo = null;
@@ -82,13 +87,26 @@
 
   function deteksiRuteBkn(pathname) {
     const bersih = String(pathname || "/").split("?")[0].split("#")[0];
-    let m = /^\/skp\/([^/]+)\/penilaian\/([^/]+)\/rencana_aksi\/?$/i.exec(bersih);
+    let m = /^\/kinerja_harian\/([^/]+)\/([^/]+)(?:\/[^/]*)?\/?$/i.exec(bersih);
+    if (m) return { halaman: "kinerja_harian", skpId: m[1], periodeId: m[2] };
+    m = /^\/skp\/([^/]+)\/penilaian\/([^/]+)\/rencana_aksi\/?$/i.exec(bersih);
     if (m) return { halaman: "rencana_aksi", skpId: m[1], periodeId: m[2] };
     m = /^\/skp\/([^/]+)\/penilaian\/([^/]+)\/eviden\/?$/i.exec(bersih);
     if (m) return { halaman: "eviden", skpId: m[1], periodeId: m[2] };
     m = /^\/skp(?:\/([^/]+))?\/?$/i.exec(bersih);
     if (m) return { halaman: "skp", skpId: m[1] || null, periodeId: null };
     return { halaman: "lain", skpId: null, periodeId: null };
+  }
+
+  function deteksiKinerjaHarianPortal() {
+    const kandidat = Array.from(document.querySelectorAll('a[href*="/kinerja_harian"], a, button, li, span')).filter(
+      (el) => !host.contains(el),
+    );
+    return kandidat.some(
+      (el) =>
+        /\/kinerja_harian\b/i.test(el.getAttribute?.("href") || "") ||
+        /progress\s+harian/i.test(teksBersih(el)),
+    );
   }
 
   function hariIniJakarta() {
@@ -210,7 +228,17 @@
   // ---------- Deteksi konteks & parser DOM BKN ----------
   function segarkanKonteksHalaman() {
     keadaan.rute = deteksiRuteBkn(location.pathname);
-    if (keadaan.rute.halaman === "rencana_aksi" || keadaan.rute.halaman === "eviden") {
+    keadaan.isKinerjaHarian =
+      keadaan.rute.halaman === "kinerja_harian" || deteksiKinerjaHarianPortal();
+    if (keadaan.rute.halaman === "kinerja_harian") {
+      if (!keadaan.periodeManual) {
+        const deteksi = L.periodeDariSegmenKinerjaHarian(
+          keadaan.rute.periodeId,
+          teksUntukDeteksiPeriode(),
+        );
+        keadaan.periode = deteksi || keadaan.periode || periodeSekarangBawaan();
+      }
+    } else if (keadaan.rute.halaman === "rencana_aksi" || keadaan.rute.halaman === "eviden") {
       if (!keadaan.periodeManual) {
         const deteksi = L.periodeDariTeksBkn(teksUntukDeteksiPeriode());
         keadaan.periode = deteksi || keadaan.periode || periodeSekarangBawaan();
@@ -712,6 +740,7 @@
         ...(hasilDom.pejabatPenilai ? { pejabatPenilai: hasilDom.pejabatPenilai } : {}),
         perilaku: hasilDom.perilaku,
         lampiran: hasilDom.lampiran,
+        isKinerjaHarian: Boolean(keadaan.isKinerjaHarian),
         mode: rencanaBkn ? "sinkron" : "gabung",
         rhk: hasilDom.rhk,
       };
@@ -1032,6 +1061,231 @@
     });
   }
 
+  // ---------- Progress Harian (/kinerja_harian/{skp_id}/{periode}/0) ----------
+  function cariFieldForm(root, polaLabelList, polaAttrList) {
+    const kontrol = Array.from(root.querySelectorAll("input, textarea, select")).filter(
+      (el) => !host.contains(el) && el.type !== "hidden",
+    );
+    for (const el of kontrol) {
+      const id = el.getAttribute("id") || "";
+      const teksLabelBagian = [];
+      if (id) {
+        const lblFor = root.querySelector(`label[for="${CSS.escape ? CSS.escape(id) : id}"]`);
+        if (lblFor) teksLabelBagian.push(teksBersih(lblFor));
+      }
+      const lblWrap = el.closest("label");
+      if (lblWrap) teksLabelBagian.push(teksBersih(lblWrap));
+      const aria = el.getAttribute("aria-label") || "";
+      const ph = el.getAttribute("placeholder") || "";
+      if (aria) teksLabelBagian.push(aria);
+      if (ph) teksLabelBagian.push(ph);
+      const gabunganLabel = teksLabelBagian.join(" ");
+      if (gabunganLabel && polaLabelList.some((p) => p.test(gabunganLabel))) {
+        return el;
+      }
+    }
+    for (const el of kontrol) {
+      const meta = `${el.getAttribute("name") || ""} ${el.getAttribute("id") || ""}`;
+      if (meta.trim() && polaAttrList.some((p) => p.test(meta))) {
+        return el;
+      }
+    }
+    return null;
+  }
+
+  function cariFormKinerjaHarian() {
+    const forms = Array.from(document.querySelectorAll("form, .modal.show, [role='dialog']")).filter(
+      (el) => !host.contains(el) && terlihat(el),
+    );
+    for (const f of forms) {
+      if (
+        f.querySelector(
+          '[name*="kegiatan"], [id*="kegiatan"], [name*="realisasi"], [id*="realisasi"], [name*="tanggal"], [id*="tanggal"]',
+        )
+      ) {
+        return f;
+      }
+    }
+    if (
+      document.querySelector(
+        '[name*="kegiatan"], [id*="kegiatan"], [name*="realisasi"], [id*="realisasi"]',
+      )
+    ) {
+      return document.body;
+    }
+    return null;
+  }
+
+  async function jalankanIsiKinerjaHarian(logId) {
+    if (keadaan.sedangProses) return;
+    const log = (keadaan.data?.logs || []).find((l) => l.id === logId);
+    if (!log) return info("Catatan log tidak ditemukan.", "galat");
+
+    const realisasiVal = L.realisasiBulatPositif(log.kuantitas);
+    if (!realisasiVal) {
+      return info(
+        "Realisasi Progress Harian harus bilangan bulat positif (kuantitas log saat ini belum memenuhi).",
+        "galat",
+      );
+    }
+
+    let form = cariFormKinerjaHarian();
+    if (!form) {
+      const pemicuTambah = Array.from(document.querySelectorAll("button, a.btn, [role='button']"))
+        .filter((el) => !host.contains(el))
+        .find((el) => {
+          const lbl = labelTombol(el);
+          return (
+            /tambah|tambah\s+kegiatan|kegiatan\s+harian|tambah\s+progress/i.test(lbl) &&
+            !POLA_TOMBOL_TERLARANG.test(lbl)
+          );
+        });
+      if (pemicuTambah) {
+        klikAmanPemicu(pemicuTambah);
+        form = await Dom.tunggu(() => cariFormKinerjaHarian(), { ms: 5000, interval: 100 });
+      }
+    }
+    if (!form) {
+      return info("Formulir Progress Harian tidak ditemukan di halaman portal. Buka formulir lalu coba lagi.", "galat");
+    }
+
+    const terisi = [];
+    const tidakKetemu = [];
+    const peringatan = [];
+
+    const elKegiatan = cariFieldForm(form, [/kegiatan\s+harian/i], [/kegiatan/i]);
+    if (elKegiatan) {
+      Dom.isiInputVue(elKegiatan, L.teksKegiatanHarian(log));
+      terisi.push("Kegiatan Harian");
+    } else {
+      tidakKetemu.push("Kegiatan Harian");
+    }
+
+    const elRencanaAksi = cariFieldForm(form, [/rencana\s+aksi/i], [/rencana_aksi|rencanaaksi/i]);
+    const raCocok = L.cocokkanRencanaAksiUntukLog(
+      keadaan.data?.rencanaAksi || [],
+      log,
+      keadaan.periode,
+    );
+    if (elRencanaAksi && elRencanaAksi.tagName === "SELECT") {
+      if (raCocok) {
+        const opsi = Array.from(elRencanaAksi.options);
+        const cocokOpsi = L.cocokkanBarisBkn(
+          opsi.map((o) => o.textContent || ""),
+          raCocok.deskripsi,
+          0,
+        );
+        if (cocokOpsi) {
+          Dom.isiInputVue(elRencanaAksi, opsi[cocokOpsi.indeks].value);
+          terisi.push("Rencana Aksi");
+        } else {
+          peringatan.push("Opsi Rencana Aksi yang cocok tidak ditemukan di dropdown.");
+        }
+      } else {
+        peringatan.push("Belum ada butir Rencana Aksi JK untuk RHK ini pada periode ini.");
+      }
+    } else {
+      tidakKetemu.push("Rencana Aksi");
+    }
+
+    const elTanggal = cariFieldForm(form, [/tanggal\s+kegiatan|tanggal/i], [/tanggal|tgl/i]);
+    if (elTanggal) {
+      Dom.isiInputVue(elTanggal, log.tanggal || "");
+      terisi.push("Tanggal Kegiatan");
+    } else {
+      tidakKetemu.push("Tanggal Kegiatan");
+    }
+
+    const elJamMulai = cariFieldForm(form, [/jam\s+mulai/i], [/jam_mulai|jammulai|mulai/i]);
+    if (elJamMulai) {
+      Dom.isiInputVue(elJamMulai, keadaan.jamMulai || "08:00");
+      terisi.push("Jam Mulai Kegiatan");
+    } else {
+      tidakKetemu.push("Jam Mulai Kegiatan");
+    }
+
+    const elJamSelesai = cariFieldForm(form, [/jam\s+selesai/i], [/jam_selesai|jamselesai|selesai/i]);
+    if (elJamSelesai && elJamSelesai.type !== "checkbox") {
+      Dom.isiInputVue(elJamSelesai, keadaan.jamSelesai || "16:00");
+      terisi.push("Jam Selesai Kegiatan");
+    } else {
+      tidakKetemu.push("Jam Selesai Kegiatan");
+    }
+
+    const buktiRhkPertama = (keadaan.data?.buktiDukung || []).find((b) => b.rhkId === log.rhkId && b.url);
+    const tautanBukti = log.tautanBukti || buktiRhkPertama?.url || "";
+
+    const elSumber = cariFieldForm(form, [/sumber\s+data/i], [/sumber_data|sumberdata/i]);
+    if (elSumber) {
+      if (tautanBukti) {
+        Dom.isiInputVue(elSumber, L.potongKe(tautanBukti, BATAS_SUMBER_DATA));
+        terisi.push("Sumber Data");
+      } else {
+        Dom.isiInputVue(elSumber, "");
+        peringatan.push("Sumber Data kosong karena belum ada tautan bukti pada log/RHK.");
+      }
+    } else {
+      tidakKetemu.push("Sumber Data");
+    }
+
+    const elRealisasi = cariFieldForm(form, [/\brealisasi\b/i], [/realisasi/i]);
+    if (elRealisasi) {
+      Dom.isiInputVue(elRealisasi, realisasiVal);
+      terisi.push("Realisasi");
+    } else {
+      tidakKetemu.push("Realisasi");
+    }
+
+    const elBukti = cariFieldForm(form, [/bukti\s+dukung/i], [/bukti_dukung|buktidukung|eviden/i]);
+    if (elBukti) {
+      if (elBukti.type === "file") {
+        peringatan.push("Unggah berkas bukti dukung secara manual.");
+      } else if (tautanBukti) {
+        Dom.isiInputVue(elBukti, tautanBukti);
+        terisi.push("Bukti Dukung");
+      }
+    } else {
+      tidakKetemu.push("Bukti Dukung");
+    }
+
+    const elSelesai =
+      form.querySelector("#is_selesai") ||
+      document.querySelector("#is_selesai") ||
+      cariFieldForm(form, [/selesai\s+rencana\s+aksi/i], [/is_selesai/i]);
+    if (elSelesai && elSelesai.type === "checkbox") {
+      if (keadaan.isSelesai === true) {
+        Dom.isiCheckbox(elSelesai, true);
+        terisi.push("#is_selesai");
+      } else {
+        Dom.isiCheckbox(elSelesai, false);
+      }
+    }
+
+    keadaan.logBaruDiisiId = log.id;
+    const bagian = [];
+    if (terisi.length) bagian.push(`Terisi: ${terisi.join(", ")}.`);
+    if (tidakKetemu.length) bagian.push(`Tidak ditemukan: ${tidakKetemu.join(", ")}.`);
+    if (peringatan.length) bagian.push(peringatan.join(" "));
+    bagian.push("Periksa lalu tekan Simpan sendiri di portal.");
+    info(bagian.join(" "), peringatan.length || tidakKetemu.length ? "peringatan" : "sukses");
+  }
+
+  async function jalankanTandaiLogHarian(logId) {
+    if (!logId || keadaan.sedangProses) return;
+    keadaan.sedangProses = true;
+    gambar();
+    try {
+      const r = await kirim({ aksi: "tandai", jenis: "log", id: logId, sudah: true });
+      if (!r?.ok) return info(r?.data?.galat || "Gagal menandai log.", "galat");
+      if (keadaan.logBaruDiisiId === logId) keadaan.logBaruDiisiId = null;
+      await muat(true);
+      info("Log ditandai sudah tersimpan di portal.", "sukses");
+    } finally {
+      keadaan.sedangProses = false;
+      gambar();
+    }
+  }
+
   // ---------- Render Panel ----------
   function htmlPilihPeriode() {
     const opsi = LABEL_BULAN.map(
@@ -1194,6 +1448,78 @@
       ${!daftarRhk.length ? `<p style="font-size:11.5px;color:#b45309;margin:6px 0 0;">Sinkronkan SKP BKN dulu di halaman <code>/skp/{id}</code> agar pencocokan berjalan.</p>` : ""}`;
   }
 
+  function htmlBadanKinerjaHarian() {
+    const daftarRhk = keadaan.data?.rhk || [];
+    const logs = (keadaan.data?.logs || []).filter((l) => !l.isHoliday);
+    if (!daftarRhk.length) {
+      return `${htmlPilihPeriode()}
+        <p style="font-size:12px;color:var(--jk-text-muted);margin:0;">
+          Belum ada RHK e-Kinerja BKN di Jejak Kinerja. Buka halaman <code>/skp/{id}</code> lalu klik <strong>Sinkronkan SKP BKN</strong> terlebih dahulu.
+        </p>`;
+    }
+
+    const pengaturanHtml = `<div style="padding:8px;border:1px solid var(--jk-border-cell,#e2e8f0);border-radius:8px;margin-bottom:10px;background:var(--jk-bg-subtle,rgba(148,163,184,.06));font-size:11.5px;">
+      <div style="display:flex;gap:8px;margin-bottom:8px;">
+        <label style="flex:1;display:flex;flex-direction:column;gap:3px;">
+          <span>Jam Mulai Kegiatan</span>
+          <input type="time" data-aksi="jam-mulai" value="${esc(keadaan.jamMulai || "08:00")}" style="padding:4px 6px;border:1px solid var(--jk-border-strong,#cbd5e1);border-radius:6px;background:var(--jk-bg,#fff);color:var(--jk-text,#0f172a);font-size:12px;" />
+        </label>
+        <label style="flex:1;display:flex;flex-direction:column;gap:3px;">
+          <span>Jam Selesai Kegiatan</span>
+          <input type="time" data-aksi="jam-selesai" value="${esc(keadaan.jamSelesai || "16:00")}" style="padding:4px 6px;border:1px solid var(--jk-border-strong,#cbd5e1);border-radius:6px;background:var(--jk-bg,#fff);color:var(--jk-text,#0f172a);font-size:12px;" />
+        </label>
+      </div>
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+        <input type="checkbox" data-aksi="is-selesai" ${keadaan.isSelesai ? "checked" : ""} />
+        <span>SELESAI RENCANA AKSI PERIODE INI (#is_selesai)</span>
+      </label>
+    </div>`;
+
+    let daftarHtml = "";
+    if (!logs.length) {
+      daftarHtml = `<p style="font-size:12px;color:var(--jk-text-muted);margin:0;">Belum ada log Jejak Kinerja untuk periode ini.</p>`;
+    } else {
+      daftarHtml = daftarRhk
+        .map((rhk) => {
+          const logRhk = logs.filter((l) => l.rhkId === rhk.id);
+          if (!logRhk.length) return "";
+          const baris = logRhk
+            .map((l) => {
+              const sudah = Boolean(l.diinputPortalAt);
+              const baruDiisi = keadaan.logBaruDiisiId === l.id && !sudah;
+              return `<div style="padding:7px 8px;margin-top:6px;border-radius:6px;border:1px solid var(--jk-border-cell,#e2e8f0);background:var(--jk-bg-subtle,rgba(148,163,184,.08));">
+                <div style="font-size:11px;color:var(--jk-text-muted);">${esc(l.tanggal)} · ${esc(l.kuantitas ?? "-")} ${esc(l.satuan || "")}</div>
+                <div style="font-size:12px;font-weight:500;margin-top:2px;">${esc(l.namaAktivitas)}</div>
+                <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin-top:6px;">
+                  <span style="font-size:11px;color:${sudah ? "#16a34a" : "var(--jk-text-muted)"};">${sudah ? "Sudah di portal" : "Belum di portal"}</span>
+                  <div style="display:flex;gap:6px;">
+                    ${baruDiisi ? `<button type="button" data-aksi="tandai-log-harian" data-id="${esc(l.id)}" style="padding:4px 8px;border-radius:6px;border:1px solid #16a34a;background:rgba(22,163,74,.12);color:#166534;font-size:11px;font-weight:600;cursor:pointer;">Tandai sudah di portal</button>` : ""}
+                    <button type="button" data-aksi="isi-kinerja-harian" data-id="${esc(l.id)}" style="padding:4px 8px;border-radius:6px;border:1px solid var(--jk-border-strong,#cbd5e1);background:var(--jk-bg,#fff);color:var(--jk-text,#0f172a);font-size:11.5px;font-weight:600;cursor:pointer;">Isi ke portal</button>
+                  </div>
+                </div>
+              </div>`;
+            })
+            .join("");
+          return `<div style="padding:8px;border:1px solid var(--jk-border-cell,#e2e8f0);border-radius:8px;margin-bottom:8px;">
+            <div style="font-size:12px;font-weight:700;">${esc(rhk.code)} · ${esc(rhk.shortTitle || rhk.title)}</div>
+            ${baris}
+          </div>`;
+        })
+        .filter(Boolean)
+        .join("");
+
+      if (!daftarHtml) {
+        daftarHtml = `<p style="font-size:12px;color:var(--jk-text-muted);margin:0;">Belum ada log yang terpetakan ke RHK pada periode ini.</p>`;
+      }
+    }
+
+    return `${htmlPilihPeriode()}${pengaturanHtml}
+      <p style="font-size:11.5px;color:var(--jk-text-muted);margin:0 0 8px;">
+        Ekstensi hanya mengisi formulir Progress Harian. Anda sendiri yang menekan <strong>Simpan</strong> di e-Kinerja BKN.
+      </p>
+      ${daftarHtml}`;
+  }
+
   function gambar() {
     let isi = "";
     if (keadaan.status === "memuat") {
@@ -1212,8 +1538,10 @@
       isi = htmlBadanRencanaAksi();
     } else if (keadaan.rute.halaman === "eviden") {
       isi = htmlBadanEviden();
+    } else if (keadaan.rute.halaman === "kinerja_harian") {
+      isi = htmlBadanKinerjaHarian();
     } else {
-      isi = `<p style="font-size:12.5px;color:var(--jk-text-muted);margin:0;">Buka halaman SKP, Rencana Aksi, atau Eviden di e-Kinerja BKN.</p>`;
+      isi = `<p style="font-size:12.5px;color:var(--jk-text-muted);margin:0;">Buka halaman SKP, Rencana Aksi, Eviden, atau Progress Harian di e-Kinerja BKN.</p>`;
     }
 
     panel.innerHTML = `
@@ -1248,6 +1576,8 @@
     else if (aksi === "ambil-eviden-portal") jalankanAmbilDariPortalEviden();
     else if (aksi === "isi-realisasi-bkn") jalankanIsiRealisasiEviden(el.dataset.rhkId);
     else if (aksi === "isi-bukti-bkn") jalankanIsiBuktiDukungEviden(el.dataset.rhkId);
+    else if (aksi === "isi-kinerja-harian") jalankanIsiKinerjaHarian(el.dataset.id);
+    else if (aksi === "tandai-log-harian") jalankanTandaiLogHarian(el.dataset.id);
   });
 
   panel.addEventListener("change", (e) => {
@@ -1257,6 +1587,12 @@
       keadaan.periodeManual = true;
       keadaan.periode = el.value;
       muat(false);
+    } else if (el.dataset.aksi === "jam-mulai") {
+      keadaan.jamMulai = el.value || "08:00";
+    } else if (el.dataset.aksi === "jam-selesai") {
+      keadaan.jamSelesai = el.value || "16:00";
+    } else if (el.dataset.aksi === "is-selesai") {
+      keadaan.isSelesai = Boolean(el.checked);
     }
   });
 

@@ -4,6 +4,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { GalatAI, panggilTerstruktur } from "@/lib/ai/klien";
 import { SkemaItemRealisasi, SYSTEM_REALISASI_RHK } from "@/lib/ai/realisasi";
+import {
+  periksaDrafRencanaAksi,
+  SkemaDrafRencanaAksi,
+  SYSTEM_RENCANA_AKSI,
+} from "@/lib/ai/rencana-aksi";
 import { SkemaPetakanLog, SYSTEM_PETAKAN_LOG } from "@/lib/ai/revisi";
 import { muatSkill, soul, systemSkill, type NamaSkill } from "@/lib/ai/skill";
 import { jalankanCatat } from "@/lib/catat-server";
@@ -23,8 +28,17 @@ import { siapkanKreditAtauTolak } from "@/lib/kredit-server";
 import { ambilKunciAiAktif } from "@/lib/kunci-ai-server";
 import type { ScopeMcp, StatusAuditMcp } from "@/lib/mcp-token";
 import { periksaNarasiRealisasi, rapikanItem } from "@/lib/narasi";
-import { hariIniJakarta, PERIODE_SEMUA, periodeBerjalan, rentangPeriode, type PeriodeSemua } from "@/lib/periode";
+import {
+  hariIniJakarta,
+  labelPeriode,
+  PERIODE,
+  PERIODE_SEMUA,
+  periodeBerjalan,
+  rentangPeriode,
+  type PeriodeSemua,
+} from "@/lib/periode";
 import { saringPemetaan, type LogMenunggu } from "@/lib/petakan-log";
+import { BATAS_KARAKTER_PORTAL_BKN, kinerjaHarianAktif, periksaFormatBkn } from "@/lib/portal";
 import { amanXml } from "@/lib/privasi";
 import { ambilSlotRateLimit, BATAS_AI_PENGGUNA } from "@/lib/rate-limit";
 import { siapkanKonteksRealisasi } from "@/lib/realisasi-konteks";
@@ -473,6 +487,127 @@ export function buatServerMcp(konteks: {
   );
 
   daftarTool(
+    "ambil_rencana_aksi",
+    {
+      title: "Ambil Rencana Aksi",
+      description:
+        "Membaca butir Rencana Aksi tersimpan milik akun (termasuk kolom Progress Harian bila aktif) berdasarkan tahun, rencanaId/portal, periode, atau kode RHK.",
+      inputSchema: {
+        tahun: z.number().int().min(2000).max(2100).optional(),
+        rencanaId: z.string().uuid().optional(),
+        portal: z.enum(["osdm", "bkn"]).optional(),
+        periode: z.enum(PERIODE_SEMUA).optional(),
+        rhkCode: z.string().trim().max(20).optional(),
+      },
+      outputSchema: {
+        ada: z.boolean(),
+        tahun: z.number().int(),
+        rencanaId: z.string().nullable(),
+        portal: z.string().nullable(),
+        total: z.number().int(),
+        rencanaAksi: z.array(z.record(z.string(), z.unknown())),
+        catatan: z.string().optional(),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ tahun, rencanaId, portal, periode, rhkCode }) => {
+      const th = tahun ?? tahunDari(hariIniJakarta());
+      const rencana = await ambilRencanaAktif(
+        supabase,
+        th,
+        userId,
+        rencanaId || portal ? { rencanaId, portal } : undefined,
+      );
+      if (!rencana) {
+        return teksTerstruktur({
+          ada: false,
+          tahun: th,
+          rencanaId: null,
+          portal: null,
+          total: 0,
+          rencanaAksi: [],
+        });
+      }
+
+      const petaRhk = new Map(rencana.rhk.map((r) => [r.id, r]));
+      let rhkIds = rencana.rhk.map((r) => r.id);
+      if (rhkCode) {
+        const cocok = rencana.rhk.find((r) => r.code.toLowerCase() === rhkCode.toLowerCase());
+        if (!cocok) {
+          return teksTerstruktur({
+            ada: true,
+            tahun: rencana.tahun,
+            rencanaId: rencana.id,
+            portal: rencana.portal ?? null,
+            total: 0,
+            rencanaAksi: [],
+            catatan: `RHK ${rhkCode} tidak ditemukan pada tahun ${rencana.tahun}.`,
+          });
+        }
+        rhkIds = [cocok.id];
+      }
+
+      if (rhkIds.length === 0) {
+        return teksTerstruktur({
+          ada: true,
+          tahun: rencana.tahun,
+          rencanaId: rencana.id,
+          portal: rencana.portal ?? null,
+          total: 0,
+          rencanaAksi: [],
+        });
+      }
+
+      let q = supabase
+        .from("rencana_aksi")
+        .select(
+          "id, rhk_id, indikator_kunci, periode, tahun, urutan, deskripsi, target, is_trajectory, target_angka, target_satuan, eksternal_id, diinput_portal_at",
+        )
+        .eq("user_id", userId)
+        .in("rhk_id", rhkIds)
+        .eq("tahun", rencana.tahun)
+        .order("urutan", { ascending: true })
+        .order("created_at", { ascending: true });
+      if (periode) q = q.eq("periode", periode);
+
+      const { data, error } = await q;
+      if (error) return galatTool(`Gagal membaca rencana aksi: ${error.message}`);
+
+      const rencanaAksi = (data ?? []).map((row) => ({
+        id: row.id as string,
+        rhkId: row.rhk_id as string,
+        rhkCode: petaRhk.get(row.rhk_id as string)?.code ?? null,
+        indikatorKunci: (row.indikator_kunci as string | null) ?? "",
+        periode: row.periode as string,
+        tahun: Number(row.tahun),
+        urutan: Number(row.urutan ?? 1),
+        deskripsi: row.deskripsi as string,
+        target: (row.target as string | null) ?? "",
+        isTrajectory:
+          row.is_trajectory === null || row.is_trajectory === undefined
+            ? null
+            : Boolean(row.is_trajectory),
+        targetAngka:
+          row.target_angka === null || row.target_angka === undefined
+            ? null
+            : Number(row.target_angka),
+        targetSatuan: (row.target_satuan as string | null) ?? null,
+        eksternalId: (row.eksternal_id as string | null) ?? null,
+        diinputPortalAt: (row.diinput_portal_at as string | null) ?? null,
+      }));
+
+      return teksTerstruktur({
+        ada: true,
+        tahun: rencana.tahun,
+        rencanaId: rencana.id,
+        portal: rencana.portal ?? null,
+        total: rencanaAksi.length,
+        rencanaAksi,
+      });
+    },
+  );
+
+  daftarTool(
     "cek_hari_kosong",
     {
       title: "Cek Hari Kerja Kosong",
@@ -827,6 +962,121 @@ export function buatServerMcp(konteks: {
         return teksJson({ item: rapi, berjalan, tahun: rencana.tahun, rhkId: targetRhk.id });
       } catch (e) {
         return galatTool(e instanceof GalatAI ? e.message : "Narasi realisasi belum bisa disusun.");
+      } finally {
+        slot.lepas();
+      }
+    },
+  );
+
+  daftarTool(
+    "susun_draf_rencana_aksi",
+    {
+      title: "Susun Draf Rencana Aksi (AI Server)",
+      description:
+        "Memanggil AI server Jejak Kinerja untuk menyusun draf butir Rencana Aksi satu RHK pada suatu periode (memotong kredit fitur rencana_aksi). Tidak otomatis menyimpan ke DB; gunakan simpan_rencana_aksi_terverifikasi setelah disetujui pengguna.",
+      inputSchema: {
+        rhkCode: z.string().trim().min(1).max(20),
+        periode: z.enum(PERIODE_SEMUA),
+        tahun: z.number().int().min(2000).max(2100).optional(),
+        rencanaId: z.string().uuid().optional(),
+        portal: z.enum(["osdm", "bkn"]).optional(),
+        indikatorKunci: z.string().trim().max(120).optional(),
+      },
+      annotations: { readOnlyHint: false },
+    },
+    async ({ rhkCode, periode, tahun, rencanaId, portal, indikatorKunci }) => {
+      const tolakScope = wajibScopeTulis(scope);
+      if (tolakScope) return tolakScope;
+
+      const hariIni = hariIniJakarta();
+      const th = tahun ?? tahunDari(hariIni);
+      const rencana = await ambilRencanaAktif(
+        supabase,
+        th,
+        userId,
+        rencanaId || portal ? { rencanaId, portal } : undefined,
+      );
+      if (!rencana) return galatTool(`Belum ada Rencana SKP aktif untuk tahun ${th}.`);
+      if (rencana.portal !== "bkn" && !(PERIODE as readonly string[]).includes(periode)) {
+        return galatTool("Periode ini hanya berlaku untuk Rencana SKP e-Kinerja BKN.");
+      }
+
+      const targetRhk = rencana.rhk.find((r) => r.code.toLowerCase() === rhkCode.toLowerCase());
+      if (!targetRhk) return galatTool(`RHK ${rhkCode} tidak ditemukan pada tahun ${rencana.tahun}.`);
+
+      const { mulai, akhir } = rentangPeriode(periode, rencana.tahun);
+      if (hariIni < mulai) return galatTool("Periode ini belum dimulai.");
+
+      const { data: riwayat } = await supabase
+        .from("rencana_aksi")
+        .select("periode, indikator_kunci, deskripsi, target")
+        .eq("rhk_id", targetRhk.id)
+        .eq("tahun", rencana.tahun)
+        .neq("periode", periode)
+        .order("periode", { ascending: true })
+        .limit(30);
+
+      const konteksStr = [
+        `<portal>${rencana.portal === "bkn" ? "bkn" : "osdm"}</portal>`,
+        `<periode kunci="${periode}" label="${labelPeriode(periode)}">Rentang: ${mulai} s.d. ${akhir}</periode>`,
+        `<tahun>${rencana.tahun}</tahun>`,
+        `<pendekatan>${amanXml(rencana.pendekatan ?? "-")}</pendekatan>`,
+        `<indikator_kunci>${amanXml(indikatorKunci ?? "")}</indikator_kunci>`,
+        `<rhk code="${amanXml(targetRhk.code)}" jenis="${targetRhk.jenis}">`,
+        `Judul: ${amanXml(targetRhk.title)}`,
+        `Target tahunan: ${amanXml(targetRhk.target_deskripsi ?? "-")}`,
+        `Indikator IKI: ${amanXml(JSON.stringify(targetRhk.indikator_terstruktur ?? targetRhk.indikator))}`,
+        `Riwayat rencana aksi periode lain: ${
+          riwayat?.length
+            ? amanXml(
+                riwayat
+                  .map((r) => `[${r.periode}] ${r.deskripsi}${r.target ? ` (target: ${r.target})` : ""}`)
+                  .join(" || "),
+              )
+            : "-"
+        }`,
+        `</rhk>`,
+      ].join("\n");
+
+      const slot = ambilSlotRateLimit(BATAS_AI_PENGGUNA, userId);
+      if (!slot.ok) return galatTool(slot.pesan);
+
+      try {
+        const permintaanId = crypto.randomUUID();
+        const kredit = await siapkanKreditAtauTolak(supabase, "rencana_aksi", permintaanId, userId);
+        if (!kredit.ok) {
+          const jsonTolak = (await kredit.response.json().catch(() => ({}))) as { galat?: string };
+          return galatTool(jsonTolak.galat ?? "Kredit tidak mencukupi.");
+        }
+
+        const draf = await panggilTerstruktur({
+          fitur: "rencana_aksi",
+          saluran: "mcp",
+          system: SYSTEM_RENCANA_AKSI,
+          konten: [{ type: "text", text: konteksStr }],
+          skema: SkemaDrafRencanaAksi,
+          supabase,
+          userId,
+          permintaanId,
+          periode,
+          kunciAktifTerikat: kredit.kunciAktif,
+          periksa: (d) => periksaDrafRencanaAksi(d, { rhkCode: targetRhk.code }),
+        });
+
+        const rapi = {
+          ...draf,
+          rhkCode: targetRhk.code,
+          butir: draf.butir.map((b) => ({
+            indikatorKunci: (b.indikatorKunci || indikatorKunci || "").trim(),
+            deskripsi: b.deskripsi.trim().slice(0, BATAS_KARAKTER_PORTAL_BKN.rencanaAksi),
+            target: b.target.trim().slice(0, BATAS_KARAKTER_PORTAL_BKN.targetRencanaAksi),
+          })),
+        };
+        return teksJson({ draf: rapi, tahun: rencana.tahun, periode, rhkId: targetRhk.id });
+      } catch (e) {
+        return galatTool(
+          e instanceof GalatAI ? e.message : "Draf rencana aksi belum bisa disusun. Coba ulangi beberapa saat lagi.",
+        );
       } finally {
         slot.lepas();
       }
@@ -1255,7 +1505,8 @@ export function buatServerMcp(konteks: {
     "simpan_realisasi_terverifikasi",
     {
       title: "Simpan Realisasi Terverifikasi",
-      description: "Menyimpan atau memperbarui narasi realisasi satu RHK pada suatu periode setelah disetujui langsung oleh pengguna (mewajibkan konfirmasiPengguna = true).",
+      description:
+        "Menyimpan atau memperbarui narasi realisasi satu RHK pada suatu periode setelah disetujui langsung oleh pengguna (mewajibkan konfirmasiPengguna = true). Untuk SKP e-Kinerja BKN, teks maksimal 45 karakter dan mendukung indikatorKunci serta sumberData opsional (maksimal 255 karakter).",
       inputSchema: {
         konfirmasiPengguna: z.literal(true),
         ringkasanPersetujuan: z.string().trim().min(3).max(300),
@@ -1263,9 +1514,11 @@ export function buatServerMcp(konteks: {
         rhkCode: z.string().trim().max(20).optional(),
         rencanaId: z.string().uuid().optional(),
         portal: z.enum(["osdm", "bkn"]).optional(),
+        indikatorKunci: z.string().trim().max(120).optional().default(""),
         periode: z.enum(PERIODE_SEMUA),
         tahun: z.number().int().min(2000).max(2100),
         teks: z.string().max(10000),
+        sumberData: z.string().trim().max(BATAS_KARAKTER_PORTAL_BKN.sumberData).nullable().optional(),
       },
       outputSchema: {
         ok: z.boolean(),
@@ -1294,20 +1547,33 @@ export function buatServerMcp(konteks: {
 
       const { data: rhk } = await supabase
         .from("rhk")
-        .select("id")
+        .select("id, rencana_skp(portal)")
         .eq("id", targetRhkId)
         .eq("user_id", userId)
         .maybeSingle();
       if (!rhk) return galatTool("RHK tidak ditemukan pada akun pengguna.");
 
+      const relPortal = (rhk as { rencana_skp?: { portal?: string } | { portal?: string }[] }).rencana_skp;
+      const metaPortal = Array.isArray(relPortal) ? relPortal[0] : relPortal;
+      const portalRhk = metaPortal?.portal === "bkn" ? "bkn" : "osdm";
+      if (portalRhk !== "bkn" && !(PERIODE as readonly string[]).includes(args.periode)) {
+        return galatTool("Periode ini hanya berlaku untuk Rencana SKP e-Kinerja BKN.");
+      }
+      if (portalRhk === "bkn" && args.teks.length > BATAS_KARAKTER_PORTAL_BKN.realisasi) {
+        return galatTool(
+          `Realisasi e-Kinerja BKN maksimal ${BATAS_KARAKTER_PORTAL_BKN.realisasi} karakter (ditemukan ${args.teks.length} karakter).`,
+        );
+      }
+
       const { error } = await supabase.from("realisasi").upsert(
         {
           user_id: userId,
           rhk_id: targetRhkId,
-          indikator_kunci: "",
+          indikator_kunci: args.indikatorKunci ?? "",
           periode: args.periode,
           tahun: args.tahun,
           teks: args.teks,
+          ...(args.sumberData !== undefined ? { sumber_data: args.sumberData } : {}),
         },
         { onConflict: "rhk_id,indikator_kunci,periode,tahun" },
       );
@@ -1328,6 +1594,178 @@ export function buatServerMcp(konteks: {
       });
 
       return teksTerstruktur({ ok: true, rhkId: targetRhkId, periode: args.periode, tahun: args.tahun });
+    },
+  );
+
+  daftarTool(
+    "simpan_rencana_aksi_terverifikasi",
+    {
+      title: "Simpan Rencana Aksi Terverifikasi",
+      description:
+        "Menyimpan atau memperbarui butir Rencana Aksi satu RHK pada suatu periode setelah disetujui langsung oleh pengguna (mewajibkan konfirmasiPengguna = true). Kolom Progress Harian (isTrajectory, targetAngka, targetSatuan) hanya diizinkan bila flag is_kinerja_harian aktif.",
+      inputSchema: {
+        konfirmasiPengguna: z.literal(true),
+        ringkasanPersetujuan: z.string().trim().min(3).max(300),
+        rhkId: z.string().uuid().optional(),
+        rhkCode: z.string().trim().max(20).optional(),
+        rencanaId: z.string().uuid().optional(),
+        portal: z.enum(["osdm", "bkn"]).optional(),
+        periode: z.enum(PERIODE_SEMUA),
+        tahun: z.number().int().min(2000).max(2100),
+        butir: z
+          .array(
+            z.object({
+              indikatorKunci: z.string().trim().max(120).optional(),
+              deskripsi: z.string().trim().min(1).max(BATAS_KARAKTER_PORTAL_BKN.rencanaAksi),
+              target: z.string().trim().max(BATAS_KARAKTER_PORTAL_BKN.targetRencanaAksi).optional(),
+              urutan: z.number().int().min(1).max(500).optional(),
+              isTrajectory: z.boolean().optional(),
+              targetAngka: z.number().finite().min(0).max(1_000_000_000_000).optional(),
+              targetSatuan: z.string().trim().max(25).optional(),
+            }),
+          )
+          .min(1)
+          .max(30),
+      },
+      outputSchema: {
+        ok: z.boolean(),
+        rhkId: z.string(),
+        periode: z.string(),
+        tahun: z.number().int(),
+        items: z.array(z.record(z.string(), z.unknown())),
+      },
+      annotations: { readOnlyHint: false },
+    },
+    async (args) => {
+      const tolakScope = wajibScopeTulis(scope);
+      if (tolakScope) return tolakScope;
+
+      let targetRhkId = args.rhkId ?? null;
+      if (!targetRhkId && args.rhkCode) {
+        const rencana = await ambilRencanaAktif(
+          supabase,
+          args.tahun,
+          userId,
+          args.rencanaId || args.portal ? { rencanaId: args.rencanaId, portal: args.portal } : undefined,
+        );
+        const cocok = rencana?.rhk.find((r) => r.code.toLowerCase() === args.rhkCode?.toLowerCase());
+        if (cocok) targetRhkId = cocok.id;
+      }
+      if (!targetRhkId) return galatTool("Sertakan rhkId atau rhkCode yang sah untuk tahun tersebut.");
+
+      const { data: rhk } = await supabase
+        .from("rhk")
+        .select("id, rencana_skp!inner(status, tahun, portal, dokumen)")
+        .eq("id", targetRhkId)
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (!rhk) return galatTool("RHK tidak ditemukan pada akun pengguna.");
+
+      const rel = (
+        rhk as {
+          rencana_skp?:
+            | { status?: string; tahun?: number; portal?: string; dokumen?: unknown }
+            | { status?: string; tahun?: number; portal?: string; dokumen?: unknown }[];
+        }
+      ).rencana_skp;
+      const meta = Array.isArray(rel) ? rel[0] : rel;
+      if (!meta || meta.status !== "aktif" || meta.tahun !== args.tahun) {
+        return galatTool("Rencana aksi hanya dapat disimpan pada RHK milik SKP aktif tahun yang sama.");
+      }
+      if (meta.portal !== "bkn" && !(PERIODE as readonly string[]).includes(args.periode)) {
+        return galatTool("Periode ini hanya berlaku untuk Rencana SKP e-Kinerja BKN.");
+      }
+
+      const adaFieldKh = args.butir.some(
+        (b) => b.isTrajectory !== undefined || b.targetAngka !== undefined || b.targetSatuan !== undefined,
+      );
+      if (adaFieldKh && !kinerjaHarianAktif(meta.dokumen)) {
+        return galatTool('Kolom Progress Harian hanya berlaku untuk instansi dengan flag is_kinerja_harian == "1".');
+      }
+
+      const pesanFormat: string[] = [];
+      for (const b of args.butir) {
+        const cek = periksaFormatBkn({ rencanaAksi: b.deskripsi, targetRencanaAksi: b.target ?? "" });
+        if (!cek.sesuai) {
+          for (const p of cek.peringatan) pesanFormat.push(p.pesan);
+        }
+      }
+      if (pesanFormat.length > 0) {
+        return galatTool(`Format rencana aksi belum sesuai: ${pesanFormat.join(" ")}`);
+      }
+
+      const { data: adaRows } = await supabase
+        .from("rencana_aksi")
+        .select("indikator_kunci, urutan")
+        .eq("rhk_id", targetRhkId)
+        .eq("periode", args.periode)
+        .eq("tahun", args.tahun);
+      const maxUrutan = new Map<string, number>();
+      for (const r of adaRows ?? []) {
+        const k = (r.indikator_kunci as string | null) ?? "";
+        const u = Number(r.urutan ?? 0);
+        if (u > (maxUrutan.get(k) ?? 0)) maxUrutan.set(k, u);
+      }
+
+      const payloadRows = args.butir.map((b) => {
+        const ind = (b.indikatorKunci ?? "").trim();
+        const urutan = b.urutan ?? (maxUrutan.get(ind) ?? 0) + 1;
+        maxUrutan.set(ind, Math.max(maxUrutan.get(ind) ?? 0, urutan));
+        return {
+          user_id: userId,
+          rhk_id: targetRhkId,
+          indikator_kunci: ind,
+          periode: args.periode,
+          tahun: args.tahun,
+          urutan,
+          deskripsi: b.deskripsi,
+          target: b.target ?? "",
+          ...(b.isTrajectory !== undefined ? { is_trajectory: b.isTrajectory } : {}),
+          ...(b.targetAngka !== undefined ? { target_angka: b.targetAngka } : {}),
+          ...(b.targetSatuan !== undefined ? { target_satuan: b.targetSatuan } : {}),
+        };
+      });
+
+      const { data: tersimpan, error } = await supabase
+        .from("rencana_aksi")
+        .upsert(payloadRows, { onConflict: "rhk_id,indikator_kunci,periode,tahun,urutan" })
+        .select(
+          "id, rhk_id, indikator_kunci, periode, tahun, urutan, deskripsi, target, is_trajectory, target_angka, target_satuan, eksternal_id, diinput_portal_at, created_at, updated_at",
+        );
+
+      if (error || !tersimpan) return galatTool("Gagal menyimpan rencana aksi.", "galat");
+
+      const items = tersimpan.map((row) => ({
+        id: row.id as string,
+        rhkId: row.rhk_id as string,
+        indikatorKunci: (row.indikator_kunci as string | null) ?? "",
+        periode: row.periode as string,
+        tahun: Number(row.tahun),
+        urutan: Number(row.urutan ?? 1),
+        deskripsi: row.deskripsi as string,
+        target: (row.target as string | null) ?? "",
+        isTrajectory:
+          row.is_trajectory === null || row.is_trajectory === undefined
+            ? null
+            : Boolean(row.is_trajectory),
+        targetAngka:
+          row.target_angka === null || row.target_angka === undefined
+            ? null
+            : Number(row.target_angka),
+        targetSatuan: (row.target_satuan as string | null) ?? null,
+        eksternalId: (row.eksternal_id as string | null) ?? null,
+        diinputPortalAt: (row.diinput_portal_at as string | null) ?? null,
+        createdAt: (row.created_at as string | null) ?? null,
+        updatedAt: (row.updated_at as string | null) ?? null,
+      }));
+
+      return teksTerstruktur({
+        ok: true,
+        rhkId: targetRhkId,
+        periode: args.periode,
+        tahun: args.tahun,
+        items,
+      });
     },
   );
 

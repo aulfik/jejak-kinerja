@@ -72,6 +72,7 @@ ${daftarPanduan}
 - \`ambil_rencana_skp\`: Membaca Rencana SKP aktif beserta RHK dan statistik log.
 - \`cari_log\`: Menyaring log kegiatan berdasarkan tahun, periode TW, RHK, kata kunci, atau status menunggu RHK.
 - \`ambil_realisasi\`: Membaca narasi realisasi tersimpan per tahun, periode, dan RHK.
+- \`ambil_rencana_aksi\`: Membaca butir Rencana Aksi tersimpan per tahun, periode, dan RHK (termasuk kolom Progress Harian bila aktif).
 - \`cek_hari_kosong\`: Memeriksa tanggal hari kerja pada suatu bulan yang belum memiliki log.
 - \`cek_saldo_kredit\`: Memeriksa saldo kredit tersedia, ditahan, dan status BYOK.
 - \`daftar_ingatan\`: Membaca daftar ingatan pengguna.
@@ -80,6 +81,7 @@ ${daftarPanduan}
 ### AI Server (Wajib scope \`tulis\`, memotong kredit jika tidak memakai BYOK)
 - \`susun_draf_log\`: Menyusun draf log dari cerita kegiatan (tidak langsung disimpan ke tabel \`logs\`).
 - \`susun_realisasi_ai\`: Menyusun draf narasi realisasi satu RHK pada suatu periode.
+- \`susun_draf_rencana_aksi\`: Menyusun draf butir Rencana Aksi satu RHK pada suatu periode.
 - \`usulkan_pemetaan_rhk\`: Mengusulkan RHK untuk log berstatus menunggu RHK.
 
 ### Mutasi Terverifikasi (Wajib scope \`tulis\` + persetujuan manusia)
@@ -87,6 +89,7 @@ ${daftarPanduan}
 - \`simpan_log_terverifikasi\`: Menyimpan log ke database (wajib \`konfirmasiPengguna: true\`, mendukung \`idempotencyKey\`).
 - \`ubah_log_terverifikasi\`: Memperbarui log tersimpan milik pengguna (wajib \`konfirmasiPengguna: true\`).
 - \`simpan_realisasi_terverifikasi\`: Menyimpan narasi realisasi (wajib \`konfirmasiPengguna: true\`).
+- \`simpan_rencana_aksi_terverifikasi\`: Menyimpan butir Rencana Aksi (wajib \`konfirmasiPengguna: true\`).
 
 ## Prompts MCP
 - \`catat-kegiatan-harian\`

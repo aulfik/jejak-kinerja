@@ -3,7 +3,7 @@ import { autentikasiEkstensi } from "@/lib/ekstensi";
 import { ambilSlotRateLimit, BATAS_EKSTENSI_RINGAN } from "@/lib/rate-limit";
 import { tautanBukti } from "@/lib/bukti";
 import { hariIniJakarta, PERIODE, PERIODE_SEMUA, rentangPeriode, triwulanDari, type PeriodeSemua } from "@/lib/periode";
-import type { JenisPortal } from "@/lib/portal";
+import { kinerjaHarianAktif, type JenisPortal } from "@/lib/portal";
 import { pilihTahun } from "@/lib/tahun";
 
 const POLA_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -29,6 +29,7 @@ function ringkasDokumen(dok: unknown) {
   return {
     periode: typeof raw.periode === "string" && raw.periode.trim() ? raw.periode.trim() : null,
     pendekatan: typeof raw.pendekatan === "string" && raw.pendekatan.trim() ? raw.pendekatan.trim() : null,
+    isKinerjaHarian: raw.isKinerjaHarian === "1" ? "1" : "0",
     pegawai: bersihkanOrang(raw.pegawai),
     pejabatPenilai: bersihkanOrang(raw.pejabatPenilai),
     perilaku: Array.isArray(raw.perilaku)
@@ -138,6 +139,7 @@ export async function GET(request: Request) {
         portal: portalFilter,
         rencanaId: null,
         rencanaAktif: false,
+        isKinerjaHarian: false,
         daftarTahunRencana,
         daftarRencana,
         dokumen: null,
@@ -208,7 +210,7 @@ export async function GET(request: Request) {
     ids.length
       ? supabase
           .from("rencana_aksi")
-          .select("id, rhk_id, indikator_kunci, periode, tahun, urutan, deskripsi, target, eksternal_id, diinput_portal_at")
+          .select("id, rhk_id, indikator_kunci, periode, tahun, urutan, deskripsi, target, is_trajectory, target_angka, target_satuan, eksternal_id, diinput_portal_at")
           .in("rhk_id", ids)
           .eq("periode", periodeDipakai)
           .eq("tahun", rencana.tahun)
@@ -244,6 +246,7 @@ export async function GET(request: Request) {
     portal: portalRencana,
     rencanaId: rencana.id,
     rencanaAktif: true,
+    isKinerjaHarian: kinerjaHarianAktif(rencana.dokumen),
     daftarTahunRencana,
     daftarRencana,
     dokumen: ringkasDokumen(rencana.dokumen),
@@ -310,6 +313,11 @@ export async function GET(request: Request) {
       urutan: Number(a.urutan ?? 1),
       deskripsi: a.deskripsi as string,
       target: (a.target as string | null) ?? "",
+      isTrajectory:
+        a.is_trajectory === null || a.is_trajectory === undefined ? null : Boolean(a.is_trajectory),
+      targetAngka:
+        a.target_angka === null || a.target_angka === undefined ? null : Number(a.target_angka),
+      targetSatuan: (a.target_satuan as string | null) ?? null,
       eksternalId: (a.eksternal_id as string | null) ?? null,
       diinputPortalAt: (a.diinput_portal_at as string | null) ?? null,
     })),

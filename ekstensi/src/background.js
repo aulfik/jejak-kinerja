@@ -253,6 +253,7 @@ const aksi = {
     perilaku,
     lampiran,
     perbaruiMetadata,
+    isKinerjaHarian,
     rhk,
   }) {
     const payload = { tahun, rhk };
@@ -270,6 +271,7 @@ const aksi = {
     if (Array.isArray(perilaku)) payload.perilaku = perilaku;
     if (lampiran) payload.lampiran = lampiran;
     if (Array.isArray(perbaruiMetadata)) payload.perbaruiMetadata = perbaruiMetadata;
+    if (isKinerjaHarian !== undefined) payload.isKinerjaHarian = isKinerjaHarian;
     const r = await api("/api/ekstensi/impor/rhk", {
       method: "POST",
       body: JSON.stringify(payload),

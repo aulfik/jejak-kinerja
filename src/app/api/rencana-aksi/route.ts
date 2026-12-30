@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { PERIODE, PERIODE_SEMUA } from "@/lib/periode";
-import { BATAS_KARAKTER_PORTAL_BKN } from "@/lib/portal";
+import { BATAS_KARAKTER_PORTAL_BKN, kinerjaHarianAktif } from "@/lib/portal";
 import { ambilSlotRateLimit, BATAS_EKSTENSI_RINGAN } from "@/lib/rate-limit";
 
 const POLA_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -15,6 +15,9 @@ const SkemaBuat = z.object({
   urutan: z.number().int().min(1).max(500).optional(),
   deskripsi: z.string().trim().min(1).max(BATAS_KARAKTER_PORTAL_BKN.rencanaAksi),
   target: z.string().trim().max(BATAS_KARAKTER_PORTAL_BKN.targetRencanaAksi).optional().default(""),
+  isTrajectory: z.boolean().optional(),
+  targetAngka: z.number().finite().min(0).max(1_000_000_000_000).optional(),
+  targetSatuan: z.string().trim().max(25).optional(),
 });
 
 const SkemaUbah = z
@@ -24,15 +27,27 @@ const SkemaUbah = z
     target: z.string().trim().max(BATAS_KARAKTER_PORTAL_BKN.targetRencanaAksi).optional(),
     urutan: z.number().int().min(1).max(500).optional(),
     indikatorKunci: z.string().trim().max(120).optional(),
+    isTrajectory: z.boolean().nullable().optional(),
+    targetAngka: z.number().finite().min(0).max(1_000_000_000_000).nullable().optional(),
+    targetSatuan: z.string().trim().max(25).nullable().optional(),
   })
   .refine(
     (v) =>
       v.deskripsi !== undefined ||
       v.target !== undefined ||
       v.urutan !== undefined ||
-      v.indikatorKunci !== undefined,
+      v.indikatorKunci !== undefined ||
+      v.isTrajectory !== undefined ||
+      v.targetAngka !== undefined ||
+      v.targetSatuan !== undefined,
     { message: "Tidak ada perubahan yang dikirim." },
   );
+
+const PESAN_FLAG_KH_NONAKTIF =
+  'Kolom Progress Harian hanya berlaku untuk instansi dengan flag is_kinerja_harian == "1".';
+
+const SELECT_KOLOM_RENCANA_AKSI =
+  "id, rhk_id, indikator_kunci, periode, tahun, urutan, deskripsi, target, is_trajectory, target_angka, target_satuan, eksternal_id, diinput_portal_at, created_at, updated_at";
 
 function formatBaris(row: Record<string, unknown>) {
   return {
@@ -44,6 +59,11 @@ function formatBaris(row: Record<string, unknown>) {
     urutan: Number(row.urutan ?? 1),
     deskripsi: row.deskripsi as string,
     target: (row.target as string | null) ?? "",
+    isTrajectory:
+      row.is_trajectory === null || row.is_trajectory === undefined ? null : Boolean(row.is_trajectory),
+    targetAngka:
+      row.target_angka === null || row.target_angka === undefined ? null : Number(row.target_angka),
+    targetSatuan: (row.target_satuan as string | null) ?? null,
     eksternalId: (row.eksternal_id as string | null) ?? null,
     diinputPortalAt: (row.diinput_portal_at as string | null) ?? null,
     createdAt: (row.created_at as string | null) ?? null,
@@ -103,9 +123,7 @@ export async function GET(request: Request) {
 
     let kueri = supabase
       .from("rencana_aksi")
-      .select(
-        "id, rhk_id, indikator_kunci, periode, tahun, urutan, deskripsi, target, eksternal_id, diinput_portal_at, created_at, updated_at",
-      )
+      .select(SELECT_KOLOM_RENCANA_AKSI)
       .order("urutan", { ascending: true })
       .order("created_at", { ascending: true });
 
@@ -150,11 +168,17 @@ export async function POST(request: Request) {
 
     const { data: rhk } = await supabase
       .from("rhk")
-      .select("id, rencana_skp!inner(status, tahun, portal)")
+      .select("id, rencana_skp!inner(status, tahun, portal, dokumen)")
       .eq("id", m.rhkId)
       .maybeSingle();
     if (!rhk) return NextResponse.json({ galat: "RHK tidak ditemukan." }, { status: 404 });
-    const rel = (rhk as { rencana_skp?: { status?: string; tahun?: number; portal?: string } | { status?: string; tahun?: number; portal?: string }[] }).rencana_skp;
+    const rel = (
+      rhk as {
+        rencana_skp?:
+          | { status?: string; tahun?: number; portal?: string; dokumen?: unknown }
+          | { status?: string; tahun?: number; portal?: string; dokumen?: unknown }[];
+      }
+    ).rencana_skp;
     const meta = Array.isArray(rel) ? rel[0] : rel;
     if (!meta || meta.status !== "aktif" || meta.tahun !== m.tahun) {
       return NextResponse.json(
@@ -167,6 +191,11 @@ export async function POST(request: Request) {
         { galat: "Periode ini hanya berlaku untuk Rencana SKP e-Kinerja BKN." },
         { status: 400 },
       );
+    }
+    const kirimFieldKh =
+      m.isTrajectory !== undefined || m.targetAngka !== undefined || m.targetSatuan !== undefined;
+    if (kirimFieldKh && !kinerjaHarianAktif(meta.dokumen)) {
+      return NextResponse.json({ galat: PESAN_FLAG_KH_NONAKTIF }, { status: 400 });
     }
 
     let urutan = m.urutan;
@@ -194,10 +223,11 @@ export async function POST(request: Request) {
         urutan,
         deskripsi: m.deskripsi,
         target: m.target,
+        ...(m.isTrajectory !== undefined ? { is_trajectory: m.isTrajectory } : {}),
+        ...(m.targetAngka !== undefined ? { target_angka: m.targetAngka } : {}),
+        ...(m.targetSatuan !== undefined ? { target_satuan: m.targetSatuan } : {}),
       })
-      .select(
-        "id, rhk_id, indikator_kunci, periode, tahun, urutan, deskripsi, target, eksternal_id, diinput_portal_at, created_at, updated_at",
-      )
+      .select(SELECT_KOLOM_RENCANA_AKSI)
       .single();
 
     if (error?.code === "23505") {
@@ -241,20 +271,44 @@ export async function PATCH(request: Request) {
       );
     }
     const m = parsed.data;
+    const kirimFieldKh =
+      m.isTrajectory !== undefined || m.targetAngka !== undefined || m.targetSatuan !== undefined;
+    if (kirimFieldKh) {
+      const { data: targetRa } = await supabase
+        .from("rencana_aksi")
+        .select("rhk_id")
+        .eq("id", m.id)
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (!targetRa) return NextResponse.json({ galat: "Rencana aksi tidak ditemukan." }, { status: 404 });
+      const { data: rhkTarget } = await supabase
+        .from("rhk")
+        .select("rencana_skp!inner(dokumen)")
+        .eq("id", (targetRa as { rhk_id: string }).rhk_id)
+        .maybeSingle();
+      const rel = (rhkTarget as { rencana_skp?: { dokumen?: unknown } | { dokumen?: unknown }[] } | null)
+        ?.rencana_skp;
+      const meta = Array.isArray(rel) ? rel[0] : rel;
+      if (!kinerjaHarianAktif(meta?.dokumen)) {
+        return NextResponse.json({ galat: PESAN_FLAG_KH_NONAKTIF }, { status: 400 });
+      }
+    }
+
     const ubah: Record<string, unknown> = {};
     if (m.deskripsi !== undefined) ubah.deskripsi = m.deskripsi;
     if (m.target !== undefined) ubah.target = m.target;
     if (m.urutan !== undefined) ubah.urutan = m.urutan;
     if (m.indikatorKunci !== undefined) ubah.indikator_kunci = m.indikatorKunci;
+    if (m.isTrajectory !== undefined) ubah.is_trajectory = m.isTrajectory;
+    if (m.targetAngka !== undefined) ubah.target_angka = m.targetAngka;
+    if (m.targetSatuan !== undefined) ubah.target_satuan = m.targetSatuan;
 
     const { data, error } = await supabase
       .from("rencana_aksi")
       .update(ubah)
       .eq("id", m.id)
       .eq("user_id", user.id)
-      .select(
-        "id, rhk_id, indikator_kunci, periode, tahun, urutan, deskripsi, target, eksternal_id, diinput_portal_at, created_at, updated_at",
-      )
+      .select(SELECT_KOLOM_RENCANA_AKSI)
       .maybeSingle();
 
     if (error?.code === "23505") {

@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { PDFDocument } from "pdf-lib";
-import { bersihkanTeksPdf, susunRingkasanArsip, type DataArsipTahunan } from "@/lib/arsip";
+import {
+  bersihkanTeksPdf,
+  susunLampiranBkn,
+  susunRingkasanArsip,
+  type DataArsipTahunan,
+} from "@/lib/arsip";
 
 vi.mock("server-only", () => ({}));
 const { buatArsipTahunanPdf } = await import("@/lib/arsip-pdf");
@@ -196,5 +201,77 @@ describe("arsip & laporan tahunan", () => {
     expect(r.totalRealisasi).toBe(
       CONTOH_DATA.realisasi.filter((x) => x.teks.trim().length > 0).length,
     );
+  });
+
+  it("menyusun lampiran e-Kinerja BKN terurut dan mencetak PDF BKN yang valid", async () => {
+    const dataBkn: DataArsipTahunan = {
+      ...CONTOH_DATA,
+      rencana: { ...CONTOH_DATA.rencana!, portal: "bkn", periode_evaluasi: "bulanan" },
+      realisasi: [
+        {
+          rhk_id: "r1",
+          indikator_kunci: "ind-1",
+          periode: "B07",
+          teks: "12 laporan Juli",
+          sumber_data: "SIMPEG",
+        },
+        {
+          rhk_id: "r1",
+          indikator_kunci: "",
+          periode: "B01",
+          teks: "1 laporan Januari",
+          sumber_data: "Presensi",
+        },
+      ],
+      rencanaAksi: [
+        {
+          rhk_id: "r1",
+          indikator_kunci: "ind-1",
+          periode: "B07",
+          tahun: 2026,
+          urutan: 2,
+          deskripsi: "Verifikasi rekap",
+          target: "1 Rekap",
+          is_trajectory: true,
+          target_angka: 100,
+          target_satuan: "%",
+        },
+        {
+          rhk_id: "r1",
+          indikator_kunci: "ind-1",
+          periode: "B07",
+          tahun: 2026,
+          urutan: 1,
+          deskripsi: "Kumpulkan data",
+          target: "1 Dataset",
+          is_trajectory: false,
+          target_angka: null,
+          target_satuan: null,
+        },
+      ],
+      buktiDukung: [
+        {
+          rhk_id: "r1",
+          indikator_kunci: "ind-1",
+          periode: "B07",
+          tahun: 2026,
+          nama: "Rekap Juli",
+          url: "https://drive.google.com/file/d/juli",
+        },
+      ],
+    };
+
+    const kelompok = susunLampiranBkn(dataBkn);
+    expect(kelompok).toHaveLength(2);
+    expect(kelompok[0]).toMatchObject({ indikatorKunci: "", periode: "B01" });
+    expect(kelompok[1]).toMatchObject({ indikatorKunci: "ind-1", periode: "B07" });
+    expect(kelompok[1].rencanaAksi.map((x) => x.urutan)).toEqual([1, 2]);
+    expect(kelompok[1].buktiDukung).toHaveLength(1);
+    expect(kelompok[1].realisasi[0].sumber_data).toBe("SIMPEG");
+
+    const pdfBytes = await buatArsipTahunanPdf(dataBkn);
+    expect(Buffer.from(pdfBytes.slice(0, 5)).toString("ascii")).toBe("%PDF-");
+    const doc = await PDFDocument.load(pdfBytes);
+    expect(doc.getPageCount()).toBeGreaterThanOrEqual(1);
   });
 });

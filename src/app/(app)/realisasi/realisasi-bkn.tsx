@@ -51,6 +51,9 @@ export type RencanaAksiItem = {
   urutan: number;
   deskripsi: string;
   target: string;
+  isTrajectory?: boolean | null;
+  targetAngka?: number | null;
+  targetSatuan?: string | null;
   eksternalId?: string | null;
   diinputPortalAt?: string | null;
 };
@@ -101,6 +104,7 @@ export function RealisasiBkn(props: {
   daftarPeriode: readonly PeriodeSemua[];
   pendekatan: string | null;
   labelPeriodeSkp: string | null;
+  isKinerjaHarian?: boolean;
   subtabAwal: "rencana-aksi" | "bukti-realisasi";
   rhk: RhkBkn[];
   rencanaAksiAwal: RencanaAksiItem[];
@@ -112,6 +116,8 @@ export function RealisasiBkn(props: {
   const router = useRouter();
   const { tampilToast } = useToast();
   const [subtab, setSubtab] = useState<"rencana-aksi" | "bukti-realisasi">(props.subtabAwal);
+  const [kinerjaHarian, setKinerjaHarian] = useState<boolean>(Boolean(props.isKinerjaHarian));
+  const [sibukToggleKh, setSibukToggleKh] = useState(false);
   const [rencanaAksi, setRencanaAksi] = useState<RencanaAksiItem[]>(props.rencanaAksiAwal);
   const [buktiDukung, setBuktiDukung] = useState<BuktiDukungItem[]>(props.buktiDukungAwal);
   const [realisasiMap, setRealisasiMap] = useState<Record<string, RealisasiBknTersimpan>>(() => {
@@ -123,7 +129,18 @@ export function RealisasiBkn(props: {
   });
 
   // Form tambah rencana aksi per RHK
-  const [raBaru, setRaBaru] = useState<Record<string, { deskripsi: string; target: string }>>({});
+  const [raBaru, setRaBaru] = useState<
+    Record<
+      string,
+      {
+        deskripsi: string;
+        target: string;
+        isTrajectory: boolean;
+        targetAngka: string;
+        targetSatuan: string;
+      }
+    >
+  >({});
   const [raDrafAi, setRaDrafAi] = useState<Record<string, DrafRencanaAksi>>({});
   const [raSibukAi, setRaSibukAi] = useState<Record<string, boolean>>({});
   const [raSibukSimpan, setRaSibukSimpan] = useState<Record<string, boolean>>({});
@@ -179,8 +196,40 @@ export function RealisasiBkn(props: {
     window.history.replaceState(null, "", `${window.location.pathname}?${q.toString()}`);
   }
 
+  // ---------- Toggle Progress Harian ----------
+  async function ubahKinerjaHarian(aktif: boolean) {
+    setGalat(null);
+    setSibukToggleKh(true);
+    try {
+      const res = await fetch("/api/rencana/kinerja-harian", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rencanaId: props.rencanaId, aktif }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.galat ?? "Gagal menyimpan pengaturan Progress Harian.");
+      setKinerjaHarian(aktif);
+      tampilToast(
+        aktif
+          ? "Kolom Progress Harian diaktifkan untuk SKP ini."
+          : "Kolom Progress Harian dinonaktifkan.",
+      );
+      router.refresh();
+    } catch (e) {
+      setGalat(e instanceof Error ? e.message : "Gagal menyimpan pengaturan Progress Harian.");
+    } finally {
+      setSibukToggleKh(false);
+    }
+  }
+
   // ---------- Rencana Aksi ----------
-  async function tambahRencanaAksi(rhkId: string, deskripsi: string, target: string, indikatorKunci = "") {
+  async function tambahRencanaAksi(
+    rhkId: string,
+    deskripsi: string,
+    target: string,
+    indikatorKunci = "",
+    opsiKh?: { isTrajectory?: boolean; targetAngka?: string; targetSatuan?: string },
+  ) {
     setGalat(null);
     const d = deskripsi.trim();
     const t = target.trim();
@@ -196,6 +245,27 @@ export function RealisasiBkn(props: {
       setGalat(`Target rencana aksi maksimal ${BATAS_KARAKTER_PORTAL_BKN.targetRencanaAksi} karakter.`);
       return false;
     }
+
+    const payloadKh: { isTrajectory?: boolean; targetAngka?: number; targetSatuan?: string } = {};
+    if (kinerjaHarian && opsiKh) {
+      const angkaRaw = (opsiKh.targetAngka ?? "").trim();
+      const satuanRaw = (opsiKh.targetSatuan ?? "").trim();
+      if (satuanRaw.length > 25) {
+        setGalat("Satuan target maksimal 25 karakter.");
+        return false;
+      }
+      if (angkaRaw) {
+        const angka = Number(angkaRaw);
+        if (!Number.isFinite(angka) || angka < 0) {
+          setGalat("Target (angka) harus berupa angka 0 atau lebih.");
+          return false;
+        }
+        payloadKh.targetAngka = angka;
+      }
+      if (satuanRaw) payloadKh.targetSatuan = satuanRaw;
+      payloadKh.isTrajectory = Boolean(opsiKh.isTrajectory);
+    }
+
     setRaSibukSimpan((prev) => ({ ...prev, [rhkId]: true }));
     try {
       const res = await fetch("/api/rencana-aksi", {
@@ -208,12 +278,22 @@ export function RealisasiBkn(props: {
           tahun: props.tahun,
           deskripsi: d,
           target: t,
+          ...payloadKh,
         }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.galat ?? "Gagal menambah rencana aksi.");
       setRencanaAksi((prev) => [...prev, json.item as RencanaAksiItem]);
-      setRaBaru((prev) => ({ ...prev, [rhkId]: { deskripsi: "", target: "" } }));
+      setRaBaru((prev) => ({
+        ...prev,
+        [rhkId]: {
+          deskripsi: "",
+          target: "",
+          isTrajectory: false,
+          targetAngka: "",
+          targetSatuan: "",
+        },
+      }));
       tampilToast("Rencana aksi tersimpan.");
       return true;
     } catch (e) {
@@ -486,10 +566,32 @@ export function RealisasiBkn(props: {
 
       {subtab === "rencana-aksi" ? (
         <div className="space-y-4">
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-4 py-3">
+            <label
+              htmlFor="toggle-kinerja-harian"
+              className="flex cursor-pointer items-center gap-2.5 text-[13px] font-medium text-slate-800"
+            >
+              <input
+                id="toggle-kinerja-harian"
+                type="checkbox"
+                checked={kinerjaHarian}
+                disabled={sibukToggleKh}
+                onChange={(e) => void ubahKinerjaHarian(e.target.checked)}
+                className="size-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+              />
+              <span>Instansi memakai Progress Harian (is_kinerja_harian)</span>
+            </label>
+          </div>
           {props.rhk.map((r) => {
             const daftar = rencanaAksiPerRhk[r.id] ?? [];
             const drafAi = raDrafAi[r.id];
-            const form = raBaru[r.id] ?? { deskripsi: "", target: "" };
+            const form = raBaru[r.id] ?? {
+              deskripsi: "",
+              target: "",
+              isTrajectory: false,
+              targetAngka: "",
+              targetSatuan: "",
+            };
             const sibukAi = Boolean(raSibukAi[r.code]);
             const sibukSimpan = Boolean(raSibukSimpan[r.id]);
 
@@ -581,6 +683,26 @@ export function RealisasiBkn(props: {
                         <div className="min-w-0 flex-1 space-y-0.5">
                           <p className="text-slate-800">{item.deskripsi}</p>
                           {item.target && <p className="text-[12px] text-slate-600">Target: {item.target}</p>}
+                          {(item.isTrajectory !== null && item.isTrajectory !== undefined) ||
+                          (item.targetAngka !== null && item.targetAngka !== undefined) ||
+                          item.targetSatuan ? (
+                            <p className="text-[11.5px] text-blue-700">
+                              {[
+                                item.isTrajectory !== null && item.isTrajectory !== undefined
+                                  ? item.isTrajectory
+                                    ? "Trajectory"
+                                    : "Non-Trajectory"
+                                  : null,
+                                item.targetAngka !== null && item.targetAngka !== undefined
+                                  ? `Target: ${item.targetAngka}${item.targetSatuan ? ` ${item.targetSatuan}` : ""}`
+                                  : item.targetSatuan
+                                    ? `Satuan: ${item.targetSatuan}`
+                                    : null,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </p>
+                          ) : null}
                         </div>
                         <div className="flex items-center gap-1">
                           <button
@@ -610,48 +732,127 @@ export function RealisasiBkn(props: {
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
-                    await tambahRencanaAksi(r.id, form.deskripsi, form.target);
+                    await tambahRencanaAksi(r.id, form.deskripsi, form.target, "", {
+                      isTrajectory: form.isTrajectory,
+                      targetAngka: form.targetAngka,
+                      targetSatuan: form.targetSatuan,
+                    });
                   }}
-                  className="grid gap-2 border-t border-slate-100 pt-3 sm:grid-cols-[1fr_14rem_auto]"
+                  className="space-y-2.5 border-t border-slate-100 pt-3"
                 >
-                  <div>
-                    <input
-                      value={form.deskripsi}
-                      maxLength={BATAS_KARAKTER_PORTAL_BKN.rencanaAksi}
-                      placeholder="Deskripsi rencana aksi (maks. 255 karakter)"
-                      onChange={(e) =>
-                        setRaBaru((prev) => ({
-                          ...prev,
-                          [r.id]: { ...form, deskripsi: e.target.value },
-                        }))
-                      }
-                      className={`${inputClass} h-8 text-[13px]`}
-                    />
-                    <span className={`text-[11px] tabular-nums ${penghitungKelas(form.deskripsi.length, 255)}`}>
-                      {form.deskripsi.length}/255
-                    </span>
+                  <div className="grid gap-2 sm:grid-cols-[1fr_14rem_auto]">
+                    <div>
+                      <input
+                        value={form.deskripsi}
+                        maxLength={BATAS_KARAKTER_PORTAL_BKN.rencanaAksi}
+                        placeholder="Deskripsi rencana aksi (maks. 255 karakter)"
+                        onChange={(e) =>
+                          setRaBaru((prev) => ({
+                            ...prev,
+                            [r.id]: { ...form, deskripsi: e.target.value },
+                          }))
+                        }
+                        className={`${inputClass} h-8 text-[13px]`}
+                      />
+                      <span className={`text-[11px] tabular-nums ${penghitungKelas(form.deskripsi.length, 255)}`}>
+                        {form.deskripsi.length}/255
+                      </span>
+                    </div>
+                    <div>
+                      <input
+                        value={form.target}
+                        maxLength={BATAS_KARAKTER_PORTAL_BKN.targetRencanaAksi}
+                        placeholder="Target (mis. 1 Laporan)"
+                        onChange={(e) =>
+                          setRaBaru((prev) => ({
+                            ...prev,
+                            [r.id]: { ...form, target: e.target.value },
+                          }))
+                        }
+                        className={`${inputClass} h-8 text-[13px]`}
+                      />
+                      <span className={`text-[11px] tabular-nums ${penghitungKelas(form.target.length, 255)}`}>
+                        {form.target.length}/255
+                      </span>
+                    </div>
+                    <Button type="submit" variant="white" size="sm" loading={sibukSimpan} className="h-8 gap-1">
+                      <Plus className="size-3.5" />
+                      <span>Tambah</span>
+                    </Button>
                   </div>
-                  <div>
-                    <input
-                      value={form.target}
-                      maxLength={BATAS_KARAKTER_PORTAL_BKN.targetRencanaAksi}
-                      placeholder="Target (mis. 1 Laporan)"
-                      onChange={(e) =>
-                        setRaBaru((prev) => ({
-                          ...prev,
-                          [r.id]: { ...form, target: e.target.value },
-                        }))
-                      }
-                      className={`${inputClass} h-8 text-[13px]`}
-                    />
-                    <span className={`text-[11px] tabular-nums ${penghitungKelas(form.target.length, 255)}`}>
-                      {form.target.length}/255
-                    </span>
-                  </div>
-                  <Button type="submit" variant="white" size="sm" loading={sibukSimpan} className="h-8 gap-1">
-                    <Plus className="size-3.5" />
-                    <span>Tambah</span>
-                  </Button>
+
+                  {kinerjaHarian && (
+                    <div className="rounded-md border border-blue-100 bg-blue-50/40 p-2.5 space-y-2">
+                      <div className="grid gap-2 sm:grid-cols-[auto_10rem_1fr] sm:items-end">
+                        <label
+                          htmlFor={`ra-trajectory-${r.id}`}
+                          className="flex h-8 cursor-pointer items-center gap-2 text-[12.5px] font-medium text-slate-700"
+                        >
+                          <input
+                            id={`ra-trajectory-${r.id}`}
+                            type="checkbox"
+                            checked={form.isTrajectory}
+                            onChange={(e) =>
+                              setRaBaru((prev) => ({
+                                ...prev,
+                                [r.id]: { ...form, isTrajectory: e.target.checked },
+                              }))
+                            }
+                            className="size-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                          />
+                          <span>Trajectory</span>
+                        </label>
+                        <div>
+                          <label
+                            htmlFor={`ra-target-angka-${r.id}`}
+                            className="mb-1 block text-[11.5px] font-medium text-slate-600"
+                          >
+                            Target (angka)
+                          </label>
+                          <input
+                            id={`ra-target-angka-${r.id}`}
+                            type="number"
+                            step="any"
+                            min="0"
+                            value={form.targetAngka}
+                            onChange={(e) =>
+                              setRaBaru((prev) => ({
+                                ...prev,
+                                [r.id]: { ...form, targetAngka: e.target.value },
+                              }))
+                            }
+                            placeholder="Mis. 100"
+                            className={`${inputClass} h-8 text-[13px]`}
+                          />
+                        </div>
+                        <div>
+                          <label
+                            htmlFor={`ra-target-satuan-${r.id}`}
+                            className="mb-1 block text-[11.5px] font-medium text-slate-600"
+                          >
+                            Satuan target (maks 25 karakter)
+                          </label>
+                          <input
+                            id={`ra-target-satuan-${r.id}`}
+                            type="text"
+                            maxLength={25}
+                            value={form.targetSatuan}
+                            onChange={(e) =>
+                              setRaBaru((prev) => ({
+                                ...prev,
+                                [r.id]: { ...form, targetSatuan: e.target.value },
+                              }))
+                            }
+                            placeholder="Mis. % atau Dokumen"
+                            className={`${inputClass} h-8 text-[13px]`}
+                          />
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-slate-500">
+                        Kolom Progress Harian e-Kinerja BKN (is_kinerja_harian = 1).
+                      </p>
+                    </div>
+                  )}
                 </form>
               </section>
             );

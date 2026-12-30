@@ -58,6 +58,7 @@ export type RencanaAktif = {
   periode_evaluasi: "bulanan" | "triwulanan" | null;
   periode: string | null;
   pangkat_gol?: string | null;
+  dokumen?: Record<string, unknown> | null;
   created_at?: string;
   rhk: RhkRingkas[];
 };
@@ -89,6 +90,7 @@ type RencanaDenganRhkRow = {
   periode_evaluasi: "bulanan" | "triwulanan" | null;
   periode: string | null;
   pangkat_gol?: string | null;
+  dokumen?: Record<string, unknown> | null;
   created_at?: string;
   rhk: (RhkRingkas & { urutan?: number })[] | null;
 };
@@ -115,13 +117,14 @@ function rapikanRencanaRow(baris: RencanaDenganRhkRow): RencanaAktif {
     periode_evaluasi: baris.periode_evaluasi ?? null,
     periode: baris.periode ?? null,
     pangkat_gol: baris.pangkat_gol ?? null,
+    dokumen: baris.dokumen && typeof baris.dokumen === "object" ? baris.dokumen : null,
     ...(baris.created_at ? { created_at: baris.created_at } : {}),
     rhk,
   };
 }
 
 const SELECT_RENCANA_RHK =
-  "id, tahun, versi, portal, eksternal_id, periode_mulai, periode_akhir, label_periode, status_portal, pendekatan:dokumen->>pendekatan, periode_evaluasi, periode:dokumen->>periode, pangkat_gol:dokumen->pegawai->>pangkatGol, created_at, rhk(id, code, jenis, short_title, title, indikator, indikator_terstruktur, default_satuan, link_bukti, target_deskripsi, penugasan_dari, eksternal_id, rhk_pimpinan, urutan)";
+  "id, tahun, versi, portal, eksternal_id, periode_mulai, periode_akhir, label_periode, status_portal, pendekatan:dokumen->>pendekatan, periode_evaluasi, periode:dokumen->>periode, pangkat_gol:dokumen->pegawai->>pangkatGol, dokumen, created_at, rhk(id, code, jenis, short_title, title, indikator, indikator_terstruktur, default_satuan, link_bukti, target_deskripsi, penugasan_dari, eksternal_id, rhk_pimpinan, urutan)";
 
 /**
  * Rencana SKP aktif beserta RHK-nya, atau null bila belum ada.

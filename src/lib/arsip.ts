@@ -13,9 +13,32 @@ export type ArsipProfil = {
 export type ArsipRencana = {
   tahun: number;
   versi: number;
+  portal?: string | null;
   periode_evaluasi: string | null;
   periode?: string | null;
   pejabat_penilai?: string | null;
+};
+
+export type ArsipRencanaAksi = {
+  rhk_id: string;
+  indikator_kunci: string;
+  periode: PeriodeSemua;
+  tahun: number;
+  urutan: number;
+  deskripsi: string;
+  target: string;
+  is_trajectory?: boolean | null;
+  target_angka?: number | null;
+  target_satuan?: string | null;
+};
+
+export type ArsipBuktiDukung = {
+  rhk_id: string;
+  indikator_kunci: string;
+  periode: PeriodeSemua;
+  tahun: number;
+  nama: string;
+  url: string;
 };
 
 export type ArsipRhk = {
@@ -62,6 +85,17 @@ export type DataArsipTahunan = {
   rhk: ArsipRhk[];
   logs: ArsipLog[];
   realisasi: ArsipRealisasi[];
+  rencanaAksi?: ArsipRencanaAksi[];
+  buktiDukung?: ArsipBuktiDukung[];
+};
+
+export type KelompokLampiranBkn = {
+  rhk: ArsipRhk;
+  indikatorKunci: string;
+  periode: PeriodeSemua;
+  rencanaAksi: ArsipRencanaAksi[];
+  buktiDukung: ArsipBuktiDukung[];
+  realisasi: ArsipRealisasi[];
 };
 
 export type TwBreakdownRhk = Record<Exclude<Periode, "Tahunan">, { jumlahLog: number; kuantitas: number }>;
@@ -85,7 +119,7 @@ export type RingkasanArsipTahunan = {
   perRhk: RingkasanRhkArsip[];
 };
 
-const URUTAN_PERIODE_TERAKHIR: PeriodeSemua[] = [
+export const URUTAN_PERIODE_ARSIP: PeriodeSemua[] = [
   "Final",
   "Tahunan",
   "TW4",
@@ -94,6 +128,8 @@ const URUTAN_PERIODE_TERAKHIR: PeriodeSemua[] = [
   "TW1",
   ...[...PERIODE_BULANAN].reverse(),
 ];
+
+const URUTAN_PERIODE_TERAKHIR: PeriodeSemua[] = URUTAN_PERIODE_ARSIP;
 
 /** Ubah karakter Unicode umum menjadi padanan ASCII agar aman untuk font standar PDF (WinAnsi). */
 export function bersihkanTeksPdf(teks: string): string {
@@ -176,6 +212,71 @@ export function susunRingkasanArsip(
     totalRealisasi: realisasiIsi.length,
     perRhk,
   };
+}
+
+/**
+ * Susun lampiran terstruktur e-Kinerja BKN berdasarkan urutan RHK, indikator_kunci,
+ * lalu periode dalam URUTAN_PERIODE_ARSIP. Hanya kombinasi yang memiliki data yang disertakan.
+ */
+export function susunLampiranBkn(
+  data: Pick<DataArsipTahunan, "rhk" | "rencanaAksi" | "buktiDukung" | "realisasi">,
+): KelompokLampiranBkn[] {
+  const indeksPeriode = (p: PeriodeSemua) => {
+    const idx = URUTAN_PERIODE_ARSIP.indexOf(p);
+    return idx === -1 ? URUTAN_PERIODE_ARSIP.length : idx;
+  };
+  const normKunci = (k?: string | null) => (k ?? "").trim();
+  const rencanaAksi = data.rencanaAksi ?? [];
+  const buktiDukung = data.buktiDukung ?? [];
+  const realisasi = data.realisasi ?? [];
+
+  const hasil: KelompokLampiranBkn[] = [];
+
+  for (const r of data.rhk) {
+    const kunciSet = new Set<string>();
+    const raRhk = rencanaAksi.filter((x) => x.rhk_id === r.id);
+    const bdRhk = buktiDukung.filter((x) => x.rhk_id === r.id);
+    const reRhk = realisasi.filter(
+      (x) => x.rhk_id === r.id && (x.teks.trim().length > 0 || (x.sumber_data ?? "").trim().length > 0),
+    );
+
+    for (const x of raRhk) kunciSet.add(normKunci(x.indikator_kunci));
+    for (const x of bdRhk) kunciSet.add(normKunci(x.indikator_kunci));
+    for (const x of reRhk) kunciSet.add(normKunci(x.indikator_kunci));
+
+    const daftarKunci = [...kunciSet].sort((a, b) => {
+      if (a === "" && b !== "") return -1;
+      if (b === "" && a !== "") return 1;
+      return a.localeCompare(b, "id");
+    });
+
+    for (const ind of daftarKunci) {
+      const raInd = raRhk.filter((x) => normKunci(x.indikator_kunci) === ind);
+      const bdInd = bdRhk.filter((x) => normKunci(x.indikator_kunci) === ind);
+      const reInd = reRhk.filter((x) => normKunci(x.indikator_kunci) === ind);
+
+      const periodeSet = new Set<PeriodeSemua>();
+      for (const x of raInd) periodeSet.add(x.periode);
+      for (const x of bdInd) periodeSet.add(x.periode);
+      for (const x of reInd) periodeSet.add(x.periode);
+
+      const daftarPeriode = [...periodeSet].sort((a, b) => indeksPeriode(a) - indeksPeriode(b));
+      for (const p of daftarPeriode) {
+        hasil.push({
+          rhk: r,
+          indikatorKunci: ind,
+          periode: p,
+          rencanaAksi: raInd
+            .filter((x) => x.periode === p)
+            .sort((a, b) => a.urutan - b.urutan),
+          buktiDukung: bdInd.filter((x) => x.periode === p),
+          realisasi: reInd.filter((x) => x.periode === p),
+        });
+      }
+    }
+  }
+
+  return hasil;
 }
 
 /** Susun dokumen Markdown narasi realisasi SKP per RHK dan periode untuk bundel arsip. */

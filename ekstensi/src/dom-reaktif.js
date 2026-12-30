@@ -47,6 +47,16 @@
     return true;
   }
 
+  /** Setel status checkbox secara aman lalu picu event input dan change. */
+  function isiCheckbox(el, nilai) {
+    if (!el || typeof el.dispatchEvent !== "function") return false;
+    const target = Boolean(nilai);
+    el.checked = target;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+    return el.checked === target;
+  }
+
   /** Polling hingga `fn()` mengembalikan nilai truthy atau batas waktu `ms` habis. */
   async function tunggu(fn, opsi = {}) {
     const maksMs = Number.isFinite(opsi?.ms) ? opsi.ms : 5000;
@@ -63,6 +73,7 @@
   globalThis.JKDom = {
     isiInputVue,
     isiInputNative,
+    isiCheckbox,
     tunggu,
   };
 })();

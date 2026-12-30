@@ -15,6 +15,11 @@ portal OSDM dan portal e-Kinerja BKN.
 - Batas karakter formulir e-Kinerja BKN dipatuhi: maksimal 45 karakter untuk realisasi dan 255
   karakter untuk sumber data. Bila teks lebih panjang, ekstensi memberi peringatan jelas sebelum
   memendekkannya.
+- **Aturan Progress Harian (`/kinerja_harian/{skp_id}/{periode}/0`)**:
+  - Ekstensi hanya mengisi kolom formulir dari klik pengguna (`event.isTrusted`) dan tidak pernah menekan `Simpan`.
+  - Kotak centang **SELESAI RENCANA AKSI PERIODE INI** (`#is_selesai`) tidak pernah dicentang otomatis; hanya diisi `true` bila pengguna sendiri mencentangnya di panel ekstensi.
+  - Realisasi Progress Harian wajib berupa bilangan bulat positif (`> 0`).
+  - Penandaan log sudah masuk portal (`diinput_portal_at`) hanya terjadi lewat klik tombol pengguna di panel, bukan otomatis.
 - Tidak membaca `document.cookie`, penyimpanan lokal portal, atau header `Authorization` portal,
   dan tidak meminta maupun menyimpan kata sandi portal. Login ke akun Jejak Kinerja mendukung
   **Masuk dengan Google (PKCE)** dan **OTP kode email**.

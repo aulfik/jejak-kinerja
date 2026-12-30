@@ -206,6 +206,14 @@ type Lib = {
   }[];
   cocokkanBarisBkn: (daftarJudul: string[], judulJk: string, ke?: number) => { indeks: number; cara: string } | null;
   potongKe: (teks: string, maks: number) => string;
+  periodeDariSegmenKinerjaHarian: (segmen: string | null | undefined, teksHalaman?: string) => string | null;
+  cocokkanRencanaAksiUntukLog: (
+    daftarRencanaAksi: { id: string; rhkId: string; periode?: string; deskripsi: string }[],
+    log: { rhkId?: string | null },
+    periode?: string | null,
+  ) => { id: string; rhkId: string; periode?: string; deskripsi: string } | null;
+  teksKegiatanHarian: (log: { deskripsi?: string | null; namaAktivitas?: string | null }) => string;
+  realisasiBulatPositif: (kuantitas: unknown) => string | null;
 };
 let L: Lib;
 beforeAll(async () => {
@@ -1316,5 +1324,42 @@ describe("helper murni e-Kinerja BKN", () => {
     expect(h45.length).toBeGreaterThan(20);
     expect(L.potongKe("A".repeat(300), 255).length).toBe(255);
     expect(L.potongKe("Halo", 0)).toBe("");
+  });
+
+  it("periodeDariSegmenKinerjaHarian mengenali angka bulan, Bxx, YYYY-MM, TW, Tahunan, Final, dan fallback teks", () => {
+    expect(L.periodeDariSegmenKinerjaHarian("7")).toBe("B07");
+    expect(L.periodeDariSegmenKinerjaHarian("07")).toBe("B07");
+    expect(L.periodeDariSegmenKinerjaHarian("b11")).toBe("B11");
+    expect(L.periodeDariSegmenKinerjaHarian("2026-03")).toBe("B03");
+    expect(L.periodeDariSegmenKinerjaHarian("tw2")).toBe("TW2");
+    expect(L.periodeDariSegmenKinerjaHarian("Tahunan")).toBe("Tahunan");
+    expect(L.periodeDariSegmenKinerjaHarian("final")).toBe("Final");
+    expect(L.periodeDariSegmenKinerjaHarian("xyz", "Periode Agustus 2026")).toBe("B08");
+    expect(L.periodeDariSegmenKinerjaHarian("xyz", "Tanpa bulan")).toBeNull();
+  });
+
+  it("cocokkanRencanaAksiUntukLog memprioritaskan rhkId dan periode yang sama", () => {
+    const daftar = [
+      { id: "a1", rhkId: "r1", periode: "B06", deskripsi: "Juni" },
+      { id: "a2", rhkId: "r1", periode: "B07", deskripsi: "Juli" },
+      { id: "a3", rhkId: "r2", periode: "B07", deskripsi: "RHK 2 Juli" },
+    ];
+    expect(L.cocokkanRencanaAksiUntukLog(daftar, { rhkId: "r1" }, "B07")?.id).toBe("a2");
+    expect(L.cocokkanRencanaAksiUntukLog(daftar, { rhkId: "r1" }, "B09")?.id).toBe("a1");
+    expect(L.cocokkanRencanaAksiUntukLog(daftar, { rhkId: "r9" }, "B07")).toBeNull();
+    expect(L.cocokkanRencanaAksiUntukLog(daftar, { rhkId: null }, "B07")).toBeNull();
+  });
+
+  it("teksKegiatanHarian dan realisasiBulatPositif menangani input valid dan tidak valid", () => {
+    expect(L.teksKegiatanHarian({ deskripsi: "Deskripsi lengkap", namaAktivitas: "Judul" })).toBe("Deskripsi lengkap");
+    expect(L.teksKegiatanHarian({ deskripsi: "", namaAktivitas: "Judul singkat" })).toBe("Judul singkat");
+    expect(L.realisasiBulatPositif(1)).toBe("1");
+    expect(L.realisasiBulatPositif("12")).toBe("12");
+    expect(L.realisasiBulatPositif(0)).toBeNull();
+    expect(L.realisasiBulatPositif(-3)).toBeNull();
+    expect(L.realisasiBulatPositif(1.5)).toBeNull();
+    expect(L.realisasiBulatPositif("1.5")).toBeNull();
+    expect(L.realisasiBulatPositif("dua")).toBeNull();
+    expect(L.realisasiBulatPositif(null)).toBeNull();
   });
 });

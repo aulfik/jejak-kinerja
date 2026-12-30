@@ -1,3 +1,10 @@
+/** True bila dokumen rencana BKN menandai instansi memakai modul Progress Harian (is_kinerja_harian == "1"). */
+export function kinerjaHarianAktif(dokumen: unknown): boolean {
+  if (!dokumen || typeof dokumen !== "object") return false;
+  const nilai = (dokumen as Record<string, unknown>).isKinerjaHarian;
+  return nilai === "1" || nilai === 1 || nilai === true;
+}
+
 /** Portal SKP yang didukung Jejak Kinerja. */
 export type JenisPortal = "osdm" | "bkn";
 

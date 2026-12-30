@@ -2,7 +2,12 @@ import "server-only";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { teksBukti } from "@/lib/bukti";
 import { PERIODE_BULANAN, type PeriodeSemua } from "@/lib/periode";
-import { bersihkanTeksPdf, susunRingkasanArsip, type DataArsipTahunan } from "@/lib/arsip";
+import {
+  bersihkanTeksPdf,
+  susunLampiranBkn,
+  susunRingkasanArsip,
+  type DataArsipTahunan,
+} from "@/lib/arsip";
 
 const LEBAR_A4 = 595.28;
 const TINGGI_A4 = 841.89;
@@ -298,6 +303,128 @@ export async function buatArsipTahunanPdf(data: DataArsipTahunan): Promise<Uint8
         });
       }
       p.y -= 4;
+    }
+  }
+
+  // Lampiran e-Kinerja BKN (khusus rencana portal BKN)
+  if (data.rencana?.portal === "bkn") {
+    const nomorLampiran = barisProfil.length > 0 ? 5 : 4;
+    p.judulBagian(`${nomorLampiran}. Lampiran e-Kinerja BKN`);
+    const kelompok = susunLampiranBkn(data);
+    if (kelompok.length === 0) {
+      p.teksTerbungkus("Belum ada data rencana aksi, bukti dukung, atau realisasi e-Kinerja BKN untuk tahun ini.", {
+        ukuran: 9.5,
+        warna: abu,
+        jarakSetelah: 8,
+      });
+    } else {
+      for (const k of kelompok) {
+        p.pastikanRuang(48);
+        p.teksTerbungkus(`[${k.rhk.code}] ${k.rhk.short_title || k.rhk.title}`, {
+          font: tebal,
+          ukuran: 10,
+          warna: hitam,
+          jarakBaris: 13.5,
+        });
+        p.teksTerbungkus(`Indikator: ${k.indikatorKunci || "-"} · Periode: ${k.periode}`, {
+          x: MARGIN_X + 10,
+          ukuran: 8.8,
+          warna: biru,
+          jarakBaris: 12,
+          jarakSetelah: 3,
+        });
+
+        p.teksTerbungkus("Rencana Aksi:", {
+          x: MARGIN_X + 10,
+          font: tebal,
+          ukuran: 8.8,
+          warna: hitam,
+          jarakBaris: 11.5,
+        });
+        if (k.rencanaAksi.length === 0) {
+          p.teksTerbungkus("Belum ada rencana aksi.", {
+            x: MARGIN_X + 18,
+            ukuran: 8.6,
+            warna: abu,
+            jarakBaris: 11.5,
+          });
+        } else {
+          k.rencanaAksi.forEach((ra, idx) => {
+            const bagian = [`${idx + 1}. ${ra.deskripsi}`, `Target: ${ra.target || "-"}`];
+            if (ra.is_trajectory !== null && ra.is_trajectory !== undefined) {
+              bagian.push(`Trajectory: ${ra.is_trajectory ? "Ya" : "Tidak"}`);
+            }
+            if ((ra.target_angka !== null && ra.target_angka !== undefined) || ra.target_satuan) {
+              const angka = ra.target_angka !== null && ra.target_angka !== undefined ? String(ra.target_angka) : "";
+              const satuan = ra.target_satuan ?? "";
+              bagian.push(`Target angka: ${`${angka} ${satuan}`.trim()}`);
+            }
+            p.teksTerbungkus(bagian.join(" | "), {
+              x: MARGIN_X + 18,
+              ukuran: 8.6,
+              warna: hitam,
+              jarakBaris: 11.5,
+            });
+          });
+        }
+
+        p.teksTerbungkus("Bukti Dukung:", {
+          x: MARGIN_X + 10,
+          font: tebal,
+          ukuran: 8.8,
+          warna: hitam,
+          jarakBaris: 11.5,
+        });
+        if (k.buktiDukung.length === 0) {
+          p.teksTerbungkus("Belum ada bukti dukung.", {
+            x: MARGIN_X + 18,
+            ukuran: 8.6,
+            warna: abu,
+            jarakBaris: 11.5,
+          });
+        } else {
+          for (const bd of k.buktiDukung) {
+            p.teksTerbungkus(`- ${bd.nama} — ${bd.url}`, {
+              x: MARGIN_X + 18,
+              ukuran: 8.5,
+              warna: biru,
+              jarakBaris: 11.5,
+            });
+          }
+        }
+
+        p.teksTerbungkus("Realisasi:", {
+          x: MARGIN_X + 10,
+          font: tebal,
+          ukuran: 8.8,
+          warna: hitam,
+          jarakBaris: 11.5,
+        });
+        if (k.realisasi.length === 0) {
+          p.teksTerbungkus("Belum ada realisasi.", {
+            x: MARGIN_X + 18,
+            ukuran: 8.6,
+            warna: abu,
+            jarakBaris: 11.5,
+          });
+        } else {
+          for (const re of k.realisasi) {
+            p.teksTerbungkus(re.teks || "-", {
+              x: MARGIN_X + 18,
+              ukuran: 8.6,
+              warna: hitam,
+              jarakBaris: 11.5,
+            });
+            p.teksTerbungkus(`Sumber Data: ${re.sumber_data?.trim() || "-"}`, {
+              x: MARGIN_X + 18,
+              ukuran: 8.4,
+              warna: abu,
+              jarakBaris: 11.5,
+            });
+          }
+        }
+        p.y -= 6;
+      }
     }
   }
 
