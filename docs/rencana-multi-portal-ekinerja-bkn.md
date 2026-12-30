@@ -2,7 +2,7 @@
 
 Dokumen ini memetakan rencana perluasan **Jejak Kinerja** per **30 Desember 2026** dari dukungan satu portal (`osdm.kemdiktisaintek.go.id/skp/*`) menjadi arsitektur multi-portal yang mendukung seluruh ASN pengguna **e-Kinerja BKN** (`kinerja.bkn.go.id/*`). Rencana mencakup model data inti, lapisan AI, validasi portal, antarmuka web, kontrak API, dan Ekstensi Chrome Manifest V3 dalam empat tahap terukur.
 
-Basis kode saat ini memuat 51 berkas migrasi (`0000` sampai `0050`, terakhir [20261225000050_minor_klaim_pembayaran_penulis.sql](../supabase/migrations/20261225000050_minor_klaim_pembayaran_penulis.sql)). Penulisan dokumen ini merujuk pada hasil penelusuran baca-saja `kinerja.bkn.go.id` serta inspeksi bundle frontend publik (`app.js`) per 30 Desember 2026. Berkas ini masih berstatus *untracked* (`??` pada `git status`) dan perlu di-commit ke repositori sebelum dijadikan acuan bersama tim. Seluruh aturan keselamatan proyek tetap berlaku: manusia menekan tombol simpan akhir, AI hanya menyiapkan draf tanpa mengarang fakta, isolasi multi-tenant memakai RLS, dan data pribadi sensitif disamarkan sebelum dikirim ke penyedia AI.
+Basis kode saat ini memuat 51 berkas migrasi (`0000` sampai `0050`, terakhir [20261225000050_minor_klaim_pembayaran_penulis.sql](../supabase/migrations/20261225000050_minor_klaim_pembayaran_penulis.sql)). Penulisan dokumen ini memadukan dua sumber: (1) hasil penelusuran baca-saja portal `kinerja.bkn.go.id` serta inspeksi bundle frontend publik (`app.js`) per 30 Desember 2026, dan (2) [Buku Panduan Aplikasi eKinerja BKN](./Buku%20Petunjuk%20Kinerja%20V.17012023%20Last%20Version.pdf) (`V.17012023`, tanggal versi pada nama berkas 17 Januari 2023, 46 halaman, Badan Kepegawaian Negara). Dokumen ini menjadi acuan resmi tim untuk pengembangan multi-portal pada repositori. Seluruh aturan keselamatan proyek tetap berlaku: manusia menekan tombol simpan akhir, AI hanya menyiapkan draf tanpa mengarang fakta, isolasi multi-tenant memakai RLS, dan data pribadi sensitif disamarkan sebelum dikirim ke penyedia AI.
 
 ## 1. Ringkasan Eksekutif dan Keputusan Produk
 
@@ -57,6 +57,38 @@ Empat perilaku lapangan berikut harus ditangani sejak tahap perancangan adaptor 
 - Guard batas waktu pengisian: jika periode sudah melewati tenggat pada banner `"Batas waktu pengisian eviden dan realisasi SKP untuk periode ini adalah tanggal YYYY-MM-DD"`, klik tombol `Tambah`/`Edit` Bukti Dukung maupun `Edit` Realisasi langsung diblokir oleh `window.alert("Anda melewati batas waktu pengisian eviden dan realisasi")`.
 - Struktur `rowspan` pada tabel `/eviden`: tabel `HASIL KERJA` memiliki 10 kolom (`NO.`, `RENCANA HASIL KERJA PIMPINAN YANG DIINTERVENSI`, `RENCANA HASIL KERJA`, `RENCANA AKSI`, `ASPEK`, `INDIKATOR KINERJA INDIVIDU`, `TARGET TAHUNAN`, `BUKTI DUKUNG`, `REALISASI`, `FEEDBACK`) dengan baris pemisah `Utama` dan `Tambahan`. Satu RHK dengan banyak indikator menggabungkan kolom kiri memakai `rowspan`, sehingga pemetaan baris tidak boleh bergantung pada `td:nth-child(k)` secara naif.
 - Pembedaan kelas tombol `Edit` di `/eviden`: tombol `Edit` Bukti Dukung di dalam `ul > li` memakai kelas `button.btn.btn-sm.btn-warning` (tanpa `.icon.py-1.px-1`), sedangkan tombol `Edit` Realisasi memakai kelas `button.btn.icon.btn-sm.btn-warning.py-1.px-1`. Tombol `Tambah` Bukti Dukung dan `Tambah` Rencana Aksi memakai `button.btn.icon.btn-sm.btn-success.py-1.px-1`.
+
+### 2.4 Alur Baku e-Kinerja BKN Menurut Buku Panduan BKN
+
+Selain inspeksi portal langsung, alur kerja menyeluruh e-Kinerja BKN dirujuk dari [Buku Panduan Aplikasi eKinerja BKN](./Buku%20Petunjuk%20Kinerja%20V.17012023%20Last%20Version.pdf) (`V.17012023`, tanggal versi 17 Januari 2023, Bab 2 sampai Bab 8). Terdapat perbedaan versi yang wajib diperhatikan: buku panduan (Bab 2, halaman 2 sampai 3) mendokumentasikan akses `https://kinerja.bkn.go.id` memakai **NIP dan Password MySAPK** (reset sandi di `https://mysapk.bkn.go.id`) serta susunan menu lama (`SKP`, `Tim Kerja`, `Monitoring Kurva`, `Monitoring Pengisian`, `Manajemen Unor`, `Manajemen Pegawai`). Sementara itu, inspeksi portal 30 Desember 2026 memperlihatkan autentikasi **SSO OpenID Connect Keycloak** pada `sso-siasn.bkn.go.id` (`realm=public-siasn`, `client_id=si-kinerja`) dan sidebar terbaru. Seluruh rancangan teknis login dan selektor DOM mengikuti kondisi portal 30 Desember 2026, sedangkan buku panduan menjadi rujukan alur kerja Bab 3 sampai Bab 8.
+
+Tabel berikut memetakan alur baku dari buku panduan ke entitas Jejak Kinerja dan cakupan tahap implementasi.
+
+| Bab / Alur (Buku Panduan) | Langkah di e-Kinerja BKN | Padanan di Jejak Kinerja | Cakupan Rencana |
+|---|---|---|---|
+| Bab 3.1, 3.2, dan 4 (hal. 4 sampai 8) | **Form Setting Periode SKP**: mengisi tanggal **Periode Awal**, **Periode Akhir**, dan **Pendekatan** (`Kuantitatif` atau `Kualitatif`). | `rencana_skp.periode_mulai`, `rencana_skp.periode_akhir`, `rencana_skp.dokumen->>'pendekatan'`, serta hasil impor SKP. | Tahap 1 dan Tahap 2 |
+| Bab 3.1, 3.2, dan 4 (hal. 5 sampai 9) | **Tambah RHK dan Indikator**: mengisi Klasifikasi RHK, Jenis RHK (`utama` atau `tambahan`), Rencana Hasil Kerja, dan Penugasan dari. Pada SKP **Kuantitatif**, tambah Indikator berisi Indikator, Target, dan Perspektif; pada SKP **Kualitatif**, hanya Indikator tanpa Target maupun Perspektif. Catatan redaksi: Bab 4 halaman 9 buku panduan menukar istilah Kualitatif dan Kuantitatif pada paragraf indikator; acuan yang diikuti adalah penjelasan Bab 3.1 dan 3.2. | Tabel `rhk` dan JSONB `rhk.indikator_terstruktur` (termasuk `perspektif` dan `targetTeks` yang bersifat opsional). | Tahap 1 dan Tahap 2 |
+| Bab 4 dan Bab 5.1 (hal. 8, 11 sampai 13) | **RHK yang dapat diintervensi / Matriks Peran Hasil / Matriks Bawahan** (khusus JPT): Sinkronisasi SKP Bawahan, Tambah Pegawai via NIP, dan Tambah RHK untuk bawahan dengan memilih RHK Atasan yang Diintervensi. | `rhk.rhk_pimpinan`. | Tahap 1 dan Tahap 2 |
+| Bab 4.1 dan Bab 5.2 (hal. 9 sampai 10, 13 sampai 14) | **Ajukan SKP dan Persetujuan**: status berubah dari `Draft` menjadi `Persetujuan`; SKP yang sudah diajukan terkunci sampai ditinjau. Atasan hanya dapat melihat SKP bawahan berstatus `Persetujuan` (bukan `Draft`) dan menyetujuinya lewat `Edit Status`. | `rencana_skp.status_portal` (`'draft'`, `'pengajuan'`, `'persetujuan'`). | Tahap 1 dan Tahap 3 |
+| Bab 6.1.1 (hal. 15 sampai 16) | **Pengisian Rencana Aksi** per periode penilaian pada menu penilaian SKP. | Tabel `rencana_aksi`, skill AI `rencana-aksi`, dan `adaptor-bkn.js`. | Tahap 1 sampai Tahap 3 |
+| Bab 6.1.2 (hal. 16 sampai 17) | **Pengisian Eviden**: mengisi Nama Eviden dan Bukti Eviden berupa tautan Google Drive, Dropbox, atau layanan serupa (pada UI 2026 disebut **Bukti Dukung**). | Tabel `bukti_dukung` dan `adaptor-bkn.js`. | Tahap 1 sampai Tahap 3 |
+| Bab 6.1.2 (hal. 17) | **Edit Realisasi dan Sumber Data** pada kolom realisasi di halaman eviden. | `realisasi.indikator_kunci`, `realisasi.teks` (maks 45 karakter), dan `realisasi.sumber_data` (maks 255 karakter). | Tahap 1 sampai Tahap 3 |
+| Bab 6.1.3 sampai 6.1.8 (hal. 17 sampai 33) | **Penilaian Bawahan** (`Hasil Penilaian Kinerja` dan `Hasil Perilaku Kerja`), **Lihat Kurva** (kurva merah ideal, kurva hijau realisasi), **Feedback Perilaku Rekan Kerja** (cari pegawai via NIP), **Cetak Form Penilaian dan Dokumen Evaluasi Kinerja Pegawai** (tanda tangan digital memakai Anchor atau tanda tangan basah), **Keberatan** (maks 14 hari kerja sejak penilaian, notifikasi WhatsApp ke Atasan Pejabat Penilai, cek status atau batalkan, revisi oleh Atasan Pejabat Penilai), serta **Pembinaan** (Mentoring, Coaching wajib Tujuan, Fakta, Peluang, dan Langkah, serta Konseling khusus Perilaku Kerja dengan notifikasi WhatsApp). | Bukan alur pelaporan harian pegawai. Cetak evaluasi menjadi kandidat ekspor arsip Tahap 4. | Di luar cakupan Tahap 1 sampai 3 |
+| Bab 7 (hal. 34 sampai 37) | **Dashboard Nasional dan Instansi**: `Dashboard Pengisian` (belum buat, draft, sedang pengajuan, persetujuan atau sudah disetujui), `Dashboard Keterlibatan Matriks` (`Matriks 0`, `Matriks 1`, `Matriks >=2`), dan `Dashboard Penilaian` (nasional menampilkan nilai akhir tahun, instansi per periode). Super admin BKN melihat semua instansi; admin instansi melihat instansinya saja. | Pemantauan manajerial kelembagaan BKN. | Di luar cakupan |
+| Bab 8 (hal. 38 sampai 41) | **Angka Kredit / PAK**: konversi nilai SKP ke angka kredit, prasyarat menambah atau mengunggah SK PAK 2022 sebelum konversi tahun berikutnya, draft PAK berisi 3 dokumen (`Dokumen Konversi Predikat Kinerja`, `Akumulasi Angka Kredit`, dan `Penetapan Angka Kredit`), persetujuan pejabat penilai, dan integrasi ke Riwayat Angka Kredit SIASN/MyASN. | Alur jabatan fungsional lanjutan di luar pencatatan harian. | Di luar cakupan Tahap 1 sampai 3 (kandidat pasca-Tahap 4) |
+
+### 2.5 Glosarium Istilah Buku Panduan, UI 2026, dan Kode
+
+Beberapa istilah pada Buku Panduan `V.17012023` berbeda penamaan dengan antarmuka portal 30 Desember 2026 maupun kolom di basis data Jejak Kinerja. Tabel berikut menjadi rujukan penyelarasan bagi tim pengembang dan parser impor.
+
+| Istilah Buku Panduan (V.17012023) | Istilah UI 30 Desember 2026 | Kolom atau Objek Kode |
+|---|---|---|
+| Eviden | Bukti Dukung | tabel `bukti_dukung`, payload portal `eviden` dan `bukti_eviden` |
+| Rencana Aksi | Rencana Aksi | tabel `rencana_aksi` |
+| Matriks Peran Hasil / Matriks Bawahan | Matriks Peran Hasil (`/skp/{skp_id}/tim_kerja`) | `rhk.rhk_pimpinan` |
+| Periode Awal / Periode Akhir | Periode (rentang tanggal mulai sampai akhir SKP) | `rencana_skp.periode_mulai` dan `rencana_skp.periode_akhir` |
+| Pendekatan (`Kuantitatif` / `Kualitatif`) | Pendekatan (terlihat pada SKP aktif: `Kuantitatif`) | `rencana_skp.dokumen->>'pendekatan'` (diproyeksikan ke `RencanaAktif.pendekatan`) |
+| Form Penilaian dan Dokumen Evaluasi Kinerja Pegawai | Cetak Form Penilaian dan Cetak Dokumen Evaluasi Kinerja | kandidat ekspor arsip Tahap 4 |
 
 ## 3. Tahap 1: Fondasi Model Data Inti dan Migrasi Basis Data
 
@@ -162,11 +194,18 @@ alter table public.realisasi
 
 Keputusan untuk baris `portal = 'bkn' and eksternal_id is null` (misalnya hasil impor PDF BKN tanpa ekstensi): di tingkat basis data, baris tersebut **diizinkan berjumlah lebih dari satu** dalam tahun yang sama untuk mendukung skenario mutasi atau pergantian pejabat penilai sebelum pengguna menyambungkan ekstensi. Pencegahan duplikasi dilakukan di lapisan aplikasi (`simpanRencanaDariDraf`) dengan memeriksa kesamaan `(tahun, periode_mulai, periode_akhir)` atau `label_periode`, lalu meminta konfirmasi pengguna apakah ingin merevisi SKP tersebut atau menambahkan SKP baru.
 
-Kontrak objek JSONB `rhk.indikator_terstruktur` diperluas secara opsional dengan tiga properti baru agar tetap serasi dengan data lama:
+Penyelarasan kontrak kolom `rencana_skp` dengan Buku Panduan BKN `V.17012023` dan UI 30 Desember 2026:
+
+- `periode_mulai` dan `periode_akhir` memetakan langsung field `Periode Awal` dan `Periode Akhir` dari Form Setting Periode SKP (Bab 3.1 dan Bab 4 buku panduan).
+- `status_portal` (`text`, maks 40 karakter) menyimpan status SKP yang dikenal di portal dengan normalisasi huruf kecil: `'draft'`, `'pengajuan'`, dan `'persetujuan'` (selaras dengan label portal `"Draft"`, `"Pengajuan"`, dan `"Persetujuan"` pada Bab 4.1, 5.2, dan 7.2 buku panduan serta inspeksi UI 2026). Nilai lain yang mungkin muncul di portal tetap diterima selama tidak melebihi 40 karakter.
+- `pendekatan` (`'Kuantitatif' | 'Kualitatif' | null`) diputuskan **tetap disimpan pada JSONB `rencana_skp.dokumen->>'pendekatan'`** (tanpa menambah kolom baru di migrasi `0051`). Keputusan ini selaras dengan [src/lib/ai/impor.ts](../src/lib/ai/impor.ts), [src/app/api/ekstensi/impor/rhk/route.ts](../src/app/api/ekstensi/impor/rhk/route.ts), dan [src/app/api/ekstensi/data/route.ts](../src/app/api/ekstensi/data/route.ts) sehingga tidak menciptakan dua sumber kebenaran.
+
+Kontrak objek JSONB `rhk.indikator_terstruktur` diperluas secara opsional dengan empat properti baru agar tetap serasi dengan data lama:
 
 - `eksternalId?: string`: ID `skp_indikator_id` dari e-Kinerja BKN (32 karakter heksadesimal).
 - `indikatorKunci?: string`: kunci stabil untuk mengikat baris `realisasi`, `rencana_aksi`, dan `bukti_dukung` (diisi `eksternalId` bila ada, atau hash/indeks lokal `i-1`, `i-2` saat berasal dari PDF). Nilai kosong `''` khusus untuk realisasi tingkat RHK milik OSDM.
-- `targetTeks?: string`: teks target tahunan persis dokumen portal (mis. `"250 Bidang"`, `"87%"`).
+- `targetTeks?: string`: teks target tahunan persis dokumen portal (mis. `"250 Bidang"`, `"87%"`). Bersifat **opsional dan tidak wajib** untuk SKP Kualitatif sesuai Bab 3.2 buku panduan.
+- `perspektif?: string`: perspektif indikator untuk SKP Kuantitatif (sesuai Bab 3.1 buku panduan). Bersifat **opsional dan tidak wajib** untuk SKP Kualitatif.
 
 ### 3.2 Migrasi `20261230000052_rencana_aksi_dan_bukti_dukung.sql`
 
@@ -290,7 +329,7 @@ Perubahan modul tipe dan logika murni:
 
 - [src/lib/periode.ts](../src/lib/periode.ts): pertahankan konstanta `PERIODE` lama khusus OSDM (`TW1` sampai `TW4` dan `Tahunan`), lalu tambahkan `PERIODE_BULANAN` (`B01` sampai `B12`), `PERIODE_SEMUA` (gabungan `PERIODE`, `Final`, dan `PERIODE_BULANAN`), `labelPeriode(kode)`, `rentangPeriode(kode, tahun)`, serta `daftarPeriodeUntukEvaluasi(mode: "bulanan" | "triwulanan" | null, portal: "osdm" | "bkn")`.
 - [src/lib/portal.ts](../src/lib/portal.ts): tambahkan tipe `JenisPortal = "osdm" | "bkn"`, konstanta batas karakter per portal, serta fungsi `normalisasiUrlBkn()` dan `periksaFormatBkn()`.
-- [src/lib/rencana.ts](../src/lib/rencana.ts): perluas tipe `DrafGabung` dan `RevisiGabung` dengan properti opsional `portal`, `eksternalId`, `periodeMulai`, `periodeAkhir`, dan `rhkPimpinan`.
+- [src/lib/rencana.ts](../src/lib/rencana.ts): perluas tipe `DrafGabung`, `RevisiGabung`, dan kontrak indikator terstruktur dengan properti opsional `portal`, `eksternalId`, `periodeMulai`, `periodeAkhir`, `statusPortal`, `pendekatan`, `rhkPimpinan`, dan `perspektif`.
 
 Pembaruan wajib pada empat berkas untuk mencegah galat PostgreSQL `42P10` sesudah migrasi `0051` mengganti constraint unik `realisasi`:
 
@@ -301,8 +340,8 @@ Pembaruan wajib pada empat berkas untuk mencegah galat PostgreSQL `42P10` sesuda
 
 Pembaruan wajib lapisan server multi-SKP (menghapus asumsi satu rencana aktif per tahun):
 
-- [src/lib/data.ts](../src/lib/data.ts): perluas `SELECT_RENCANA_RHK`, `RencanaAktif`, `RencanaDenganRhkRow`, dan `rapikanRencanaRow` agar mengambil `portal`, `eksternal_id`, `periode_mulai`, `periode_akhir`, `label_periode`, `status_portal`, serta `rhk.eksternal_id` dan `rhk.rhk_pimpinan`. Perbarui `ambilRencanaAktif(supabase, tahun?, userId?, opsi?: { rencanaId?: string; portal?: JenisPortal })` agar pemilihan satu baris bersifat deterministik dengan urutan prioritas `rencanaId` → `portal` eksplisit / `portal_bawaan` → `created_at desc` memakai `.limit(1)` (bukan `.maybeSingle()` tanpa pengurutan deterministik). Perbarui `ambilRencanaAktifCached` agar kunci `React.cache` menyertakan `rencanaId` dan `portal`, bukan hanya `tahun`. Audit dan perbarui seluruh 62 pemanggil `ambilRencanaAktif` di `src/` beserta route dan server action terkait agar meneruskan `rencanaId` atau `portal` yang dipilih pengguna.
-- [src/lib/rencana-server.ts](../src/lib/rencana-server.ts): terima opsi `modeSimpan: "revisi" | "skp_baru"` dan `rencanaIdTarget?: string`. Pada mode `revisi`, ganti kueri `.eq("tahun", draf.tahun).eq("status", "aktif").maybeSingle()` menjadi `.eq("id", rencanaIdTarget)` dan hitung `versi = target.versi + 1`. Pada mode `skp_baru` di tahun yang sama (misalnya mutasi BKN), jangan mengarsipkan SKP aktif lain dan mulai `versi = 1` untuk kontrak SKP baru tersebut; untuk `portal = 'bkn'` tanpa `eksternal_id`, jalankan cek duplikasi aplikasi berdasarkan `(tahun, periode_mulai, periode_akhir)` atau `label_periode`. Perbarui `profiles.portal_bawaan` hanya bila nilainya masih `null`.
+- [src/lib/data.ts](../src/lib/data.ts): perluas `SELECT_RENCANA_RHK`, `RencanaAktif`, `RencanaDenganRhkRow`, dan `rapikanRencanaRow` agar mengambil `portal`, `eksternal_id`, `periode_mulai`, `periode_akhir`, `label_periode`, `status_portal`, proyeksi `pendekatan:dokumen->>pendekatan`, serta `rhk.eksternal_id` dan `rhk.rhk_pimpinan`. Perbarui `ambilRencanaAktif(supabase, tahun?, userId?, opsi?: { rencanaId?: string; portal?: JenisPortal })` agar pemilihan satu baris bersifat deterministik dengan urutan prioritas `rencanaId` → `portal` eksplisit / `portal_bawaan` → `created_at desc` memakai `.limit(1)` (bukan `.maybeSingle()` tanpa pengurutan deterministik). Perbarui `ambilRencanaAktifCached` agar kunci `React.cache` menyertakan `rencanaId` dan `portal`, bukan hanya `tahun`. Audit dan perbarui seluruh 62 pemanggil `ambilRencanaAktif` di `src/` beserta route dan server action terkait agar meneruskan `rencanaId` atau `portal` yang dipilih pengguna.
+- [src/lib/rencana-server.ts](../src/lib/rencana-server.ts): terima opsi `modeSimpan: "revisi" | "skp_baru"` dan `rencanaIdTarget?: string`. Pada mode `revisi`, ganti kueri `.eq("tahun", draf.tahun).eq("status", "aktif").maybeSingle()` menjadi `.eq("id", rencanaIdTarget)` dan hitung `versi = target.versi + 1`. Pada mode `skp_baru` di tahun yang sama (misalnya mutasi BKN), jangan mengarsipkan SKP aktif lain dan mulai `versi = 1` untuk kontrak SKP baru tersebut; untuk `portal = 'bkn'` tanpa `eksternal_id`, jalankan cek duplikasi aplikasi berdasarkan `(tahun, periode_mulai, periode_akhir)` atau `label_periode`. Simpan `dokumen.pendekatan`, `status_portal` ternormalisasi (`'draft'`, `'pengajuan'`, atau `'persetujuan'`), `periode_mulai`/`periode_akhir`, serta `indikator_terstruktur[].perspektif` secara konsisten. Perbarui `profiles.portal_bawaan` hanya bila nilainya masih `null`.
 - [src/lib/transisi-server.ts](../src/lib/transisi-server.ts): ganti `.eq("tahun", baru).eq("status", "aktif").maybeSingle()` agar aman ketika terdapat lebih dari satu SKP aktif pada tahun yang sama (filter `rencanaId`/`portal` atau `.limit(1)` deterministik), serta perluas pengecekan akhir tahun `.in("periode", ["TW4", "Tahunan"])` agar turut mengenali `"Final"` dan `"B12"` bagi SKP BKN.
 - [src/lib/notifikasi-server.ts](../src/lib/notifikasi-server.ts): perbarui pemanggilan `ambilRencanaAktif(supabase, tahun)` dan perhitungan pengingat periode agar mendukung multi-SKP serta tenggat bulanan BKN.
 - [src/app/api/ekstensi/data/route.ts](../src/app/api/ekstensi/data/route.ts): deduplikasi `daftarTahunRencana`, ganti `semuaRencana.find((r) => r.tahun === tahun)` dengan pemilihan berdasarkan `rencanaId` atau `(portal, tahun)`, dan sertakan `rencanaId` pada respons JSON.
@@ -324,6 +363,8 @@ Seluruh pemeriksaan format sebelum salin atau isi otomatis diarahkan ke tabel ba
 | `namaBuktiDukung` | (tidak terpisah) | **255 karakter** | Wajib diisi; deskriptif terhadap berkas/tautan. |
 | `urlBuktiDukung` | 500 karakter | **600 karakter** | Wajib valid `http(s)://` setelah `normalisasiUrlBkn()` (otomatis menambah `https://` pada domain valid, selaras dengan validasi modul `8564` di `app.js` BKN). |
 
+Catatan validasi indikator: fungsi `periksaFormatBkn()` **tidak boleh** mewajibkan `targetTeks` atau `perspektif` pada indikator ketika `pendekatan === "Kualitatif"`, karena SKP Kualitatif pada e-Kinerja BKN (Buku Panduan Bab 3.2) hanya berisi teks indikator tanpa target maupun perspektif.
+
 ### 4.2 Skema dan Skill AI
 
 Seluruh panggilan AI tetap melewati `redaksiSensitif()`, reservasi kredit atomik (`tahan_kredit`), streaming SSE, dukungan pembatalan (`AbortSignal`), serta aturan persetujuan manusia pada `prompts/SOUL.md`.
@@ -336,7 +377,7 @@ Seluruh panggilan AI tetap melewati `redaksiSensitif()`, reservasi kredit atomik
    - Menghasilkan draf butir `rencanaAksi` (`deskripsi <= 255`, `target <= 255`) yang realistis terhadap durasi periode tanpa mengarang penugasan di luar dokumen SKP.
 3. Pembaruan [prompts/skills/impor-rencana-skp/SKILL.md](../prompts/skills/impor-rencana-skp/SKILL.md) dan [src/lib/ai/impor.ts](../src/lib/ai/impor.ts):
    - Kenali ciri format cetak PDF e-Kinerja BKN (kolom `RENCANA HASIL KERJA PIMPINAN YANG DIINTERVENSI`, `ASPEK`, `INDIKATOR KINERJA INDIVIDU`, `TARGET TAHUNAN`, `MODEL SKP: JAJF`, `PERIODE PENILAIAN: ... SD ... TAHUN YYYY`).
-   - Ekstrak bidang opsional `portal`, `periodeMulai`, `periodeAkhir`, `rhkPimpinan`, dan `periodeEvaluasi`.
+   - Ekstrak bidang opsional `portal`, `periodeMulai`, `periodeAkhir`, `rhkPimpinan`, `periodeEvaluasi`, `pendekatan`, serta `perspektif` (opsional untuk SKP Kuantitatif; biarkan kosong bersama `targetTeks` pada SKP Kualitatif). Kenali istilah `Eviden` dan `Bukti Dukung` sebagai sinonim.
 
 #### Registrasi Fitur AI `rencana_aksi` pada Infrastruktur Kredit dan Uji Skill
 
@@ -435,7 +476,9 @@ Seluruh aturan keamanan pada [ekstensi/README.md](../ekstensi/README.md) tetap m
 
 ## 6. Tahap 4: Ekspansi Pasca-Rilis
 
-Setelah Tahap 1 sampai 3 stabil di produksi, pengembangan dilanjutkan ke tiga fitur lanjutan tanpa mengubah tabel inti Tahap 1.
+Setelah Tahap 1 sampai 3 stabil di produksi, pengembangan dilanjutkan ke fitur lanjutan tanpa mengubah tabel inti Tahap 1. Subbagian kedua menegaskan fitur e-Kinerja BKN yang sengaja berada di luar cakupan Tahap 1 sampai 3.
+
+### 6.1 Rencana Fitur Tahap 4
 
 1. Dukungan `Progress Harian` (`/kinerja_harian/{skp_id}/{periode}/0`):
    - Aktifkan tampilan dan input kolom `is_trajectory`, `target_angka`, dan `target_satuan` (sudah tersedia pada `public.rencana_aksi`) khusus bagi instansi dengan flag `is_kinerja_harian == "1"`.
@@ -445,6 +488,16 @@ Setelah Tahap 1 sampai 3 stabil di produksi, pengembangan dilanjutkan ke tiga fi
 3. Perluasan server MCP (`/api/mcp`):
    - Tambahkan parameter opsional `rencanaId` dan dukungan periode bulanan/`Final` pada tool eksisting (`ambil_rencana_skp`, `ambil_realisasi`, `susun_realisasi_ai`, `simpan_realisasi_terverifikasi`).
    - Tambahkan tiga tool baru: `ambil_rencana_aksi`, `susun_draf_rencana_aksi`, dan `simpan_rencana_aksi_terverifikasi` (seluruh aksi simpan tetap meminta verifikasi pengguna).
+
+### 6.2 Fitur e-Kinerja BKN di Luar Cakupan Tahap 1 sampai 3
+
+Berdasarkan pemetaan Buku Panduan BKN `V.17012023` (Bab 6.1.3 sampai Bab 8), fitur berikut **tidak** dibangun pada Tahap 1 sampai 3:
+
+- **Keberatan** (pengajuan maks 14 hari kerja, notifikasi WhatsApp, revisi Atasan Pejabat Penilai) dan **Pembinaan** (Mentoring, Coaching dengan Tujuan/Fakta/Peluang/Langkah, Konseling khusus Perilaku Kerja): alur tindak lanjut administratif berjenjang yang dijalankan langsung di portal BKN.
+- **Feedback Perilaku Rekan Kerja** (360 derajat via NIP), **Penilaian Bawahan** (`Hasil Penilaian Kinerja` dan `Hasil Perilaku Kerja`), serta **Lihat Kurva** (kurva ideal merah vs realisasi hijau): peran penilaian atasan dan rekan kerja di luar alur pencatatan kinerja diri Jejak Kinerja.
+- **Dashboard Nasional dan Instansi** (`Dashboard Pengisian`, `Dashboard Keterlibatan Matriks`, dan `Dashboard Penilaian`): fitur pemantauan kelembagaan khusus admin instansi dan super admin BKN.
+- **Cetak Form Penilaian dan Dokumen Evaluasi Kinerja Pegawai** (termasuk tanda tangan digital Anchor maupun basah): pencetakan resmi tetap dilakukan di portal BKN; Jejak Kinerja hanya merencanakan ekspor arsip pelengkap di Tahap 4.
+- **Angka Kredit / PAK dan integrasi SIASN/MyASN** (prasyarat PAK 2022, 3 dokumen draft PAK, persetujuan pejabat penilai): fitur jabatan fungsional khusus di luar alur SKP harian dan baru dipertimbangkan pasca-Tahap 4.
 
 ## 7. Matriks Risiko, Mitigasi, dan Gerbang Verifikasi
 
@@ -460,6 +513,7 @@ Bagian ini mengikat setiap risiko teknis ke mitigasi konkret dan perintah verifi
 | Pengisian pada periode lewat tenggat | Pengguna terkena `window.alert` blokir dari BKN | Deteksi tanggal pada banner tenggat di `/eviden` dan bandingkan dengan tanggal lokal Asia/Jakarta untuk menampilkan peringatan dini di panel ekstensi. |
 | Kebocoran PII atau token SSO Keycloak | Pelanggaran privasi pengguna | Ekstensi dilarang menyentuh cookie/`localStorage`/header `Authorization` BKN; NIP dan identifier sensitif tetap disamarkan `redaksiSensitif()` sebelum memanggil penyedia AI. |
 | Penolakan tinjauan Chrome Web Store (P19) | Distribusi ekstensi tertunda | Pertahankan nama, deskripsi, dan ikon netral tanpa nama instansi; jelaskan dengan transparan bahwa ekstensi hanya membantu pengisian formulir dan tidak menekan Simpan otomatis. |
+| Perbedaan versi Buku Panduan BKN (`V.17012023`, 17 Januari 2023) vs UI Portal 30 Desember 2026 | Parser impor PDF atau validator keliru menolak SKP Kualitatif yang tidak memiliki Target atau Perspektif, bingung antara istilah `Eviden` dan `Bukti Dukung`, atau salah asumsi autentikasi (MySAPK vs SSO Keycloak) | Jadikan hasil inspeksi portal 30 Desember 2026 sebagai rujukan utama login, selektor DOM, dan field modal; kenali sinonim `Eviden` dan `Bukti Dukung` pada parser impor; ikuti definisi SKP Kuantitatif/Kualitatif Bab 3.1 dan 3.2 (bukan teks tertukar di Bab 4 hal. 9); dan jadikan `targetTeks` serta `perspektif` opsional pada skema Zod maupun `periksaFormatBkn()`. |
 | Regresi bagi pengguna OSDM eksisting | Simpan realisasi gagal (`42P10`) akibat `onConflict` lama, kueri `.maybeSingle()` gagal pada 62 pemanggil `ambilRencanaAktif` saat ada lebih dari satu SKP aktif, atau fitur lama rusak | Perbarui seluruh jalur `upsert` `realisasi` dan mock test bersamaan dengan migrasi `0051`, ganti kueri tunggal menjadi deterministik (`rencanaId` → `portal` → `created_at desc`), tetapkan bawaan `portal = 'osdm'` dan `indikator_kunci = ''`, pertahankan rute OSDM di `adaptor-osdm.js`, dan pastikan seluruh uji Vitest eksisting (`npm test`, baseline diukur ulang saat awal eksekusi) tetap lulus. |
 
 ### 7.2 Gerbang Verifikasi per Tahap
@@ -475,4 +529,4 @@ Setiap tahap baru dianggap selesai setelah seluruh pemeriksaan yang relevan lulu
 
 ## Langkah Berikutnya
 
-Langkah awal sebelum eksekusi kode adalah meng-commit `docs/rencana-multi-portal-ekinerja-bkn.md` (saat ini masih *untracked* / `??` pada `git status`) agar menjadi acuan resmi tim. Setelah dokumen disetujui, eksekusi dimulai dari **Tahap 1**: menyiapkan migrasi SQL (`0051` dan `0052`), memperbarui ketiga jalur `onConflict` realisasi beserta mock test-nya, menyesuaikan `ambilRencanaAktif` beserta audit 62 pemanggil di `src/`, `transisi-server.ts`, `notifikasi-server.ts`, dan `ekstensi/data/route.ts`, memperbarui `periode.ts`, `portal.ts`, `rencana.ts`, dan `rencana-server.ts`, lalu memvalidasi seluruh migrasi serta RLS lewat `npm run db:reset`, `npm run uji:alur`, `npm run uji:keamanan`, dan `npm test`.
+Dokumen ini menjadi acuan resmi tim sebelum eksekusi kode dimulai. Setelah dokumen disetujui, eksekusi dimulai dari **Tahap 1**: menyiapkan migrasi SQL (`0051` dan `0052`), memperbarui ketiga jalur `onConflict` realisasi beserta mock test-nya, menyesuaikan `ambilRencanaAktif` beserta audit 62 pemanggil di `src/`, `transisi-server.ts`, `notifikasi-server.ts`, dan `ekstensi/data/route.ts`, memperbarui `periode.ts`, `portal.ts`, `rencana.ts`, dan `rencana-server.ts`, lalu memvalidasi seluruh migrasi serta RLS lewat `npm run db:reset`, `npm run uji:alur`, `npm run uji:keamanan`, dan `npm test`.
