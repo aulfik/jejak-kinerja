@@ -2,10 +2,17 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { GalatAI, GalatDibatalkan, panggilTerstruktur } from "@/lib/ai/klien";
-import { SkemaItemRealisasi, SYSTEM_REALISASI_RHK } from "@/lib/ai/realisasi";
+import {
+  periksaRealisasiBknUntukUlang,
+  SkemaItemRealisasi,
+  SkemaItemRealisasiBkn,
+  SYSTEM_REALISASI_RHK,
+  validasiItemRealisasiBkn,
+  type ItemRealisasiBkn,
+} from "@/lib/ai/realisasi";
 import { konteksTahun } from "@/lib/tahun-server";
 import { ambilRencanaAktif } from "@/lib/data";
-import { hariIniJakarta, PERIODE, periodeBerjalan, rentangPeriode } from "@/lib/periode";
+import { hariIniJakarta, PERIODE, PERIODE_SEMUA, periodeBerjalan, rentangPeriode } from "@/lib/periode";
 import { lepasKreditTahan, siapkanKreditAtauTolak } from "@/lib/kredit-server";
 import { periksaNarasiRealisasi, rapikanItem } from "@/lib/narasi";
 import { siapkanKonteksRealisasi } from "@/lib/realisasi-konteks";
@@ -16,11 +23,12 @@ import { buatResponStreamSse, inginStreamSse } from "@/lib/sse-server";
 export const maxDuration = 300;
 
 const Masukan = z.object({
-  periode: z.enum(PERIODE),
+  periode: z.enum(PERIODE_SEMUA),
   /** Tahun SKP yang dibuka di halaman; tanpa ini dipakai tahun terpilih (cookie). */
   tahun: z.number().int().min(2000).max(2100).optional(),
   rencanaId: z.string().uuid().optional(),
   rhkCode: z.string(),
+  indikatorKunci: z.string().trim().max(120).optional().default(""),
   putaranId: z.string().uuid().optional(),
 });
 
@@ -37,7 +45,7 @@ export async function POST(request: Request) {
   if (!masukan.success) {
     return NextResponse.json({ galat: "Data permintaan tidak valid." }, { status: 400 });
   }
-  const { periode, rhkCode, putaranId, rencanaId: rencanaIdBody } = masukan.data;
+  const { periode, rhkCode, indikatorKunci, putaranId, rencanaId: rencanaIdBody } = masukan.data;
 
   const ctx = await konteksTahun();
   const tahunDipakai = masukan.data.tahun ?? ctx.tahun;
@@ -49,6 +57,13 @@ export async function POST(request: Request) {
     rencanaIdDipakai ? { rencanaId: rencanaIdDipakai } : undefined,
   );
   if (!rencana) return NextResponse.json({ galat: "Belum ada Rencana SKP." }, { status: 400 });
+  const isBkn = rencana.portal === "bkn";
+  if (!isBkn && !(PERIODE as readonly string[]).includes(periode)) {
+    return NextResponse.json(
+      { galat: "Periode ini hanya berlaku untuk Rencana SKP e-Kinerja BKN." },
+      { status: 400 },
+    );
+  }
 
   const targetRhk = rencana.rhk.find((r) => r.code === rhkCode);
   if (!targetRhk) {
@@ -64,21 +79,31 @@ export async function POST(request: Request) {
   const batasAkhir = berjalan ? hariIni : akhir;
 
   const idPutaran = putaranId ?? crypto.randomUUID();
+  const { data: profil } = isBkn
+    ? await supabase.from("profiles").select("folder_drive_utama").eq("id", user.id).maybeSingle()
+    : { data: null };
   const bahan = await siapkanKonteksRealisasi({
     supabase,
     rencana,
     targetRhk,
     periode,
+    indikatorKunci,
     mulai,
     batasAkhir,
     berjalan,
     hariIni,
+    folderUtama: (profil as { folder_drive_utama?: string | null } | null)?.folder_drive_utama ?? null,
   });
 
   if (bahan.jenis === "langsung") {
-    return NextResponse.json({ item: bahan.item, berjalan, tahun: rencana.tahun });
+    return NextResponse.json({
+      item: isBkn ? bahan.itemBkn : bahan.item,
+      berjalan,
+      tahun: rencana.tahun,
+      portal: isBkn ? "bkn" : "osdm",
+    });
   }
-  const { konteks, jumlahLog, alasanNonaktif } = bahan;
+  const { konteks, jumlahLog, alasanNonaktif, tautanSah } = bahan;
 
   const slot = ambilSlotRateLimit(BATAS_AI_PENGGUNA, user.id);
   if (!slot.ok) {
@@ -92,7 +117,14 @@ export async function POST(request: Request) {
     signal: AbortSignal,
     onTahap?: (tahap: string, pesan: string) => void,
   ): Promise<
-    | { ok: true; item: ReturnType<typeof rapikanItem>; berjalan: boolean; tahun: number }
+    | {
+        ok: true;
+        item: ReturnType<typeof rapikanItem> | ItemRealisasiBkn;
+        berjalan: boolean;
+        tahun: number;
+        portal?: "osdm" | "bkn";
+        validasi?: { kritis: string[]; tautanDibuang: string[] };
+      }
     | { ok: false; status: number; payload: Record<string, unknown> }
   > => {
     onTahap?.("kredit", `Memeriksa kredit & ${jumlahLog} log ${targetRhk.code}…`);
@@ -104,6 +136,46 @@ export async function POST(request: Request) {
     if (signal.aborted) {
       if (!kredit.kunciAktif) await lepasKreditTahan(supabase, idPutaran);
       return { ok: false, status: 499, payload: { galat: "Penyusunan dibatalkan.", dibatalkan: true } };
+    }
+
+    if (isBkn) {
+      onTahap?.("ai", `Menyusun realisasi BKN untuk ${targetRhk.code} (${jumlahLog} log)…`);
+      const hasilBkn = await panggilTerstruktur({
+        fitur: "realisasi",
+        saluran: "web",
+        system: SYSTEM_REALISASI_RHK,
+        konten: [{ type: "text", text: konteks }],
+        skema: SkemaItemRealisasiBkn,
+        supabase,
+        userId: user.id,
+        permintaanId: idPutaran,
+        periode,
+        signal,
+        kunciAktifTerikat: kredit.kunciAktif,
+        periksaLunak: true,
+        periksa: (d) => periksaRealisasiBknUntukUlang(d, { rhkCode: targetRhk.code, jumlahLog }),
+      });
+
+      onTahap?.("selesai", `Memvalidasi batas karakter & tautan bukti ${targetRhk.code}…`);
+      const tervalidasi = validasiItemRealisasiBkn(hasilBkn, {
+        tautanSah,
+        rhkCode: targetRhk.code,
+        indikatorKunci,
+      });
+      if (alasanNonaktif) {
+        tervalidasi.item.peringatan = [
+          ...tervalidasi.item.peringatan,
+          `RHK ini ditandai tidak aktif di ${periode} ("${alasanNonaktif}"), tetapi ada ${jumlahLog} log. Periksa kembali tandanya di Pohon Kinerja.`,
+        ];
+      }
+      return {
+        ok: true,
+        item: tervalidasi.item,
+        berjalan,
+        tahun: rencana.tahun,
+        portal: "bkn",
+        validasi: { kritis: tervalidasi.kritis, tautanDibuang: tervalidasi.tautanDibuang },
+      };
     }
 
     onTahap?.("ai", `Menyusun narasi AI untuk ${targetRhk.code} (${jumlahLog} log)…`);
@@ -139,7 +211,13 @@ export async function POST(request: Request) {
       if (!hasil.ok) {
         return NextResponse.json(hasil.payload, { status: hasil.status });
       }
-      return NextResponse.json({ item: hasil.item, berjalan: hasil.berjalan, tahun: hasil.tahun });
+      return NextResponse.json({
+        item: hasil.item,
+        berjalan: hasil.berjalan,
+        tahun: hasil.tahun,
+        ...(hasil.portal ? { portal: hasil.portal } : {}),
+        ...(hasil.validasi ? { validasi: hasil.validasi } : {}),
+      });
     } catch (e) {
       if (e instanceof GalatDibatalkan || request.signal.aborted) {
         return NextResponse.json({ galat: "Penyusunan dibatalkan.", dibatalkan: true }, { status: 499 });
@@ -169,6 +247,8 @@ export async function POST(request: Request) {
           item: hasil.item,
           berjalan: hasil.berjalan,
           tahun: hasil.tahun,
+          ...(hasil.portal ? { portal: hasil.portal } : {}),
+          ...(hasil.validasi ? { validasi: hasil.validasi } : {}),
         });
       } catch (e) {
         if (e instanceof GalatDibatalkan || signal.aborted) {

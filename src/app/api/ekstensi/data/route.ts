@@ -103,6 +103,14 @@ export async function GET(request: Request) {
   const daftarTahunRencana = [
     ...new Set(semuaRencana.map((r) => r.tahun).filter((t) => Number.isInteger(t))),
   ].sort((a, b) => b - a);
+  const daftarRencana = semuaRencana.map((r) => ({
+    id: r.id,
+    tahun: r.tahun,
+    portal: (r.portal === "bkn" ? "bkn" : "osdm") as JenisPortal,
+    eksternalId: r.eksternal_id ?? null,
+    labelPeriode: r.label_periode ?? null,
+    createdAt: r.created_at ?? null,
+  }));
 
   const rencanaById = rencanaIdSah ? semuaRencana.find((r) => r.id === rencanaIdSah) : undefined;
   const tahun = rencanaById
@@ -131,11 +139,14 @@ export async function GET(request: Request) {
         rencanaId: null,
         rencanaAktif: false,
         daftarTahunRencana,
+        daftarRencana,
         dokumen: null,
         rhk: [],
         logs: [],
         logRingkasTahun: [],
         realisasi: [],
+        rencanaAksi: [],
+        buktiDukung: [],
       });
     }
     return NextResponse.json({ galat: "Belum ada Rencana SKP aktif di Jejak Kinerja.", kode: "rencana" }, { status: 409 });
@@ -160,7 +171,7 @@ export async function GET(request: Request) {
   const folderUtama = profil?.folder_drive_utama ?? null;
   const petaRhk = new Map(daftarRhk.map((r) => [r.id, r]));
 
-  const [{ data: logs }, { data: ringkasTahun }, { data: realisasi }] = await Promise.all([
+  const [{ data: logs }, { data: ringkasTahun }, resRealisasi, resRencanaAksi, resBuktiDukung] = await Promise.all([
     supabase
       .from("logs")
       .select("id, tanggal, rhk_id, indikator_teks, nama_aktivitas, deskripsi, kuantitas, satuan, dokumen_pendukung, link_bukti, is_holiday, diinput_portal_at")
@@ -176,14 +187,55 @@ export async function GET(request: Request) {
       .order("tanggal")
       .limit(1500),
     ids.length
+      ? (async () => {
+          const r1 = await supabase
+            .from("realisasi")
+            .select("id, rhk_id, indikator_kunci, teks, sumber_data, umpan_balik_atasan, diinput_portal_at")
+            .in("rhk_id", ids)
+            .eq("periode", periodeDipakai)
+            .eq("tahun", rencana.tahun);
+          if (r1.error?.code === "42703") {
+            return supabase
+              .from("realisasi")
+              .select("id, rhk_id, teks")
+              .in("rhk_id", ids)
+              .eq("periode", periodeDipakai)
+              .eq("tahun", rencana.tahun);
+          }
+          return r1;
+        })()
+      : Promise.resolve({ data: [] as Record<string, unknown>[] }),
+    ids.length
       ? supabase
-          .from("realisasi")
-          .select("rhk_id, teks")
+          .from("rencana_aksi")
+          .select("id, rhk_id, indikator_kunci, periode, tahun, urutan, deskripsi, target, eksternal_id, diinput_portal_at")
           .in("rhk_id", ids)
           .eq("periode", periodeDipakai)
           .eq("tahun", rencana.tahun)
-      : Promise.resolve({ data: [] as { rhk_id: string; teks: string }[] }),
+          .order("urutan", { ascending: true })
+          .order("created_at", { ascending: true })
+      : Promise.resolve({ data: [] as Record<string, unknown>[] }),
+    ids.length
+      ? supabase
+          .from("bukti_dukung")
+          .select("id, rhk_id, indikator_kunci, periode, tahun, nama, url, log_id, eksternal_id, diinput_portal_at")
+          .in("rhk_id", ids)
+          .eq("periode", periodeDipakai)
+          .eq("tahun", rencana.tahun)
+          .order("created_at", { ascending: true })
+      : Promise.resolve({ data: [] as Record<string, unknown>[] }),
   ]);
+  const realisasi = (resRealisasi.data ?? []) as {
+    id?: string;
+    rhk_id: string;
+    indikator_kunci?: string | null;
+    teks: string;
+    sumber_data?: string | null;
+    umpan_balik_atasan?: string | null;
+    diinput_portal_at?: string | null;
+  }[];
+  const rencanaAksi = (resRencanaAksi.data ?? []) as Record<string, unknown>[];
+  const buktiDukung = (resBuktiDukung.data ?? []) as Record<string, unknown>[];
 
   return NextResponse.json({
     pengguna: { email: user.email, saldo },
@@ -193,6 +245,7 @@ export async function GET(request: Request) {
     rencanaId: rencana.id,
     rencanaAktif: true,
     daftarTahunRencana,
+    daftarRencana,
     dokumen: ringkasDokumen(rencana.dokumen),
     rhk: daftarRhk.map((r) => ({
       id: r.id,
@@ -230,18 +283,49 @@ export async function GET(request: Request) {
       isHoliday: l.is_holiday,
       diinputPortalAt: l.diinput_portal_at,
     })),
-    realisasi: (realisasi ?? [])
-      .filter((x) => x.teks.trim() && petaRhk.has(x.rhk_id))
+    realisasi: realisasi
+      .filter((x) => (x.teks?.trim() || x.sumber_data?.trim()) && petaRhk.has(x.rhk_id))
       .map((x) => {
         const r = petaRhk.get(x.rhk_id)!;
         return {
+          id: x.id ?? null,
           rhkId: x.rhk_id,
           rhkCode: r.code,
+          indikatorKunci: x.indikator_kunci ?? "",
           title: r.title,
           teks: x.teks,
+          sumberData: x.sumber_data ?? null,
+          umpanBalikAtasan: x.umpan_balik_atasan ?? null,
           tautanBukti: tautanBukti({}, r.link_bukti, folderUtama)?.tautan ?? null,
+          diinputPortalAt: x.diinput_portal_at ?? null,
         };
       }),
+    rencanaAksi: rencanaAksi.map((a) => ({
+      id: a.id as string,
+      rhkId: a.rhk_id as string,
+      rhkCode: petaRhk.get(a.rhk_id as string)?.code ?? null,
+      indikatorKunci: (a.indikator_kunci as string | null) ?? "",
+      periode: a.periode as string,
+      tahun: Number(a.tahun),
+      urutan: Number(a.urutan ?? 1),
+      deskripsi: a.deskripsi as string,
+      target: (a.target as string | null) ?? "",
+      eksternalId: (a.eksternal_id as string | null) ?? null,
+      diinputPortalAt: (a.diinput_portal_at as string | null) ?? null,
+    })),
+    buktiDukung: buktiDukung.map((b) => ({
+      id: b.id as string,
+      rhkId: b.rhk_id as string,
+      rhkCode: petaRhk.get(b.rhk_id as string)?.code ?? null,
+      indikatorKunci: (b.indikator_kunci as string | null) ?? "",
+      periode: b.periode as string,
+      tahun: Number(b.tahun),
+      nama: b.nama as string,
+      url: b.url as string,
+      logId: (b.log_id as string | null) ?? null,
+      eksternalId: (b.eksternal_id as string | null) ?? null,
+      diinputPortalAt: (b.diinput_portal_at as string | null) ?? null,
+    })),
   });
   } finally {
     slot.lepas();

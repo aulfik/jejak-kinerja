@@ -15,7 +15,8 @@ export type NamaSkill =
   | "realisasi-periode"
   | "revisi-realisasi"
   | "petakan-log"
-  | "impor-log";
+  | "impor-log"
+  | "rencana-aksi";
 
 export type Skill = {
   nama: NamaSkill;

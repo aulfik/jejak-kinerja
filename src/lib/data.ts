@@ -195,6 +195,51 @@ export const ambilRencanaAktifCached = cache(
     ),
 );
 
+export type ItemDaftarRencanaRingkas = {
+  id: string;
+  tahun: number;
+  versi: number;
+  portal: JenisPortal;
+  labelPeriode: string | null;
+  periode: string | null;
+  jabatan: string | null;
+  createdAt: string | null;
+};
+
+/** Daftar ringkas seluruh SKP aktif pada satu tahun (dipakai komponen PemilihRencana). */
+export const ambilDaftarRencanaTahunCached = cache(
+  async (tahun: number): Promise<ItemDaftarRencanaRingkas[]> => {
+    const supabase = await serverSupabase();
+    const { data } = await supabase
+      .from("rencana_skp")
+      .select(
+        "id, tahun, versi, portal, label_periode, periode:dokumen->>periode, jabatan:dokumen->pegawai->>jabatan, created_at",
+      )
+      .eq("tahun", tahun)
+      .eq("status", "aktif")
+      .order("created_at", { ascending: false });
+    return ((data ?? []) as {
+      id: string;
+      tahun: number;
+      versi: number;
+      portal?: string | null;
+      label_periode?: string | null;
+      periode?: string | null;
+      jabatan?: string | null;
+      created_at?: string | null;
+    }[]).map((r) => ({
+      id: r.id,
+      tahun: r.tahun,
+      versi: r.versi,
+      portal: r.portal === "bkn" ? "bkn" : "osdm",
+      labelPeriode: r.label_periode ?? null,
+      periode: r.periode ?? null,
+      jabatan: r.jabatan ?? null,
+      createdAt: r.created_at ?? null,
+    }));
+  },
+);
+
 export const ambilSemuaRencanaAktifCached = cache(async (): Promise<RencanaAktif[]> => {
   const supabase = await serverSupabase();
   const { data } = await supabase

@@ -38,7 +38,7 @@ select, textarea, input[type=text] { background: var(--bg); color: var(--tx); bo
 .baris .bawah { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
 .ulang-anak { padding-left: 28px; background: var(--bg2); }
 .lencana { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11px; line-height: 18px; background: var(--bg3); color: var(--tx2); white-space: nowrap; }
-.l-log { background: #e0ecff; color: #1d4ed8; } .l-revisi_rencana, .l-revisi_log, .l-revisi_realisasi, .l-petakan_log, .l-impor_log { background: var(--hijau-bg); color: var(--hijau); } .l-realisasi { background: var(--ungu-bg); color: var(--ungu); } .l-impor { background: var(--kuning-bg); color: var(--kuning); }
+.l-log { background: #e0ecff; color: #1d4ed8; } .l-revisi_rencana, .l-revisi_log, .l-revisi_realisasi, .l-petakan_log, .l-impor_log { background: var(--hijau-bg); color: var(--hijau); } .l-realisasi, .l-rencana_aksi { background: var(--ungu-bg); color: var(--ungu); } .l-impor { background: var(--kuning-bg); color: var(--kuning); }
 @media (prefers-color-scheme: dark) { .l-log { background: #1e2a44; color: #93c5fd; } }
 .l-merah { background: var(--merah-bg); color: var(--merah); } .l-kuning { background: var(--kuning-bg); color: var(--kuning); } .l-hijau { background: var(--hijau-bg); color: var(--hijau); }
 .kosong { color: var(--tx2); padding: 40px; text-align: center; }
@@ -72,7 +72,7 @@ textarea { width: 100%; min-height: 64px; margin: 4px 0 8px; }
 <body>
 <header>
   <h1>Pemantau AI</h1>
-  <select id="f-fitur"><option value="">Semua fitur</option><option value="log">Catat log</option><option value="realisasi">Realisasi</option><option value="impor">Impor</option><option value="revisi_rencana">Chat Rencana</option><option value="revisi_log">Chat Log</option><option value="revisi_realisasi">Chat Realisasi</option><option value="petakan_log">Petakan log</option><option value="impor_log">Impor log PDF</option></select>
+  <select id="f-fitur"><option value="">Semua fitur</option><option value="log">Catat log</option><option value="realisasi">Realisasi</option><option value="impor">Impor</option><option value="revisi_rencana">Chat Rencana</option><option value="revisi_log">Chat Log</option><option value="revisi_realisasi">Chat Realisasi</option><option value="petakan_log">Petakan log</option><option value="impor_log">Impor log PDF</option><option value="rencana_aksi">Rencana aksi</option></select>
   <select id="f-status">
     <option value="">Semua</option>
     <option value="masalah">Ada masalah teknis</option>

@@ -17,7 +17,7 @@ export async function PATCH(request: Request) {
     .from("profiles")
     .update(hasil.nilai)
     .eq("id", user.id)
-    .select("nama, nip, jabatan, unit_kerja, instansi")
+    .select("nama, nip, jabatan, unit_kerja, instansi, portal_bawaan")
     .maybeSingle();
   if (error || !data) return NextResponse.json({ galat: "Gagal menyimpan profil." }, { status: 500 });
   return NextResponse.json({ profil: data });

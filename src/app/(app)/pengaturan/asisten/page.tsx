@@ -12,7 +12,7 @@ import { ambilRingkasanKunciAi } from "@/lib/kunci-ai-server";
 export const metadata = { title: "Asisten · Pengaturan · Jejak Kinerja" };
 
 export default async function HalamanAsisten() {
-  const [supabase, user, { tahun, denganRencana, hariIni }] = await Promise.all([
+  const [supabase, user, { tahun, denganRencana, hariIni, rencanaId }] = await Promise.all([
     serverSupabase(),
     ambilUserCached(),
     konteksTahun(),
@@ -25,12 +25,16 @@ export default async function HalamanAsisten() {
     ambilIngatan(supabase, user?.id ?? "").catch(() => []),
     ambilRingkasanKunciAi(supabase),
     adaTahunLebihLama
-      ? supabase
-          .from("rencana_skp")
-          .select("created_at, rhk(code, title, short_title)")
-          .eq("tahun", tahun)
-          .eq("status", "aktif")
-          .maybeSingle()
+      ? (() => {
+          let q = supabase
+            .from("rencana_skp")
+            .select("created_at, rhk(code, title, short_title)")
+            .eq("tahun", tahun)
+            .eq("status", "aktif");
+          if (rencanaId) q = q.eq("id", rencanaId);
+          else q = q.order("created_at", { ascending: false });
+          return q.limit(1);
+        })()
       : Promise.resolve({ data: null }),
     tahunLama !== null
       ? supabase
@@ -38,13 +42,22 @@ export default async function HalamanAsisten() {
           .select("rhk(code, title, short_title)")
           .eq("tahun", tahunLama)
           .eq("status", "aktif")
-          .maybeSingle()
+          .order("created_at", { ascending: false })
+          .limit(1)
       : Promise.resolve({ data: null }),
   ]);
 
-  const batasTinjauAt = (rencanaBaru.data as { created_at?: string } | null)?.created_at ?? null;
-  const rhkBaru = ((rencanaBaru.data as { rhk?: RhkRingkasPemetaan[] } | null)?.rhk ?? []) as RhkRingkasPemetaan[];
-  const rhkLama = ((rencanaLama.data as { rhk?: RhkRingkasPemetaan[] } | null)?.rhk ?? []) as RhkRingkasPemetaan[];
+  const rowBaru = (Array.isArray(rencanaBaru.data) ? rencanaBaru.data[0] : rencanaBaru.data) as
+    | { created_at?: string; rhk?: RhkRingkasPemetaan[] }
+    | null
+    | undefined;
+  const rowLama = (Array.isArray(rencanaLama.data) ? rencanaLama.data[0] : rencanaLama.data) as
+    | { rhk?: RhkRingkasPemetaan[] }
+    | null
+    | undefined;
+  const batasTinjauAt = rowBaru?.created_at ?? null;
+  const rhkBaru = (rowBaru?.rhk ?? []) as RhkRingkasPemetaan[];
+  const rhkLama = (rowLama?.rhk ?? []) as RhkRingkasPemetaan[];
   const saranKode = adaTahunLebihLama
     ? usulkanPembaruanKodeIngatan(ingatan as Ingatan[], rhkLama, rhkBaru)
     : [];

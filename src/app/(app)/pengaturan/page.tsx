@@ -11,7 +11,7 @@ export default async function HalamanProfil() {
   const [supabase, user] = await Promise.all([serverSupabase(), ambilUserCached()]);
   const { data: profil } = await supabase
     .from("profiles")
-    .select("nama, nip, jabatan, unit_kerja, instansi, folder_drive_utama")
+    .select("nama, nip, jabatan, unit_kerja, instansi, folder_drive_utama, portal_bawaan")
     .eq("id", user?.id ?? "")
     .maybeSingle();
 
@@ -34,6 +34,7 @@ export default async function HalamanProfil() {
             jabatan: profil?.jabatan ?? null,
             unit_kerja: profil?.unit_kerja ?? null,
             instansi: profil?.instansi ?? null,
+            portal_bawaan: profil?.portal_bawaan === "bkn" ? "bkn" : profil?.portal_bawaan === "osdm" ? "osdm" : null,
           }}
         />
       </section>

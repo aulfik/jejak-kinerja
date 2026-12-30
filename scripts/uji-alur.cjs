@@ -572,6 +572,268 @@ const DRAF = {
     `anonRa=${anonRa}, anonBd=${anonBd}, idx=${idxCount}`,
   );
 
+  // ---------- Skenario Tahap 2 multi-portal ----------
+  // 1. PATCH /api/pengguna/profil portal_bawaan -> bkn -> osdm
+  const rProfBkn = await app(M.cookie, "/api/pengguna/profil", {
+    method: "PATCH",
+    body: JSON.stringify({ portal_bawaan: "bkn" }),
+  });
+  const dbProfBkn = querySql(`SELECT portal_bawaan FROM public.profiles WHERE id = '${M.user.id}';`);
+  const rProfOsdm = await app(M.cookie, "/api/pengguna/profil", {
+    method: "PATCH",
+    body: JSON.stringify({ portal_bawaan: "osdm" }),
+  });
+  const dbProfOsdm = querySql(`SELECT portal_bawaan FROM public.profiles WHERE id = '${M.user.id}';`);
+  const rProfBad = await app(M.cookie, "/api/pengguna/profil", {
+    method: "PATCH",
+    body: JSON.stringify({ portal_bawaan: "salah" }),
+  });
+  cek(
+    "Tahap 2: PATCH /api/pengguna/profil portal_bawaan (bkn, osdm, tolak invalid)",
+    rProfBkn.status === 200 && dbProfBkn === "bkn" && rProfOsdm.status === 200 && dbProfOsdm === "osdm" && rProfBad.status === 400,
+    `bkn=${rProfBkn.status}/${dbProfBkn}, osdm=${rProfOsdm.status}/${dbProfOsdm}, bad=${rProfBad.status}`,
+  );
+
+  // 2. CRUD /api/rencana-aksi untuk SKP BKN periode B07 + tolak deskripsi > 255
+  const rRaBad = await app(M.cookie, "/api/rencana-aksi", {
+    method: "POST",
+    body: JSON.stringify({
+      rhkId: rhkBkn2?.id,
+      indikatorKunci: "ind-1",
+      periode: "B07",
+      tahun: 2026,
+      deskripsi: "x".repeat(256),
+      target: "1 Laporan",
+    }),
+  });
+  const rRaPost = await app(M.cookie, "/api/rencana-aksi", {
+    method: "POST",
+    body: JSON.stringify({
+      rhkId: rhkBkn2?.id,
+      indikatorKunci: "ind-1",
+      periode: "B07",
+      tahun: 2026,
+      deskripsi: "Menyelesaikan rekap kinerja bulan Juli",
+      target: "1 Rekap",
+    }),
+  });
+  const raBaruId = rRaPost.json?.id;
+  const rRaGet = await app(M.cookie, `/api/rencana-aksi?rhkId=${rhkBkn2?.id}&periode=B07&tahun=2026`);
+  const rRaPatch = await app(M.cookie, "/api/rencana-aksi", {
+    method: "PATCH",
+    body: JSON.stringify({ id: raBaruId, target: "2 Rekap" }),
+  });
+  const rRaDel = await app(M.cookie, `/api/rencana-aksi?id=${raBaruId}`, { method: "DELETE" });
+  cek(
+    "Tahap 2: CRUD /api/rencana-aksi (B07) dan tolak deskripsi > 255",
+    rRaBad.status === 400 &&
+      rRaPost.status === 200 &&
+      rRaGet.status === 200 &&
+      (rRaGet.json?.items?.length ?? 0) >= 2 &&
+      rRaPatch.status === 200 &&
+      rRaPatch.json?.item?.target === "2 Rekap" &&
+      rRaDel.status === 200,
+    `bad=${rRaBad.status}, post=${rRaPost.status}, get=${rRaGet.status}, patch=${rRaPatch.status}, del=${rRaDel.status}`,
+  );
+
+  // 3. CRUD /api/bukti-dukung (normalisasi URL tanpa skema -> https://...) + tolak URL invalid
+  const rBdBad = await app(M.cookie, "/api/bukti-dukung", {
+    method: "POST",
+    body: JSON.stringify({
+      rhkId: rhkBkn2?.id,
+      indikatorKunci: "ind-1",
+      periode: "B07",
+      tahun: 2026,
+      nama: "Bukti Jahat",
+      url: "javascript:alert(1)",
+    }),
+  });
+  const rBdPost = await app(M.cookie, "/api/bukti-dukung", {
+    method: "POST",
+    body: JSON.stringify({
+      rhkId: rhkBkn2?.id,
+      indikatorKunci: "ind-1",
+      periode: "B07",
+      tahun: 2026,
+      nama: "Rekap Juli Normalisasi",
+      url: "drive.google.com/file/d/uji-normalisasi",
+    }),
+  });
+  const bdBaruId = rBdPost.json?.id;
+  const rBdGet = await app(M.cookie, `/api/bukti-dukung?rhkId=${rhkBkn2?.id}&periode=B07&tahun=2026`);
+  const rBdPatch = await app(M.cookie, "/api/bukti-dukung", {
+    method: "PATCH",
+    body: JSON.stringify({ id: bdBaruId, nama: "Rekap Juli Revisi" }),
+  });
+  const rBdDel = await app(M.cookie, `/api/bukti-dukung?id=${bdBaruId}`, { method: "DELETE" });
+  cek(
+    "Tahap 2: CRUD /api/bukti-dukung + normalisasi URL https:// + tolak URL invalid",
+    rBdBad.status === 400 &&
+      rBdPost.status === 200 &&
+      rBdPost.json?.item?.url === "https://drive.google.com/file/d/uji-normalisasi" &&
+      rBdGet.status === 200 &&
+      (rBdGet.json?.items?.length ?? 0) >= 2 &&
+      rBdPatch.status === 200 &&
+      rBdPatch.json?.item?.nama === "Rekap Juli Revisi" &&
+      rBdDel.status === 200,
+    `bad=${rBdBad.status}, post=${rBdPost.status}, url=${rBdPost.json?.item?.url}, del=${rBdDel.status}`,
+  );
+
+  // 4. POST /api/realisasi/simpan B07 + indikatorKunci + tolak > 45 karakter untuk BKN
+  const rSimpanBknOk = await app(M.cookie, "/api/realisasi/simpan", {
+    method: "POST",
+    body: JSON.stringify({
+      rhkId: rhkBkn2?.id,
+      indikatorKunci: "ind-1",
+      periode: "B07",
+      tahun: 2026,
+      teks: "14 laporan bulanan",
+      sumberData: "SIMPEG dan rekap presensi",
+    }),
+  });
+  const rSimpanBknPanjang = await app(M.cookie, "/api/realisasi/simpan", {
+    method: "POST",
+    body: JSON.stringify({
+      rhkId: rhkBkn2?.id,
+      indikatorKunci: "ind-1",
+      periode: "B07",
+      tahun: 2026,
+      teks: "x".repeat(46),
+      sumberData: "SIMPEG",
+    }),
+  });
+  cek(
+    "Tahap 2: POST /api/realisasi/simpan B07 + indikatorKunci + tolak > 45 karakter BKN",
+    rSimpanBknOk.status === 200 && rSimpanBknPanjang.status === 400,
+    `ok=${rSimpanBknOk.status}, panjang=${rSimpanBknPanjang.status}`,
+  );
+
+  // Siapkan token ekstensi + status pernahBeli untuk akun M
+  querySql(`INSERT INTO public.kredit_mutasi (user_id, jenis, jumlah, keterangan) VALUES ('${M.user.id}', 'beli', 2000, 'Uji Tahap 2');`);
+  const tokenM = (await M.sb.auth.getSession()).data.session?.access_token ?? "";
+  const extFetch = async (urlPath, init = {}) => {
+    const res = await fetch(APP + urlPath, {
+      ...init,
+      headers: {
+        Authorization: `Bearer ${tokenM}`,
+        "Content-Type": "application/json",
+        ...(init.headers || {}),
+      },
+    });
+    const json = await res.json().catch(() => null);
+    return { status: res.status, json };
+  };
+
+  // 5. GET /api/ekstensi/data?rencanaId=<bkn>&periode=B07
+  const rExtData = await extFetch(`/api/ekstensi/data?rencanaId=${bkn2?.id}&periode=B07`);
+  cek(
+    "Tahap 2: GET /api/ekstensi/data mengembalikan daftarRencana, rencanaAksi, buktiDukung, sumberData, indikatorKunci",
+    rExtData.status === 200 &&
+      Array.isArray(rExtData.json?.daftarRencana) &&
+      rExtData.json.daftarRencana.length >= 2 &&
+      Array.isArray(rExtData.json?.rencanaAksi) &&
+      rExtData.json.rencanaAksi.length >= 1 &&
+      Array.isArray(rExtData.json?.buktiDukung) &&
+      rExtData.json.buktiDukung.length >= 1 &&
+      rExtData.json?.realisasi?.[0]?.indikatorKunci === "ind-1" &&
+      rExtData.json?.realisasi?.[0]?.sumberData === "SIMPEG dan rekap presensi",
+    `status=${rExtData.status}, ren=${rExtData.json?.daftarRencana?.length}, ra=${rExtData.json?.rencanaAksi?.length}, bd=${rExtData.json?.buktiDukung?.length}`,
+  );
+
+  // 6. POST /api/ekstensi/tandai untuk rencana_aksi, bukti_dukung, dan legacy logId
+  const rTandaiRa = await extFetch("/api/ekstensi/tandai", {
+    method: "POST",
+    body: JSON.stringify({ jenis: "rencana_aksi", id: raRow?.id, sudah: true }),
+  });
+  const rTandaiBd = await extFetch("/api/ekstensi/tandai", {
+    method: "POST",
+    body: JSON.stringify({ jenis: "bukti_dukung", id: bdRow?.id, sudah: true }),
+  });
+  const rTandaiLog = await extFetch("/api/ekstensi/tandai", {
+    method: "POST",
+    body: JSON.stringify({ logId: rLogBkn.json?.id, sudah: true }),
+  });
+  cek(
+    "Tahap 2: POST /api/ekstensi/tandai mendukung rencana_aksi, bukti_dukung, dan log legacy",
+    rTandaiRa.status === 200 &&
+      !!rTandaiRa.json?.diinputPortalAt &&
+      rTandaiBd.status === 200 &&
+      !!rTandaiBd.json?.diinputPortalAt &&
+      rTandaiLog.status === 200 &&
+      !!rTandaiLog.json?.diinputPortalAt,
+    `ra=${rTandaiRa.status}, bd=${rTandaiBd.status}, log=${rTandaiLog.status}`,
+  );
+
+  // 7. POST /api/ekstensi/impor/rencana-aksi dan bukti-dukung + deduplikasi eksternal_id
+  const raEksId = `ra-eks-${stamp}`;
+  const bdEksId = `bd-eks-${stamp}`;
+  const rImpRa1 = await extFetch("/api/ekstensi/impor/rencana-aksi", {
+    method: "POST",
+    body: JSON.stringify({
+      tahun: 2026,
+      periode: "B07",
+      items: [{ rhkId: rhkBkn2?.id, indikatorKunci: "ind-1", deskripsi: "Sinkron awal BKN", target: "1 Dok", eksternalId: raEksId }],
+    }),
+  });
+  const rImpRa2 = await extFetch("/api/ekstensi/impor/rencana-aksi", {
+    method: "POST",
+    body: JSON.stringify({
+      tahun: 2026,
+      periode: "B07",
+      items: [{ rhkId: rhkBkn2?.id, indikatorKunci: "ind-1", deskripsi: "Sinkron ulang BKN", target: "2 Dok", eksternalId: raEksId }],
+    }),
+  });
+  const rImpBd1 = await extFetch("/api/ekstensi/impor/bukti-dukung", {
+    method: "POST",
+    body: JSON.stringify({
+      tahun: 2026,
+      periode: "B07",
+      items: [{ rhkId: rhkBkn2?.id, indikatorKunci: "ind-1", nama: "Bukti awal BKN", url: "drive.google.com/file/d/sinkron-1", eksternalId: bdEksId }],
+    }),
+  });
+  const rImpBd2 = await extFetch("/api/ekstensi/impor/bukti-dukung", {
+    method: "POST",
+    body: JSON.stringify({
+      tahun: 2026,
+      periode: "B07",
+      items: [{ rhkId: rhkBkn2?.id, indikatorKunci: "ind-1", nama: "Bukti ulang BKN", url: "drive.google.com/file/d/sinkron-1", eksternalId: bdEksId }],
+    }),
+  });
+  cek(
+    "Tahap 2: impor ekstensi rencana-aksi & bukti-dukung terdeduplikasi eksternal_id",
+    rImpRa1.status === 200 &&
+      rImpRa1.json?.ditambahkan === 1 &&
+      rImpRa2.status === 200 &&
+      rImpRa2.json?.diperbarui === 1 &&
+      rImpRa2.json?.ditambahkan === 0 &&
+      rImpBd1.status === 200 &&
+      rImpBd1.json?.ditambahkan === 1 &&
+      rImpBd2.status === 200 &&
+      rImpBd2.json?.diperbarui === 1 &&
+      rImpBd2.json?.ditambahkan === 0,
+    `ra1=${JSON.stringify(rImpRa1.json)}, ra2=${JSON.stringify(rImpRa2.json)}, bd1=${JSON.stringify(rImpBd1.json)}, bd2=${JSON.stringify(rImpBd2.json)}`,
+  );
+
+  // 8. Semua halaman utama mengembalikan 200 untuk SKP OSDM maupun BKN
+  const halamanChecks = [];
+  for (const p of [
+    `/rencana?rencana=${bkn2?.id}`,
+    `/realisasi?rencana=${bkn2?.id}&periode=B07`,
+    `/log?rencana=${bkn2?.id}`,
+    `/pengaturan`,
+    `/catat?rencana=${bkn2?.id}`,
+    `/rencana?rencana=${bkn1?.id}`,
+    `/realisasi?rencana=${bkn1?.id}&periode=TW2`,
+  ]) {
+    const res = await app(M.cookie, p);
+    halamanChecks.push([p, res.status]);
+  }
+  cek(
+    "Tahap 2: halaman /rencana, /realisasi, /log, /pengaturan, /catat mengembalikan 200 (OSDM & BKN)",
+    halamanChecks.every(([, s]) => s === 200),
+    halamanChecks.map(([p, s]) => `${p}=${s}`).join(", "),
+  );
+
   // Bersihkan akun uji multi-portal agar tidak meninggalkan sisa
   await app(M.cookie, "/api/pengguna/hapus", { method: "POST", body: JSON.stringify({ konfirmasi: "HAPUS" }) });
 

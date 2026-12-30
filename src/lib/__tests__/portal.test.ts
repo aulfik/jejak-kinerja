@@ -157,4 +157,23 @@ describe("periksaFormatBkn", () => {
     });
     expect(kualitatif.sesuai).toBe(true);
   });
+
+  it("menandai baris baru pada realisasi serta batas 255 pada sumberData dan rencanaAksi", () => {
+    const barisBaru = periksaFormatBkn({
+      realisasi: "10 laporan\nbulanan",
+    });
+    expect(barisBaru.peringatan.some((p) => p.bidang === "Realisasi" && p.kode === "format_tidak_sesuai")).toBe(true);
+
+    const sumberPanjang = periksaFormatBkn({
+      sumberData: "s".repeat(256),
+    });
+    expect(sumberPanjang.jumlahKritis).toBe(1);
+    expect(sumberPanjang.peringatan[0].bidang).toBe("Sumber Data");
+
+    const raPanjang = periksaFormatBkn({
+      rencanaAksi: "r".repeat(256),
+    });
+    expect(raPanjang.jumlahKritis).toBe(1);
+    expect(raPanjang.peringatan[0].bidang).toBe("Rencana Aksi");
+  });
 });

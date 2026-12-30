@@ -347,15 +347,15 @@ export async function POST(request: Request) {
     const awalRentang = minggu.mulai < bulan.mulai ? minggu.mulai : bulan.mulai;
     const akhirRentang = minggu.akhir > bulan.akhir ? minggu.akhir : bulan.akhir;
 
-    const [{ data: rencana }, { data: logs }, libur] = await Promise.all([
+    const [{ data: rencanaRows }, { data: logs }, libur] = await Promise.all([
       supabase
         .from("rencana_skp")
-        .select("periode")
+        .select("periode:dokumen->>periode, label_periode")
         .eq("user_id", userId)
         .eq("tahun", tahunIni)
         .eq("status", "aktif")
-        .limit(1)
-        .maybeSingle(),
+        .order("created_at", { ascending: false })
+        .limit(1),
       supabase
         .from("logs")
         .select("tanggal, is_holiday")
@@ -364,8 +364,9 @@ export async function POST(request: Request) {
         .lte("tanggal", hariIni),
       ambilHariLiburRentang(supabase, awalRentang, akhirRentang),
     ]);
+    const rencana = (rencanaRows as { periode?: string | null; label_periode?: string | null }[] | null)?.[0] ?? null;
 
-    const mulaiPeriode = mulaiPeriodeRencana((rencana as { periode?: string | null } | null)?.periode, tahunIni);
+    const mulaiPeriode = mulaiPeriodeRencana(rencana?.periode ?? rencana?.label_periode, tahunIni);
     const daftarLog = (logs ?? []) as LogKalender[];
     const ringkasMinggu = ringkasHariKerjaMingguIni({
       hariIni,
@@ -462,7 +463,7 @@ export async function POST(request: Request) {
   }
 
   if (perintah.jenis === "status") {
-    const [{ data: kredit }, { data: rencana }] = await Promise.all([
+    const [{ data: kredit }, { data: rencanaRows }] = await Promise.all([
       supabase.rpc("telegram_ringkas_kredit", { p_user: userId }),
       supabase
         .from("rencana_skp")
@@ -470,9 +471,10 @@ export async function POST(request: Request) {
         .eq("user_id", userId)
         .eq("status", "aktif")
         .order("tahun", { ascending: false })
-        .limit(1)
-        .maybeSingle(),
+        .order("created_at", { ascending: false })
+        .limit(1),
     ]);
+    const rencana = (rencanaRows as { tahun: number; rhk?: unknown[] }[] | null)?.[0] ?? null;
     const saldo = Number((kredit as { saldo?: number } | null)?.saldo ?? 0);
     const ditahan = Number((kredit as { ditahan?: number } | null)?.ditahan ?? 0);
     const tersedia = Math.max(0, saldo - ditahan);

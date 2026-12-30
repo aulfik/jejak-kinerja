@@ -214,11 +214,16 @@ describe("GET /api/ekstensi/data", () => {
     expect(logGte).toContain("2026-01-01");
     expect(json.realisasi).toEqual([
       {
+        id: null,
         rhkId: "rhk-1",
         rhkCode: "U-1",
+        indikatorKunci: "",
         title: "Perkuliahan RPS",
         teks: "Realisasi akhir tahun 2026 lengkap.",
+        sumberData: null,
+        umpanBalikAtasan: null,
         tautanBukti: null,
+        diinputPortalAt: null,
       },
     ]);
   });

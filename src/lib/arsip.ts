@@ -1,5 +1,5 @@
 // Utilitas murni untuk merangkum dan menyiapkan arsip & laporan tahunan SKP (PDF/JSON).
-import { hariIniJakarta, triwulanDari, type Periode } from "@/lib/periode";
+import { hariIniJakarta, PERIODE_BULANAN, triwulanDari, type Periode, type PeriodeSemua } from "@/lib/periode";
 
 export type ArsipProfil = {
   nama: string | null;
@@ -47,8 +47,10 @@ export type ArsipLog = {
 
 export type ArsipRealisasi = {
   rhk_id: string;
-  periode: Periode;
+  indikator_kunci?: string;
+  periode: PeriodeSemua;
   teks: string;
+  sumber_data?: string | null;
   updated_at?: string | null;
 };
 
@@ -69,7 +71,7 @@ export type RingkasanRhkArsip = {
   jumlahLog: number;
   totalKuantitas: number;
   perTw: TwBreakdownRhk;
-  realisasiTerakhir: { periode: Periode; teks: string } | null;
+  realisasiTerakhir: { periode: PeriodeSemua; teks: string } | null;
 };
 
 export type RingkasanArsipTahunan = {
@@ -83,7 +85,15 @@ export type RingkasanArsipTahunan = {
   perRhk: RingkasanRhkArsip[];
 };
 
-const URUTAN_PERIODE_TERAKHIR: Periode[] = ["Tahunan", "TW4", "TW3", "TW2", "TW1"];
+const URUTAN_PERIODE_TERAKHIR: PeriodeSemua[] = [
+  "Final",
+  "Tahunan",
+  "TW4",
+  "TW3",
+  "TW2",
+  "TW1",
+  ...[...PERIODE_BULANAN].reverse(),
+];
 
 /** Ubah karakter Unicode umum menjadi padanan ASCII agar aman untuk font standar PDF (WinAnsi). */
 export function bersihkanTeksPdf(teks: string): string {
@@ -140,7 +150,7 @@ export function susunRingkasanArsip(
     }
 
     const rReal = realisasiIsi.filter((x) => x.rhk_id === r.id);
-    let realisasiTerakhir: { periode: Periode; teks: string } | null = null;
+    let realisasiTerakhir: { periode: PeriodeSemua; teks: string } | null = null;
     for (const p of URUTAN_PERIODE_TERAKHIR) {
       const cocok = rReal.find((x) => x.periode === p);
       if (cocok) {
@@ -181,7 +191,15 @@ export function susunMarkdownRealisasi(data: DataArsipTahunan): string {
     "",
   ];
 
-  const urutanPeriode: Periode[] = ["TW1", "TW2", "TW3", "TW4", "Tahunan"];
+  const urutanPeriode: PeriodeSemua[] = [
+    ...PERIODE_BULANAN,
+    "TW1",
+    "TW2",
+    "TW3",
+    "TW4",
+    "Tahunan",
+    "Final",
+  ];
   for (const r of data.rhk) {
     const daftar = data.realisasi
       .filter((x) => x.rhk_id === r.id && x.teks.trim().length > 0)

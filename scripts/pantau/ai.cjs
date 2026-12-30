@@ -27,6 +27,7 @@ const FITUR = {
   revisi_realisasi: ["revisi-realisasi", "SYSTEM_REVISI_REALISASI", "SkemaRevisiRealisasi", "revisi", "realisasi"],
   petakan_log: ["petakan-log", "SYSTEM_PETAKAN_LOG", "SkemaPetakanLog", "revisi", "log"],
   impor_log: ["impor-log", "SYSTEM_IMPOR_LOG", "SkemaImporLog", "revisi", "log"],
+  rencana_aksi: ["rencana-aksi", "SYSTEM_RENCANA_AKSI", "SkemaDrafRencanaAksi", "rencana-aksi", "rencana_aksi"],
 };
 const fiturDariSkill = (skill) => Object.keys(FITUR).find((f) => FITUR[f][0] === skill);
 
@@ -38,7 +39,7 @@ async function muatModul() {
   });
   const klien = await jiti.import(path.join(REPO, "src/lib/ai/klien.ts"));
   const m = {};
-  for (const nama of ["log", "realisasi", "impor", "revisi"]) m[nama] = await jiti.import(path.join(REPO, `src/lib/ai/${nama}.ts`));
+  for (const nama of ["log", "realisasi", "impor", "revisi", "rencana-aksi"]) m[nama] = await jiti.import(path.join(REPO, `src/lib/ai/${nama}.ts`));
   const PROMPT = {};
   for (const [f, [, sys, skema, modul, dasar]] of Object.entries(FITUR)) PROMPT[f] = [m[modul][sys], m[modul][skema], dasar];
   return { klien, PROMPT };

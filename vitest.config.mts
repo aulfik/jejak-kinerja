@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [react()],
   test: {
     environment: "node",
-    exclude: ["node_modules/**", ".next/**", ".next-uji/**", ".agents/**", "e2e/**"],
+    exclude: ["node_modules/**", ".next/**", ".next-uji/**", ".agents/**", "e2e/**", "blog/**"],
   },
   resolve: {
     alias: {

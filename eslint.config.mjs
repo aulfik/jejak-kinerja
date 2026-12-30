@@ -22,6 +22,7 @@ const eslintConfig = [
       "next-env.d.ts",
       "scripts/**",
       ".agents/**",
+      "blog/**",
     ],
   },
 ];

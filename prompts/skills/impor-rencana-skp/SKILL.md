@@ -10,16 +10,26 @@ Anda membantu dosen ASN memasukkan Rencana SKP yang sudah disetujui atasan ke ap
 Ubah dokumen menjadi data terstruktur sebagai DRAF yang nanti diperiksa pengguna.
 
 Langkah:
-1. Kenali dokumen. Bila masukan bukan Rencana SKP, isi dokumenDikenali = false dan biarkan daftar kosong.
-   Satu berkas bisa memuat Rencana SKP beserta dokumen evaluasi; batasnya kop dokumen dan footer "Hal. n"
-   yang kembali ke 1. Yang diimpor hanya Rencana SKP dan lampirannya; sebut dokumen lain di dokumenLain.
-   Realisasi, umpan balik, rating, dan predikat di dokumen evaluasi tidak dibawa.
-2. Ekstrak per bagian: kop (pendekatan, periode, instansi), identitas pegawai dan pejabat penilai, setiap RHK
-   Utama dan Tambahan beserta nomornya, penugasanDari (dipisah dari akhiran "(Penugasan dari …)"; title tetap
-   utuh), butir indikator, perilaku kerja, dan lampiran. Buang footer berulang dan gabungkan baris terpotong.
-3. Strukturkan setiap indikator: aspek, target (operator, nilai, satuan, per, catatan), atau jenisBukti bila
-   indikator berupa daftar dokumen (aspek [], target null). Kalimat target yang tidak bisa dihitung → target
-   null dan tambahkan peringatan.
+1. Kenali dokumen dan portal asalnya. Bila masukan bukan Rencana SKP, isi dokumenDikenali = false dan biarkan
+   daftar kosong.
+   - Ciri cetak PDF e-Kinerja BKN (`portal = "bkn"`): kolom/judul `RENCANA HASIL KERJA PIMPINAN YANG DIINTERVENSI`,
+     `ASPEK`, `INDIKATOR KINERJA INDIVIDU`, `TARGET TAHUNAN`, `MODEL SKP: JAJF`, atau
+     `PERIODE PENILAIAN: ... SD ... TAHUN YYYY`.
+   - Ciri e-SKP OSDM (`portal = "osdm"`): format SKP Kemdiktisaintek / e-SKP OSDM; bila tidak pasti, isi `null`.
+   - Satu berkas bisa memuat Rencana SKP beserta dokumen evaluasi; batasnya kop dokumen dan footer "Hal. n"
+     yang kembali ke 1. Yang diimpor hanya Rencana SKP dan lampirannya; sebut dokumen lain di dokumenLain.
+     Realisasi, umpan balik, rating, dan predikat di dokumen evaluasi tidak dibawa.
+   - Kenali istilah `Eviden` dan `Bukti Dukung` sebagai sinonim.
+2. Ekstrak per bagian: kop (pendekatan `Kuantitatif`/`Kualitatif`, periode teks, `periodeMulai`/`periodeAkhir`
+   format YYYY-MM-DD bila tertulis, instansi), identitas pegawai dan pejabat penilai, setiap RHK Utama dan
+   Tambahan beserta nomornya, `rhkPimpinan` (dari kolom RHK Pimpinan yang Diintervensi pada format BKN, `null`
+   bila tidak ada), `penugasanDari` (dipisah dari akhiran "(Penugasan dari …)"; title tetap utuh), butir
+   indikator, perilaku kerja, dan lampiran. Buang footer berulang dan gabungkan baris terpotong.
+3. Strukturkan setiap indikator: aspek, `target` (operator, nilai, satuan, per, catatan), `targetTeks` (teks
+   target apa adanya bila tertulis), `perspektif` (opsional pada SKP Kuantitatif; biarkan `null` bersama
+   `targetTeks` pada SKP Kualitatif sesuai Buku Panduan BKN Bab 3.2), atau `jenisBukti` bila indikator berupa
+   daftar dokumen (`aspek []`, `target null`). Kalimat target yang tidak bisa dihitung → `target null` dan
+   tambahkan peringatan.
 4. Turunkan pelengkap:
    - shortTitle ≤ 60 karakter dari teks RHK (boleh membetulkan salah ketik dan memakai "&"). Bila judul berupa
      IKU organisasi atau dua RHK berteks sama, ambil dari pokok indikatornya.

@@ -11,10 +11,13 @@ const IndikatorTerstrukturPortal = z.object({
   teks: z.string().trim().min(1).max(1000),
   aspek: z.array(Aspek).min(1).max(4).optional().default(["kuantitas"]),
   targetTeks: z.string().trim().max(300).nullable().optional().default(null),
+  perspektif: z.string().trim().max(100).nullable().optional().default(null),
+  eksternalIndikatorId: z.string().trim().max(64).nullable().optional().default(null),
 });
 
 const RhkPortal = z.object({
   rhkId: z.string().uuid().nullable().optional(),
+  eksternalRhkId: z.string().trim().max(64).nullable().optional().default(null),
   code: z.string().trim().regex(/^[UT]-\d{1,3}$/),
   jenis: z.enum(["Utama", "Tambahan"]),
   title: z.string().trim().min(3).max(1000),
@@ -51,6 +54,12 @@ const KunciMetadata = z.enum(["pegawai", "pejabatPenilai", "perilaku", "lampiran
 const Masukan = z
   .object({
     tahun: z.number().int().min(2020).max(2100),
+    portal: z.enum(["osdm", "bkn"]).optional().default("osdm"),
+    rencanaId: z.string().uuid().nullable().optional(),
+    eksternalSkpId: z.string().trim().max(64).nullable().optional().default(null),
+    periodeMulai: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional().default(null),
+    periodeAkhir: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional().default(null),
+    periodeEvaluasi: z.enum(["bulanan", "triwulanan"]).nullable().optional(),
     mode: z.enum(["ganti", "gabung", "sinkron"]).optional().default("ganti"),
     periode: z.string().trim().max(120).nullable().optional().default(null),
     pendekatan: z.enum(["Kualitatif", "Kuantitatif"]).optional().default("Kualitatif"),
@@ -147,19 +156,63 @@ function konversiIndikator(r: RhkInput, catatanBawaan: string): DrafRencana["rhk
   if (r.indikatorTerstruktur?.length) {
     return r.indikatorTerstruktur.map((ind) => ({
       teks: ind.teks,
-      aspek: ind.aspek.length ? ind.aspek : ["kuantitas"],
+      aspek: (ind.aspek.length ? ind.aspek : ["kuantitas"]) as ("kuantitas" | "kualitas" | "waktu" | "biaya")[],
       target: null,
       jenisBukti: [],
       catatan: ind.targetTeks ? `Target: ${ind.targetTeks}` : catatanBawaan,
+      ...(ind.targetTeks ? { targetTeks: ind.targetTeks } : {}),
+      ...(ind.perspektif ? { perspektif: ind.perspektif } : {}),
+      ...(ind.eksternalIndikatorId ? { eksternalId: ind.eksternalIndikatorId } : {}),
     }));
   }
   return r.indikator.map((teks) => ({
     teks,
-    aspek: ["kuantitas"],
+    aspek: ["kuantitas"] as ("kuantitas" | "kualitas" | "waktu" | "biaya")[],
     target: null,
     jenisBukti: [],
     catatan: catatanBawaan,
   }));
+}
+
+async function cariRencanaTargetEkstensi(
+  supabase: Parameters<typeof simpanRencanaDariDraf>[0],
+  opsi: {
+    rencanaId?: string | null;
+    tahun: number;
+    portal: "osdm" | "bkn";
+    eksternalSkpId?: string | null;
+  },
+): Promise<{ id: string; dokumen: unknown } | null> {
+  if (opsi.rencanaId) {
+    const { data } = await supabase
+      .from("rencana_skp")
+      .select("id, dokumen")
+      .eq("id", opsi.rencanaId)
+      .eq("status", "aktif")
+      .limit(1);
+    const row = (data as { id: string; dokumen: unknown }[] | null)?.[0];
+    if (row) return row;
+  }
+  if (opsi.eksternalSkpId) {
+    const { data } = await supabase
+      .from("rencana_skp")
+      .select("id, dokumen")
+      .eq("portal", opsi.portal)
+      .eq("eksternal_id", opsi.eksternalSkpId)
+      .eq("status", "aktif")
+      .limit(1);
+    const row = (data as { id: string; dokumen: unknown }[] | null)?.[0];
+    if (row) return row;
+  }
+  const { data } = await supabase
+    .from("rencana_skp")
+    .select("id, dokumen")
+    .eq("tahun", opsi.tahun)
+    .eq("portal", opsi.portal)
+    .eq("status", "aktif")
+    .order("created_at", { ascending: false })
+    .limit(1);
+  return (data as { id: string; dokumen: unknown }[] | null)?.[0] ?? null;
 }
 
 function teksIndikator(r: RhkInput): string[] {
@@ -192,15 +245,33 @@ export async function POST(request: Request) {
     const isu = hasil.error.issues[0];
     return NextResponse.json({ galat: `Data RHK portal tidak valid (${isu?.path.join(".")}: ${isu?.message}).` }, { status: 400 });
   }
-  const { tahun, mode, periode, pendekatan, pegawai, pejabatPenilai, perilaku, lampiran, perbaruiMetadata, rhk } = hasil.data;
+  const {
+    tahun,
+    portal,
+    rencanaId,
+    eksternalSkpId,
+    periodeMulai,
+    periodeAkhir,
+    periodeEvaluasi,
+    mode,
+    periode,
+    pendekatan,
+    pegawai,
+    pejabatPenilai,
+    perilaku,
+    lampiran,
+    perbaruiMetadata,
+    rhk,
+  } = hasil.data;
+  const labelPortal = portal === "bkn" ? "e-Kinerja BKN" : "portal OSDM";
 
   if (mode === "sinkron") {
-    const { data: rencanaAktif } = await auth.supabase
-      .from("rencana_skp")
-      .select("id, dokumen")
-      .eq("tahun", tahun)
-      .eq("status", "aktif")
-      .maybeSingle();
+    const rencanaAktif = await cariRencanaTargetEkstensi(auth.supabase, {
+      rencanaId,
+      tahun,
+      portal,
+      eksternalSkpId,
+    });
 
     if (rencanaAktif?.id) {
       const { data: rhkAdaRaw, error: errBaca } = await auth.supabase
@@ -251,7 +322,7 @@ export async function POST(request: Request) {
             rhkAda.filter((x) => !x.id || !dipakai.has(x.id)),
           );
         const daftarIndikator = teksIndikator(r);
-        const indikatorTerstruktur = konversiIndikator(r, "Disinkronkan dari portal OSDM");
+        const indikatorTerstruktur = konversiIndikator(r, `Disinkronkan dari ${labelPortal}`);
         const targetDeskripsi =
           r.targetDeskripsi ||
           (r.indikatorTerstruktur ?? [])
@@ -268,6 +339,8 @@ export async function POST(request: Request) {
               title: r.title,
               short_title: pendekRhk(r),
               penugasan_dari: r.penugasanDari,
+              ...(r.rhkPimpinan !== undefined ? { rhk_pimpinan: r.rhkPimpinan } : {}),
+              ...(r.eksternalRhkId ? { eksternal_id: r.eksternalRhkId } : {}),
               indikator: daftarIndikator,
               indikator_terstruktur: indikatorTerstruktur,
               target_deskripsi: targetDeskripsi,
@@ -276,7 +349,7 @@ export async function POST(request: Request) {
 
           if (errUpd) {
             console.error("sinkron RHK gagal", errUpd);
-            return NextResponse.json({ galat: "Gagal memperbarui RHK dari portal OSDM." }, { status: 500 });
+            return NextResponse.json({ galat: `Gagal memperbarui RHK dari ${labelPortal}.` }, { status: 500 });
           }
           diperbarui++;
           continue;
@@ -294,6 +367,8 @@ export async function POST(request: Request) {
           title: r.title,
           short_title: pendekRhk(r),
           penugasan_dari: r.penugasanDari,
+          rhk_pimpinan: r.rhkPimpinan ?? null,
+          eksternal_id: r.eksternalRhkId ?? null,
           indikator: daftarIndikator,
           indikator_terstruktur: indikatorTerstruktur,
           target_deskripsi: targetDeskripsi,
@@ -369,12 +444,12 @@ export async function POST(request: Request) {
   }
 
   if (mode === "gabung") {
-    const { data: rencanaAktif } = await auth.supabase
-      .from("rencana_skp")
-      .select("id")
-      .eq("tahun", tahun)
-      .eq("status", "aktif")
-      .maybeSingle();
+    const rencanaAktif = await cariRencanaTargetEkstensi(auth.supabase, {
+      rencanaId,
+      tahun,
+      portal,
+      eksternalSkpId,
+    });
 
     if (rencanaAktif?.id) {
       const { data: rhkAdaRaw, error: errBaca } = await auth.supabase
@@ -444,7 +519,7 @@ export async function POST(request: Request) {
                 aspek: ["kuantitas"],
                 target: null,
                 jenisBukti: [],
-                catatan: "Dilengkapi dari portal OSDM",
+                catatan: `Dilengkapi dari ${labelPortal}`,
               })),
             ];
             const { error: errUpd } = await auth.supabase
@@ -476,7 +551,7 @@ export async function POST(request: Request) {
           aspek: ["kuantitas"],
           target: null,
           jenisBukti: [],
-          catatan: "Ditambahkan dari portal OSDM",
+          catatan: `Ditambahkan dari ${labelPortal}`,
         }));
         sisip.push({
           user_id: auth.user.id,
@@ -525,20 +600,27 @@ export async function POST(request: Request) {
 
   const draf: DrafRencana = {
     dokumenDikenali: true,
+    portal,
+    eksternalId: eksternalSkpId ?? null,
+    periodeMulai: periodeMulai ?? null,
+    periodeAkhir: periodeAkhir ?? null,
+    labelPeriode: periode ?? null,
     tahun,
     periode: periode || `1 Januari – 31 Desember ${tahun}`,
     pendekatan: pendekatan || "Kuantitatif",
     instansi: null,
     pegawai: bersihkanOrangTanpaNip(pegawai),
     pejabatPenilai: bersihkanOrangTanpaNip(pejabatPenilai),
-    periodeEvaluasi: "triwulanan",
+    periodeEvaluasi: periodeEvaluasi ?? (portal === "bkn" ? "bulanan" : "triwulanan"),
     rhk: rhk.map((r) => ({
       code: r.code,
       jenis: r.jenis,
       title: r.title,
       shortTitle: pendekRhk(r),
       penugasanDari: r.penugasanDari,
-      indikator: konversiIndikator(r, "Diimpor dari portal OSDM"),
+      rhkPimpinan: r.rhkPimpinan ?? null,
+      eksternalId: r.eksternalRhkId ?? null,
+      indikator: konversiIndikator(r, `Diimpor dari ${labelPortal}`),
       targetDeskripsi:
         r.targetDeskripsi ||
         (r.indikatorTerstruktur ?? [])
@@ -557,7 +639,15 @@ export async function POST(request: Request) {
     dokumenLain: [],
   };
 
-  const simpan = await simpanRencanaDariDraf(auth.supabase, auth.user.id, draf);
+  const simpan = await simpanRencanaDariDraf(auth.supabase, auth.user.id, draf, {
+    portal,
+    eksternalId: eksternalSkpId ?? null,
+    periodeMulai: periodeMulai ?? null,
+    periodeAkhir: periodeAkhir ?? null,
+    labelPeriode: periode ?? null,
+    modeSimpan: "revisi",
+    rencanaIdTarget: rencanaId ?? null,
+  });
   if (!simpan.ok) return NextResponse.json({ galat: simpan.galat }, { status: simpan.status });
   return NextResponse.json({
     id: simpan.id,

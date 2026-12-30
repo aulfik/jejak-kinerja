@@ -7,7 +7,8 @@ import { konteksPengguna } from "@/lib/konteks-pengguna";
 import { siapkanKreditAtauTolak } from "@/lib/kredit-server";
 import { konteksTahun } from "@/lib/tahun-server";
 import { ambilRencanaAktif } from "@/lib/data";
-import { hariIniJakarta, PERIODE, periodeBerjalan, rentangPeriode } from "@/lib/periode";
+import { hariIniJakarta, PERIODE, PERIODE_SEMUA, periodeBerjalan, rentangPeriode } from "@/lib/periode";
+import { BATAS_KARAKTER_PORTAL_BKN } from "@/lib/portal";
 import { periksaNarasiRealisasi, rapikanItem } from "@/lib/narasi";
 import { siapkanKonteksRealisasi } from "@/lib/realisasi-konteks";
 import { riwayatKeTeks, SkemaRiwayat } from "@/lib/chat-revisi";
@@ -17,11 +18,12 @@ import { ambilSlotRateLimit, BATAS_AI_PENGGUNA } from "@/lib/rate-limit";
 export const maxDuration = 300;
 
 const Masukan = z.object({
-  periode: z.enum(PERIODE),
+  periode: z.enum(PERIODE_SEMUA),
   /** Tahun SKP yang dibuka di halaman; tanpa ini dipakai tahun terpilih (cookie). */
   tahun: z.number().int().min(2000).max(2100).optional(),
   rencanaId: z.string().uuid().optional(),
   rhkCode: z.string(),
+  indikatorKunci: z.string().trim().max(120).optional().default(""),
   narasi: z.string().max(10000),
   pesan: z.string().trim().min(1).max(4000),
   riwayat: SkemaRiwayat,
@@ -39,7 +41,7 @@ export async function POST(request: Request) {
   if (!masukan.success) {
     return NextResponse.json({ galat: "Pesan kosong atau data tidak valid." }, { status: 400 });
   }
-  const { periode, rhkCode, narasi, pesan, riwayat, rencanaId: rencanaIdBody } = masukan.data;
+  const { periode, rhkCode, indikatorKunci, narasi, pesan, riwayat, rencanaId: rencanaIdBody } = masukan.data;
 
   const ctx = await konteksTahun();
   const tahunDipakai = masukan.data.tahun ?? ctx.tahun;
@@ -51,6 +53,13 @@ export async function POST(request: Request) {
     rencanaIdDipakai ? { rencanaId: rencanaIdDipakai } : undefined,
   );
   if (!rencana) return NextResponse.json({ galat: "Belum ada Rencana SKP." }, { status: 400 });
+  const isBkn = rencana.portal === "bkn";
+  if (!isBkn && !(PERIODE as readonly string[]).includes(periode)) {
+    return NextResponse.json(
+      { galat: "Periode ini hanya berlaku untuk Rencana SKP e-Kinerja BKN." },
+      { status: 400 },
+    );
+  }
   const targetRhk = rencana.rhk.find((r) => r.code === rhkCode);
   if (!targetRhk) return NextResponse.json({ galat: `RHK ${rhkCode} tidak ditemukan.` }, { status: 400 });
 
@@ -64,6 +73,7 @@ export async function POST(request: Request) {
     rencana,
     targetRhk,
     periode,
+    indikatorKunci,
     mulai,
     batasAkhir: berjalan ? hariIni : akhir,
     berjalan,
@@ -110,9 +120,23 @@ export async function POST(request: Request) {
       signal: request.signal,
       kunciAktifTerikat: kredit.kunciAktif,
       periksaLunak: true,
-      periksa: (d) => periksaNarasiRealisasi(d, { rhkCode: targetRhk.code, jumlahLog: bahan.jumlahLog }),
+      periksa: (d) => {
+        const masalahDasar = periksaNarasiRealisasi(d, { rhkCode: targetRhk.code, jumlahLog: bahan.jumlahLog });
+        if (masalahDasar) return masalahDasar;
+        if (isBkn && d.narasi.trim().length > BATAS_KARAKTER_PORTAL_BKN.realisasi) {
+          return `Untuk e-Kinerja BKN, teks realisasi (${d.narasi.trim().length} karakter) wajib maksimal ${BATAS_KARAKTER_PORTAL_BKN.realisasi} karakter.`;
+        }
+        return null;
+      },
     });
-    return NextResponse.json({ item: rapikanItem(item, targetRhk.code), balasan });
+    const rapi = rapikanItem(item, targetRhk.code);
+    if (isBkn && rapi.narasi.trim().length > BATAS_KARAKTER_PORTAL_BKN.realisasi) {
+      rapi.peringatan = [
+        ...rapi.peringatan,
+        `Realisasi (${rapi.narasi.trim().length} karakter) melebihi batas e-Kinerja BKN (${BATAS_KARAKTER_PORTAL_BKN.realisasi} karakter). Ringkas sebelum menyimpan.`,
+      ];
+    }
+    return NextResponse.json({ item: rapi, balasan });
   } catch (e) {
     if (e instanceof GalatDibatalkan || request.signal.aborted) {
       return NextResponse.json({ galat: "Revisi realisasi dibatalkan.", dibatalkan: true }, { status: 499 });

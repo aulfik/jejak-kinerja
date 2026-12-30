@@ -3,7 +3,8 @@ import { GalatAI } from "./klien";
 import type { BlokKonten } from "./konversi";
 import type { DrafRencana } from "./impor";
 import type { DrafLog } from "./log";
-import type { ItemRealisasi } from "./realisasi";
+import type { ItemRealisasi, ItemRealisasiBkn } from "./realisasi";
+import type { DrafRencanaAksi } from "./rencana-aksi";
 
 export function modePalsuDiizinkan(): boolean {
   if (process.env.VERCEL) return false;
@@ -25,6 +26,12 @@ export function drafImporPalsu(): DrafRencana {
   pastikanBukanVercel();
   return {
     dokumenDikenali: true,
+    portal: "osdm",
+    eksternalId: null,
+    periodeMulai: null,
+    periodeAkhir: null,
+    labelPeriode: null,
+    statusPortal: null,
     tahun: 2026,
     periode: "1 Januari - 31 Desember 2026",
     pendekatan: "Kuantitatif",
@@ -51,6 +58,8 @@ export function drafImporPalsu(): DrafRencana {
         title: "Terlaksananya proses belajar mengajar mata kuliah sesuai kurikulum",
         shortTitle: "Pengajaran Mata Kuliah",
         penugasanDari: ["Ketua Jurusan"],
+        rhkPimpinan: null,
+        eksternalId: null,
         indikator: [
           {
             teks: "Jumlah SKS mata kuliah yang diampu per semester",
@@ -58,6 +67,10 @@ export function drafImporPalsu(): DrafRencana {
             target: { operator: "=", nilai: 12, satuan: "SKS", per: "semester", catatan: null },
             jenisBukti: ["SK Pengajaran", "Presensi Kuliah"],
             catatan: "",
+            perspektif: null,
+            targetTeks: null,
+            indikatorKunci: null,
+            eksternalId: null,
           },
         ],
         targetDeskripsi: "12 SKS per semester",
@@ -69,6 +82,8 @@ export function drafImporPalsu(): DrafRencana {
         title: "Terlaksananya penelitian dan publikasi artikel ilmiah pada jurnal nasional terakreditasi",
         shortTitle: "Penelitian dan Publikasi",
         penugasanDari: ["Ketua Jurusan"],
+        rhkPimpinan: null,
+        eksternalId: null,
         indikator: [
           {
             teks: "Jumlah artikel ilmiah yang dipublikasikan pada jurnal nasional",
@@ -76,6 +91,10 @@ export function drafImporPalsu(): DrafRencana {
             target: { operator: "=", nilai: 1, satuan: "Artikel", per: "tahun", catatan: null },
             jenisBukti: ["Artikel Jurnal", "Bukti Submit"],
             catatan: "",
+            perspektif: null,
+            targetTeks: null,
+            indikatorKunci: null,
+            eksternalId: null,
           },
         ],
         targetDeskripsi: "1 Artikel per tahun",
@@ -87,6 +106,8 @@ export function drafImporPalsu(): DrafRencana {
         title: "Terlaksananya pengabdian kepada masyarakat yang bermanfaat bagi mitra",
         shortTitle: "Pengabdian Kepada Masyarakat",
         penugasanDari: ["Ketua Jurusan"],
+        rhkPimpinan: null,
+        eksternalId: null,
         indikator: [
           {
             teks: "Jumlah kegiatan pengabdian masyarakat yang terlaksana",
@@ -94,6 +115,10 @@ export function drafImporPalsu(): DrafRencana {
             target: { operator: "=", nilai: 1, satuan: "Kegiatan", per: "tahun", catatan: null },
             jenisBukti: ["Laporan Pengabdian", "Surat Keterangan Mitra"],
             catatan: "",
+            perspektif: null,
+            targetTeks: null,
+            indikatorKunci: null,
+            eksternalId: null,
           },
         ],
         targetDeskripsi: "1 Kegiatan per tahun",
@@ -105,6 +130,8 @@ export function drafImporPalsu(): DrafRencana {
         title: "Terlaksananya tugas sebagai panitia kegiatan akademik tingkat fakultas",
         shortTitle: "Panitia Akademik Fakultas",
         penugasanDari: ["Dekan"],
+        rhkPimpinan: null,
+        eksternalId: null,
         indikator: [
           {
             teks: "Jumlah kepanitiaan kegiatan akademik yang diikuti",
@@ -112,6 +139,10 @@ export function drafImporPalsu(): DrafRencana {
             target: { operator: "=", nilai: 1, satuan: "SK", per: "tahun", catatan: null },
             jenisBukti: ["SK Kepanitiaan"],
             catatan: "",
+            perspektif: null,
+            targetTeks: null,
+            indikatorKunci: null,
+            eksternalId: null,
           },
         ],
         targetDeskripsi: "1 SK per tahun",
@@ -176,10 +207,28 @@ export function drafLogPalsu(teks: string): DrafLog {
   };
 }
 
-export function itemRealisasiPalsu(teks: string): ItemRealisasi {
+export function itemRealisasiPalsu(teks: string): ItemRealisasi | ItemRealisasiBkn {
   pastikanBukanVercel();
   const kecocokanRhk = teks.match(/code="([^"]+)"/);
   const rhkCode = kecocokanRhk ? kecocokanRhk[1] : "U-1";
+
+  if (/<portal>\s*bkn\s*<\/portal>/i.test(teks)) {
+    const indikatorKunci = ambilTag(teks, "indikator_kunci");
+    const tautanPertama = teks.match(/https?:\/\/[^\s|<>"']+/i)?.[0] ?? null;
+    return {
+      rhkCode,
+      indikatorKunci,
+      realisasi: "1 kegiatan terlaksana",
+      sumberData: "Laporan dan dokumen pendukung log harian",
+      kandidatBuktiDukung: tautanPertama
+        ? [{ nama: "Bukti dukung kegiatan", url: tautanPertama, logId: null }]
+        : [],
+      kondisi: "terisi",
+      jejak: "1 log kegiatan (AI palsu)",
+      peringatan: [],
+      kekurangan: [],
+    };
+  }
 
   return {
     rhkCode,
@@ -188,6 +237,24 @@ export function itemRealisasiPalsu(teks: string): ItemRealisasi {
     jejak: "1 log kegiatan, bukti lengkap",
     peringatan: [],
     kekurangan: [],
+  };
+}
+
+export function rencanaAksiPalsu(teks: string): DrafRencanaAksi {
+  pastikanBukanVercel();
+  const kecocokanRhk = teks.match(/code="([^"]+)"/);
+  const rhkCode = kecocokanRhk ? kecocokanRhk[1] : "U-1";
+  const indikatorKunci = ambilTag(teks, "indikator_kunci");
+  return {
+    rhkCode,
+    butir: [
+      {
+        indikatorKunci,
+        deskripsi: `Melaksanakan tahapan kerja utama untuk ${rhkCode} pada periode ini`,
+        target: "1 Dokumen",
+      },
+    ],
+    peringatan: [],
   };
 }
 
@@ -280,13 +347,22 @@ function imporLogPalsu(teks: string) {
 }
 
 function revisiRealisasiPalsu(teks: string) {
-  const item = itemRealisasiPalsu(teks);
+  const item = itemRealisasiPalsu(teks) as ItemRealisasi;
   const sekarang = ambilTag(teks, "narasi_sekarang");
   return { ...item, narasi: `${sekarang || item.narasi} (diperbarui)`.trim(), balasan: "Narasi sudah saya sesuaikan (AI palsu)." };
 }
 
 export async function buatKeluaranPalsu(
-  fitur: "log" | "impor" | "realisasi" | "revisi_rencana" | "revisi_log" | "revisi_realisasi" | "petakan_log" | "impor_log",
+  fitur:
+    | "log"
+    | "impor"
+    | "realisasi"
+    | "rencana_aksi"
+    | "revisi_rencana"
+    | "revisi_log"
+    | "revisi_realisasi"
+    | "petakan_log"
+    | "impor_log",
   konten: BlokKonten[],
 ): Promise<unknown> {
   pastikanBukanVercel();
@@ -301,6 +377,8 @@ export async function buatKeluaranPalsu(
       return drafLogPalsu(teks);
     case "realisasi":
       return itemRealisasiPalsu(teks);
+    case "rencana_aksi":
+      return rencanaAksiPalsu(teks);
     case "revisi_rencana":
       return revisiRencanaPalsu(teks);
     case "revisi_log":

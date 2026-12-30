@@ -24,6 +24,14 @@ describe("rapikanProfil", () => {
     expect(rapikanProfil({ jabatan: 5 }).ok).toBe(false);
     expect(rapikanProfil(null).ok).toBe(false);
   });
+
+  it("memvalidasi portal_bawaan parsial dan menolak nilai tidak dikenal", () => {
+    expect(rapikanProfil({ portal_bawaan: "bkn" })).toEqual({ ok: true, nilai: { portal_bawaan: "bkn" } });
+    expect(rapikanProfil({ portal_bawaan: "osdm" })).toEqual({ ok: true, nilai: { portal_bawaan: "osdm" } });
+    expect(rapikanProfil({ portal_bawaan: null })).toEqual({ ok: true, nilai: { portal_bawaan: null } });
+    expect(rapikanProfil({ portal_bawaan: "" })).toEqual({ ok: true, nilai: { portal_bawaan: null } });
+    expect(rapikanProfil({ portal_bawaan: "portal_lain" }).ok).toBe(false);
+  });
 });
 
 describe("labelMetodeMasuk", () => {

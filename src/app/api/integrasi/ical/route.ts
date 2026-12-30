@@ -1,13 +1,16 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { buatKontenIcal } from "@/lib/ical";
-import { PERIODE, rentangPeriode, hariIniJakarta, type Periode } from "@/lib/periode";
+import { PERIODE_SEMUA, rentangPeriode, hariIniJakarta, type PeriodeSemua } from "@/lib/periode";
 import { tahunDari } from "@/lib/tahun";
 import { ambilHariLiburRentang } from "@/lib/libur-server";
 import { ambilSemuaHalaman } from "@/lib/paginasi-supabase";
 import type { HariLibur } from "@/lib/kalender";
 
-const PERIODE_TW = PERIODE.filter((p) => p !== "Tahunan") as Exclude<Periode, "Tahunan">[];
+const PERIODE_RENTANG = PERIODE_SEMUA.filter((p) => p !== "Tahunan" && p !== "Final") as Exclude<
+  PeriodeSemua,
+  "Tahunan" | "Final"
+>[];
 
 export async function GET(request: Request) {
   const supabase = await createClient();
@@ -24,8 +27,8 @@ export async function GET(request: Request) {
   }
 
   const periodeParam = q.get("periode") ?? "semua";
-  const tw = PERIODE_TW.find((p) => p === periodeParam) ?? null;
-  if (periodeParam !== "semua" && !tw) {
+  const tw = PERIODE_RENTANG.find((p) => p === periodeParam) ?? null;
+  if (periodeParam !== "semua" && periodeParam !== "Tahunan" && periodeParam !== "Final" && !tw) {
     return NextResponse.json({ galat: "Periode tidak valid." }, { status: 400 });
   }
 

@@ -1,4 +1,5 @@
-import { ambilRencanaAktifCached } from "@/lib/data";
+import { ambilDaftarRencanaTahunCached, ambilRencanaAktifCached } from "@/lib/data";
+import { PemilihRencana } from "@/components/pemilih-rencana";
 import { ambilKredit } from "@/lib/kredit-server";
 import { ambilProfilCached, serverSupabase } from "@/lib/sesi-server";
 import { PERIODE, rentangPeriode, triwulanDari, type Periode } from "@/lib/periode";
@@ -47,7 +48,15 @@ export default async function HalamanLog({
     { tahun, hariIni, rencanaId: rencanaCookie },
     { tw: twParam, tampilan, bulan: bulanParam, tanggal: tanggalParam, rencana: rencanaParam },
   ] = await Promise.all([serverSupabase(), konteksTahun(), searchParams]);
-  const rencana = await ambilRencanaAktifCached(tahun, rencanaParam?.trim() || rencanaCookie);
+  const [rencana, daftarRencanaTahun] = await Promise.all([
+    ambilRencanaAktifCached(tahun, rencanaParam?.trim() || rencanaCookie),
+    ambilDaftarRencanaTahunCached(tahun),
+  ]);
+  const pemilihRencanaEl = rencana ? (
+    <div className="mb-3">
+      <PemilihRencana daftarRencana={daftarRencanaTahun} aktifId={rencana.id} />
+    </div>
+  ) : null;
   const tahunIni = tahunDari(hariIni);
   const mulaiPeriode = mulaiPeriodeRencana(rencana?.periode, tahun);
   const mingguIni = tahun === tahunIni ? rentangMingguIni(hariIni) : null;
@@ -93,6 +102,7 @@ export default async function HalamanLog({
     return (
       <>
         {KIAT_LOG}
+        {pemilihRencanaEl}
         <KalenderLog
           key={`${b.tahun}-${b.bulan}-${tanggalAwal ?? ""}`}
           tahun={b.tahun}
@@ -183,6 +193,7 @@ export default async function HalamanLog({
   return (
     <>
       {KIAT_LOG}
+      {pemilihRencanaEl}
       <TabelLog
         key={`${tahun}-${tw}`}
         logs={logs ?? []}

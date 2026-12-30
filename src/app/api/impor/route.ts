@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { GalatAI, GalatDibatalkan, panggilTerstruktur } from "@/lib/ai/klien";
-import { SkemaDrafRencana, SYSTEM_IMPOR } from "@/lib/ai/impor";
+import { SkemaDrafRencanaAi, SYSTEM_IMPOR, type DrafRencana } from "@/lib/ai/impor";
 import { lepasKreditTahan, siapkanKreditAtauTolak } from "@/lib/kredit-server";
 import { normalisasiKode } from "@/lib/rencana";
 import { PdfTidakTerbaca, teksPdf } from "@/lib/ai/konversi";
@@ -134,7 +134,7 @@ export async function POST(request: Request) {
         saluran: "web",
         system: SYSTEM_IMPOR,
         konten,
-        skema: SkemaDrafRencana,
+        skema: SkemaDrafRencanaAi,
         supabase,
         userId: user.id,
         maxTokens: 32000,
@@ -142,7 +142,7 @@ export async function POST(request: Request) {
         kunciAktifTerikat: kredit.kunciAktif,
         periksa: (d) => periksaRhkBersumber(d.rhk, sumber),
       });
-      let hasil = normalisasiKode(draf);
+      let hasil: DrafRencana = normalisasiKode(draf);
 
       // Model kadang hanya menulis sebagian RHK walaupun sudah menghitung semuanya. Minta sisanya
       // beberapa RHK sekali jalan; berhenti bila tidak ada kemajuan, dibatalkan, atau waktu hampir habis.

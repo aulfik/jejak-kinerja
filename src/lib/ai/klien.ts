@@ -27,7 +27,7 @@ import {
   type PenyediaTerpecahkan,
 } from "@/lib/ai-penyedia-server";
 
-export type Fitur = "log" | "impor" | "realisasi";
+export type Fitur = "log" | "impor" | "realisasi" | "rencana_aksi";
 /** Pesan perbaikan lewat chat dan pemetaan log; dicatat dengan nama fitur sendiri di ai_usage. */
 export type FiturRevisi = "revisi_rencana" | "revisi_log" | "revisi_realisasi" | "petakan_log" | "impor_log";
 export type SaluranAi = "web" | "telegram" | "mcp" | "ekstensi" | "skrip";
@@ -65,6 +65,7 @@ const MODEL_ANTHROPIC: Record<Fitur, string> = {
   log: "claude-haiku-5-5",
   impor: "claude-sonnet-5-5",
   realisasi: "claude-sonnet-5-5",
+  rencana_aksi: "claude-sonnet-5-5",
 };
 
 export class GalatAI extends Error {}
@@ -786,9 +787,16 @@ async function lewatOpenAiKompatibel<S extends z.ZodType>(
     (opsi.fitur === "log"
       ? undefined
       : (konfig.reasoningEffort ??
-        (konfig.penyedia === "river" ? (opsi.fitur === "realisasi" ? "low" : "high") : undefined)));
+        (konfig.penyedia === "river"
+          ? opsi.fitur === "realisasi" || opsi.fitur === "rencana_aksi"
+            ? "low"
+            : "high"
+          : undefined)));
 
-  const batasMinimum = konfig.penyedia === "river" ? { impor: 64000, realisasi: 32000, log: 0 }[opsi.fitur] : 0;
+  const batasMinimum =
+    konfig.penyedia === "river"
+      ? { impor: 64000, realisasi: 32000, rencana_aksi: 16000, log: 0 }[opsi.fitur]
+      : 0;
   const maxTokens = Math.max(opsi.maxTokens ?? 16000, batasMinimum);
   rekaman.effort = effort ?? null;
   rekaman.maxTokens = maxTokens;

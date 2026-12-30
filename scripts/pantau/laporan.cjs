@@ -55,7 +55,7 @@ L.push(`## Statistik per fitur`);
 L.push("");
 L.push(`| Fitur | Panggilan | Galat | Keluar skema | Terpotong | Tidak lengkap | Durasi median / p90 | Token keluar median | Versi prompt |`);
 L.push(`|---|---|---|---|---|---|---|---|---|`);
-for (const f of ["log", "realisasi", "impor", "revisi_rencana", "revisi_log", "revisi_realisasi", "petakan_log", "impor_log"]) {
+for (const f of ["log", "realisasi", "impor", "revisi_rencana", "revisi_log", "revisi_realisasi", "petakan_log", "impor_log", "rencana_aksi"]) {
   const r = rekaman.filter((x) => x.fitur === f);
   if (!r.length) continue;
   const hitung = (fn) => r.filter(fn).length;

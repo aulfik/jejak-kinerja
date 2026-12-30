@@ -23,7 +23,7 @@ import { siapkanKreditAtauTolak } from "@/lib/kredit-server";
 import { ambilKunciAiAktif } from "@/lib/kunci-ai-server";
 import type { ScopeMcp, StatusAuditMcp } from "@/lib/mcp-token";
 import { periksaNarasiRealisasi, rapikanItem } from "@/lib/narasi";
-import { hariIniJakarta, PERIODE, periodeBerjalan, rentangPeriode, type Periode } from "@/lib/periode";
+import { hariIniJakarta, PERIODE_SEMUA, periodeBerjalan, rentangPeriode, type PeriodeSemua } from "@/lib/periode";
 import { saringPemetaan, type LogMenunggu } from "@/lib/petakan-log";
 import { amanXml } from "@/lib/privasi";
 import { ambilSlotRateLimit, BATAS_AI_PENGGUNA } from "@/lib/rate-limit";
@@ -328,7 +328,7 @@ export function buatServerMcp(konteks: {
         tahun: z.number().int().min(2000).max(2100).optional(),
         rencanaId: z.string().uuid().optional(),
         portal: z.enum(["osdm", "bkn"]).optional(),
-        periode: z.enum(PERIODE).optional(),
+        periode: z.enum(PERIODE_SEMUA).optional(),
         rhkCode: z.string().trim().max(20).optional(),
         kataKunci: z.string().trim().max(100).optional(),
         menungguRhk: z.boolean().optional(),
@@ -413,7 +413,7 @@ export function buatServerMcp(konteks: {
         tahun: z.number().int().min(2000).max(2100).optional(),
         rencanaId: z.string().uuid().optional(),
         portal: z.enum(["osdm", "bkn"]).optional(),
-        periode: z.enum(PERIODE).optional(),
+        periode: z.enum(PERIODE_SEMUA).optional(),
         rhkCode: z.string().trim().max(20).optional(),
       },
       outputSchema: {
@@ -618,7 +618,7 @@ export function buatServerMcp(konteks: {
         .order("tanggal", { ascending: true });
 
       if (tw) {
-        const { mulai, akhir } = rentangPeriode(tw as Periode, th);
+        const { mulai, akhir } = rentangPeriode(tw as PeriodeSemua, th);
         query = query.gte("tanggal", mulai).lte("tanggal", akhir);
       } else {
         query = query.gte("tanggal", `${th}-01-01`).lte("tanggal", `${th}-12-31`);
@@ -746,7 +746,7 @@ export function buatServerMcp(konteks: {
       title: "Susun Draf Realisasi RHK (AI Server)",
       description: "Memanggil AI server Jejak Kinerja untuk menyusun draf narasi realisasi satu RHK pada suatu periode (memotong kredit). Draf tidak otomatis tersimpan; gunakan simpan_realisasi_terverifikasi setelah disetujui pengguna.",
       inputSchema: {
-        periode: z.enum(PERIODE),
+        periode: z.enum(PERIODE_SEMUA),
         rhkCode: z.string().trim().min(1).max(20),
         tahun: z.number().int().min(2000).max(2100).optional(),
         rencanaId: z.string().uuid().optional(),
@@ -1263,7 +1263,7 @@ export function buatServerMcp(konteks: {
         rhkCode: z.string().trim().max(20).optional(),
         rencanaId: z.string().uuid().optional(),
         portal: z.enum(["osdm", "bkn"]).optional(),
-        periode: z.enum(PERIODE),
+        periode: z.enum(PERIODE_SEMUA),
         tahun: z.number().int().min(2000).max(2100),
         teks: z.string().max(10000),
       },
@@ -1373,7 +1373,7 @@ export function buatServerMcp(konteks: {
       title: "Evaluasi Realisasi Triwulan",
       description: "Meninjau log per RHK pada suatu triwulan lalu menyusun draf narasi realisasi tanpa mengarang angka.",
       argsSchema: {
-        periode: z.enum(PERIODE).describe("Periode evaluasi (TW1, TW2, TW3, TW4, atau Tahunan)"),
+        periode: z.enum(PERIODE_SEMUA).describe("Periode evaluasi (TW1–TW4, Tahunan, Final, atau B01–B12)"),
         tahun: z.string().optional().describe("Tahun SKP, misal 2026"),
       },
     },

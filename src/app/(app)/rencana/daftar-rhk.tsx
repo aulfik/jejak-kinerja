@@ -7,13 +7,17 @@ import { Tag, inputClass } from "@/components/notion/ui";
 import { IsianFolder } from "@/components/isian-folder";
 import { adalahPotonganJudul, judulTampilRhk, saringRhk, type FilterJenisRhk } from "@/lib/rencana";
 
+import type { IndikatorTerstrukturRhk } from "@/lib/data";
+
 export interface ItemRhkDaftar {
   id: string;
   code: string;
   jenis: string;
   title: string;
   short_title?: string | null;
+  rhk_pimpinan?: string | null;
   indikator?: string[] | null;
+  indikator_terstruktur?: IndikatorTerstrukturRhk[];
   target_deskripsi?: string | null;
   default_satuan?: string | null;
   penugasan_dari?: string[] | null;
@@ -249,21 +253,66 @@ export function DaftarRhk({
 
                 {subjudul && <p className="mt-1 text-[13px] text-slate-700">{subjudul}</p>}
 
-              {r.indikator && r.indikator.length > 0 && (
-                <div className="mt-2 space-y-1">
-                  <p className="text-[11px] font-medium text-slate-500">Output / Indikator SKP:</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {r.indikator.map((ind, idx) => (
-                      <span
-                        key={`${r.id}-ind-${idx}`}
-                        className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[12px] text-slate-700"
-                      >
-                        {ind}
-                      </span>
-                    ))}
+                {r.rhk_pimpinan && (
+                  <p className="mt-1.5 rounded bg-slate-50 px-2.5 py-1 text-[12px] text-slate-600">
+                    <span className="font-medium text-slate-700">RHK Pimpinan:</span> {r.rhk_pimpinan}
+                  </p>
+                )}
+
+                {r.indikator_terstruktur && r.indikator_terstruktur.length > 0 ? (
+                  <div className="mt-2 space-y-1.5">
+                    <p className="text-[11px] font-medium text-slate-500">Output / Indikator SKP:</p>
+                    <ul className="space-y-1">
+                      {r.indikator_terstruktur.map((ind, idx) => {
+                        const labelTarget =
+                          ind.targetTeks?.trim() ||
+                          (ind.target && ind.target.nilai != null
+                            ? `${ind.target.operator === "=" ? "" : `${ind.target.operator ?? ""} `}${ind.target.nilai} ${ind.target.satuan ?? ""}${ind.target.per ? `/${ind.target.per}` : ""}`.trim()
+                            : null);
+                        return (
+                          <li
+                            key={`${r.id}-ind-${idx}`}
+                            className="flex flex-wrap items-baseline gap-1.5 rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[12px] text-slate-700"
+                          >
+                            {ind.aspek && ind.aspek.length > 0 && (
+                              <span className="rounded bg-white px-1.5 py-0.5 text-[10.5px] font-medium uppercase tracking-wide text-slate-600 border border-slate-200">
+                                {ind.aspek.join(", ")}
+                              </span>
+                            )}
+                            <span>{ind.teks}</span>
+                            {labelTarget && (
+                              <span className="rounded bg-teal-50 px-1.5 py-0.5 text-[11px] font-medium text-teal-800">
+                                Target: {labelTarget}
+                              </span>
+                            )}
+                            {ind.perspektif && (
+                              <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[11px] text-blue-700">
+                                {ind.perspektif}
+                              </span>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
                   </div>
-                </div>
-              )}
+                ) : (
+                  r.indikator &&
+                  r.indikator.length > 0 && (
+                    <div className="mt-2 space-y-1">
+                      <p className="text-[11px] font-medium text-slate-500">Output / Indikator SKP:</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {r.indikator.map((ind, idx) => (
+                          <span
+                            key={`${r.id}-ind-${idx}`}
+                            className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[12px] text-slate-700"
+                          >
+                            {ind}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )
+                )}
 
               {r.target_deskripsi && (
                 <p className="mt-1.5 text-[12px] leading-relaxed text-slate-500">Target: {r.target_deskripsi}</p>

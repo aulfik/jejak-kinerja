@@ -40,15 +40,21 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ galat: "Format harus pdf, json, atau zip." }, { status: 400 });
   }
 
-  const { tahun: tahunDefault, hariIni } = await konteksTahun();
+  const { tahun: tahunDefault, hariIni, rencanaId: rencanaCookie } = await konteksTahun();
   const tahun = tahunParam !== null ? Number(tahunParam) : tahunDefault;
   if (!Number.isInteger(tahun) || tahun < 2000 || tahun > 2100) {
     return NextResponse.json({ galat: "Tahun tidak valid." }, { status: 400 });
   }
+  const rencanaIdParam = searchParams.get("rencanaId")?.trim() ?? "";
+  const rencanaIdDipakai = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rencanaIdParam)
+    ? rencanaIdParam
+    : tahun === tahunDefault
+      ? rencanaCookie
+      : null;
 
   const [
     { data: profil, error: errProfil },
-    { data: rencanaRow, error: errRencana },
+    { data: rencanaRows, error: errRencana },
     { data: logs, error: errLogs },
     { data: realisasi, error: errRealisasi },
   ] = await Promise.all([
@@ -57,15 +63,19 @@ export async function GET(request: NextRequest) {
       .select("nama, nip, jabatan, unit_kerja, instansi, folder_drive_utama")
       .eq("id", user.id)
       .maybeSingle(),
-    supabase
-      .from("rencana_skp")
-      .select(
-        "tahun, versi, periode_evaluasi, dokumen, rhk(id, code, jenis, short_title, title, indikator, target_deskripsi, default_satuan, link_bukti, urutan)",
-      )
-      .eq("tahun", tahun)
-      .eq("status", "aktif")
-      .order("urutan", { referencedTable: "rhk", ascending: true })
-      .maybeSingle(),
+    (() => {
+      let q = supabase
+        .from("rencana_skp")
+        .select(
+          "tahun, versi, periode_evaluasi, dokumen, rhk(id, code, jenis, short_title, title, indikator, target_deskripsi, default_satuan, link_bukti, urutan)",
+        )
+        .eq("tahun", tahun)
+        .eq("status", "aktif")
+        .order("urutan", { referencedTable: "rhk", ascending: true });
+      if (rencanaIdDipakai) q = q.eq("id", rencanaIdDipakai);
+      else q = q.order("created_at", { ascending: false });
+      return q.limit(1);
+    })(),
     ambilSemuaHalaman<ArsipLog>((dari, sampai) =>
       supabase
         .from("logs")
@@ -90,6 +100,7 @@ export async function GET(request: NextRequest) {
   if (errProfil || errRencana || errLogs || errRealisasi) {
     return NextResponse.json({ galat: "Gagal memuat data arsip tahunan." }, { status: 500 });
   }
+  const rencanaRow = (Array.isArray(rencanaRows) ? rencanaRows[0] : rencanaRows) ?? null;
 
   const dok = (rencanaRow?.dokumen ?? {}) as { periode?: string | null; pejabatPenilai?: { nama?: string | null } | string | null };
   const pejabatNama =

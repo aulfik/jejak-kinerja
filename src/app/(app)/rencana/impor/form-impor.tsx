@@ -15,7 +15,7 @@ import {
   type DrafImporTersimpan,
   type IsianMetadataDraf,
 } from "@/lib/draf-impor";
-import { COOKIE_TAHUN } from "@/lib/tata-letak";
+import { COOKIE_RENCANA, COOKIE_TAHUN } from "@/lib/tata-letak";
 import { catat } from "@/lib/analitik";
 import { PanelChat, type RiwayatChat } from "@/components/panel-chat";
 import { Progres } from "@/components/progres";
@@ -79,6 +79,7 @@ export function FormImpor({ userId = null }: { userId?: string | null }) {
   const [galat, setGalat] = useState<string | null>(null);
   const [draf, setDraf] = useState<DrafRencana | null>(null);
   const [sumber, setSumber] = useState<string | null>(null);
+  const [modeSimpan, setModeSimpan] = useState<"revisi" | "skp_baru">("revisi");
   const drafLokal = useSyncExternalStore(
     subscribeDrafLokal,
     () => snapshotDrafLokal(userId),
@@ -195,7 +196,7 @@ export function FormImpor({ userId = null }: { userId?: string | null }) {
       const res = await fetch("/api/impor/simpan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(draf),
+        body: JSON.stringify({ draf, modeSimpan }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.galat ?? "Gagal menyimpan.");
@@ -207,8 +208,11 @@ export function FormImpor({ userId = null }: { userId?: string | null }) {
       beritahuDrafBerubah();
       setBelumDisimpanDraf(false);
       bebaskanNavigasi();
-      // Buka tahun Rencana SKP yang baru disimpan (mis. 2027), bukan tahun yang sedang dibuka sebelumnya.
+      // Buka tahun & ID Rencana SKP yang baru disimpan (mis. 2027 atau SKP mutasi BKN).
       if (draf.tahun) document.cookie = `${COOKIE_TAHUN}=${draf.tahun}; path=/; max-age=31536000; samesite=lax`;
+      if (typeof json.id === "string" && json.id) {
+        document.cookie = `${COOKIE_RENCANA}=${json.id}; path=/; max-age=31536000; samesite=lax`;
+      }
       // Navigasi penuh: cookie tahun berubah sehingga kerangka aplikasi (sidebar, tahun) ikut dimuat ulang.
       // router.push (+ refresh) kadang dibatalkan di build produksi dan tombol macet di "Menyimpan…".
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Cookie tahun berubah; muat ulang penuh dibutuhkan agar kerangka aplikasi memuat tahun baru.
@@ -242,6 +246,8 @@ export function FormImpor({ userId = null }: { userId?: string | null }) {
           setGalat(null);
         }}
         onStatusSuntingMetadata={setSedangSuntingMetadata}
+        modeSimpan={modeSimpan}
+        onUbahModeSimpan={setModeSimpan}
         menyimpan={sibuk === "menyimpan"}
         galat={galat}
         statusDraf={statusDraf}
@@ -401,6 +407,8 @@ function PeriksaDraf(props: {
   onSimpanDraf: () => void;
   onUlangi: () => void;
   onStatusSuntingMetadata: (sunting: boolean) => void;
+  modeSimpan: "revisi" | "skp_baru";
+  onUbahModeSimpan: (mode: "revisi" | "skp_baru") => void;
   menyimpan: boolean;
   galat: string | null;
   statusDraf: string | null;
@@ -495,7 +503,18 @@ function PeriksaDraf(props: {
       <div className="rounded-xl border border-stone-200 bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="font-semibold text-slate-900">Periksa hasil bacaan</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-semibold text-slate-900">Periksa hasil bacaan</h2>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                  draf.portal === "bkn"
+                    ? "bg-blue-50 text-blue-700"
+                    : "bg-slate-100 text-slate-700"
+                }`}
+              >
+                {draf.portal === "bkn" ? "e-Kinerja BKN" : "OSDM"}
+              </span>
+            </div>
             {!suntingMeta && adaTidakTerbaca && (
               <p className="mt-0.5 text-xs text-stone-500">
                 Ada kolom yang belum terbaca. Tekan <strong>Sunting</strong> untuk melengkapinya sebelum menyetujui.
@@ -781,7 +800,31 @@ function PeriksaDraf(props: {
         })}
       </ol>
 
-      <div className="sticky bottom-0 flex flex-wrap items-center gap-3 border-t border-stone-200 bg-stone-50/95 py-4">
+      <div className="sticky bottom-0 space-y-3 border-t border-stone-200 bg-stone-50/95 py-4">
+        <fieldset className="flex flex-wrap items-center gap-3 text-sm text-stone-700">
+          <legend className="sr-only">Mode simpan Rencana SKP</legend>
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-stone-200 bg-white px-3 py-1.5">
+            <input
+              type="radio"
+              name="modeSimpanSkp"
+              value="revisi"
+              checked={props.modeSimpan === "revisi"}
+              onChange={() => props.onUbahModeSimpan("revisi")}
+            />
+            <span>Revisi Versi SKP Ini</span>
+          </label>
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-stone-200 bg-white px-3 py-1.5">
+            <input
+              type="radio"
+              name="modeSimpanSkp"
+              value="skp_baru"
+              checked={props.modeSimpan === "skp_baru"}
+              onChange={() => props.onUbahModeSimpan("skp_baru")}
+            />
+            <span>Tambah SKP Baru di Tahun Sama</span>
+          </label>
+        </fieldset>
+        <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
           onClick={props.onSimpan}
@@ -812,6 +855,7 @@ function PeriksaDraf(props: {
           </span>
         )}
         {props.galat && <PesanGalat pesan={props.galat} />}
+        </div>
       </div>
     </div>
   );

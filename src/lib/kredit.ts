@@ -62,7 +62,8 @@ export type FiturKredit =
   | "revisi_log"
   | "revisi_realisasi"
   | "petakan_log"
-  | "impor_log";
+  | "impor_log"
+  | "rencana_aksi";
 
 export const KREDIT_AWAL = 100;
 
@@ -118,6 +119,7 @@ export const PERKIRAAN_KREDIT: Record<FiturKredit, number> = {
   revisi_realisasi: 8,
   petakan_log: 10,
   impor_log: 30,
+  rencana_aksi: 10,
 };
 
 /** Cermin public.kredit_dari_token. River melaporkan input termasuk cache; Anthropic tanpa cache. */
@@ -158,4 +160,5 @@ export const LABEL_FITUR: Record<string, string> = {
   revisi_realisasi: "Chat Realisasi",
   petakan_log: "Petakan log",
   impor_log: "Impor log dari PDF",
+  rencana_aksi: "Susun rencana aksi",
 };

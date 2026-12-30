@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { rentangPeriode, type Periode } from "@/lib/periode";
+import { PERIODE_SEMUA, rentangPeriode, type PeriodeSemua } from "@/lib/periode";
 import { konteksTahun } from "@/lib/tahun-server";
 import { susunCsvLog, type BarisLogCsv } from "@/lib/csv-log";
 import { ambilSemuaHalaman } from "@/lib/paginasi-supabase";
@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
   }
 
   const { searchParams } = new URL(request.url);
-  const twParam = searchParams.get("tw")?.trim().toUpperCase();
+  const twParam = (searchParams.get("periode") ?? searchParams.get("tw"))?.trim().toUpperCase();
   const tahunParam = searchParams.get("tahun");
 
   let tahun = tahunParam && /^\d{4}$/.test(tahunParam.trim()) ? Number(tahunParam.trim()) : NaN;
@@ -25,12 +25,13 @@ export async function GET(request: NextRequest) {
   }
   if (isNaN(tahun)) tahun = (await konteksTahun()).tahun;
 
-  const validTw = ["TW1", "TW2", "TW3", "TW4"].includes(twParam || "")
-    ? (twParam as Periode)
-    : null;
+  const periodeValid =
+    twParam && (PERIODE_SEMUA as readonly string[]).includes(twParam)
+      ? (twParam as PeriodeSemua)
+      : null;
 
-  const rentang = validTw
-    ? rentangPeriode(validTw, tahun)
+  const rentang = periodeValid
+    ? rentangPeriode(periodeValid, tahun)
     : { mulai: `${tahun}-01-01`, akhir: `${tahun}-12-31` };
 
   const [{ data: logs, error }, { data: profil }] = await Promise.all([
@@ -71,7 +72,7 @@ export async function GET(request: NextRequest) {
   }
   const folderUtama = profil?.folder_drive_utama ?? null;
   const buffer = susunCsvLog((logs ?? []) as unknown as BarisLogCsv[], folderUtama);
-  const filename = `log-kinerja-${validTw ? validTw.toLowerCase() : "semua"}-${tahun}.csv`;
+  const filename = `log-kinerja-${periodeValid ? periodeValid.toLowerCase() : "semua"}-${tahun}.csv`;
 
   return new Response(new Uint8Array(buffer), {
     status: 200,

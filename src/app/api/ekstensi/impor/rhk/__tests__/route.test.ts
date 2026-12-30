@@ -78,6 +78,8 @@ describe("POST /api/ekstensi/impor/rhk", () => {
           const q: Record<string, unknown> = {
             select: () => q,
             eq: () => q,
+            order: () => q,
+            limit: async () => ({ data: [{ id: "ren-2026", dokumen: dokAsli }] }),
             maybeSingle: async () => ({ data: { id: "ren-2026", dokumen: dokAsli } }),
             update: (payload: Record<string, unknown>) => {
               updateDokCalls.push(payload);
@@ -179,6 +181,8 @@ describe("POST /api/ekstensi/impor/rhk", () => {
           const q: Record<string, unknown> = {
             select: () => q,
             eq: () => q,
+            order: () => q,
+            limit: async () => ({ data: [{ id: "ren-2026", dokumen: {} }] }),
             maybeSingle: async () => ({ data: { id: "ren-2026", dokumen: {} } }),
             update: () => ({ eq: async () => ({ error: null }) }),
           };
@@ -217,6 +221,8 @@ describe("POST /api/ekstensi/impor/rhk", () => {
           const q: Record<string, unknown> = {
             select: () => q,
             eq: () => q,
+            order: () => q,
+            limit: async () => ({ data: [] }),
             maybeSingle: async () => ({ data: null }),
           };
           return q;

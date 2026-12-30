@@ -31,6 +31,7 @@ export const MODEL_BAWAAN_OPENAI = {
   log: "gpt-4.1-mini",
   impor: "gpt-4.1",
   realisasi: "gpt-4.1",
+  rencana_aksi: "gpt-4.1",
 } as const;
 
 const MODEL_ANTHROPIC_SAH = new Set<string>(PILIHAN_MODEL_ANTHROPIC.map((m) => m.id));

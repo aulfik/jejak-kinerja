@@ -1,7 +1,7 @@
 import "server-only";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { teksBukti } from "@/lib/bukti";
-import { PERIODE, type Periode } from "@/lib/periode";
+import { PERIODE_BULANAN, type PeriodeSemua } from "@/lib/periode";
 import { bersihkanTeksPdf, susunRingkasanArsip, type DataArsipTahunan } from "@/lib/arsip";
 
 const LEBAR_A4 = 595.28;
@@ -11,7 +11,15 @@ const MARGIN_ATAS = 795;
 const MARGIN_BAWAH = 54;
 const LEBAR_KONTEN = LEBAR_A4 - MARGIN_X * 2;
 
-const URUTAN_PERIODE: Periode[] = [...PERIODE].reverse(); // Tahunan, TW4, TW3, TW2, TW1
+const URUTAN_PERIODE: PeriodeSemua[] = [
+  "Final",
+  "Tahunan",
+  "TW4",
+  "TW3",
+  "TW2",
+  "TW1",
+  ...[...PERIODE_BULANAN].reverse(),
+];
 
 function bungkusBaris(teks: string, font: PDFFont, ukuran: number, lebarMaks: number): string[] {
   const aman = bersihkanTeksPdf(teks).trim();
