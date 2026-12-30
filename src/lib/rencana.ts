@@ -1,6 +1,32 @@
 // Aturan deterministik untuk draf Rencana SKP, berlaku sama untuk semua penyedia AI.
 
 import { bersihkanNipDraf } from "@/lib/privasi";
+import type { JenisPortal } from "@/lib/portal";
+
+export type IndikatorTerstrukturKontrak = {
+  teks: string;
+  aspek?: ("kuantitas" | "kualitas" | "waktu" | "biaya")[];
+  target?: {
+    operator: "=" | ">=" | "<=";
+    nilai: number;
+    satuan: string;
+    per: string | null;
+    catatan: string | null;
+  } | null;
+  jenisBukti?: string[];
+  catatan?: string;
+  eksternalId?: string | null;
+  indikatorKunci?: string | null;
+  targetTeks?: string | null;
+  perspektif?: string | null;
+};
+
+/** Normalisasi label status SKP portal (mis. "Draft", "Pengajuan", "Persetujuan") ke huruf kecil. */
+export function normalisasiStatusPortal(raw: string | null | undefined): string | null {
+  const bersih = (raw ?? "").trim().toLowerCase();
+  if (!bersih) return null;
+  return bersih.slice(0, 40);
+}
 
 type RhkDraf = { code: string; jenis: "Utama" | "Tambahan" };
 type DrafDenganKode<R extends RhkDraf> = {
@@ -35,7 +61,13 @@ export function nomorKode(code: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
-type RhkGabung = { code: string; jenis: "Utama" | "Tambahan" };
+type RhkGabung = {
+  code: string;
+  jenis: "Utama" | "Tambahan";
+  eksternalId?: string | null;
+  rhkPimpinan?: string | null;
+  indikator?: IndikatorTerstrukturKontrak[];
+};
 type Peringatan = { rhkCode: string | null; pesan: string };
 type Orang = Record<string, string | null>;
 
@@ -44,6 +76,13 @@ export type DrafGabung<R extends RhkGabung> = {
   periode: string | null;
   instansi: string | null;
   periodeEvaluasi: "bulanan" | "triwulanan" | null;
+  portal?: JenisPortal | null;
+  eksternalId?: string | null;
+  periodeMulai?: string | null;
+  periodeAkhir?: string | null;
+  labelPeriode?: string | null;
+  statusPortal?: string | null;
+  pendekatan?: string | null;
   pegawai: Orang;
   pejabatPenilai: Orang;
   rhk: R[];
@@ -59,6 +98,13 @@ export type RevisiGabung<R extends RhkGabung> = {
     periode: string | null;
     instansi: string | null;
     periodeEvaluasi: "bulanan" | "triwulanan" | null;
+    portal?: JenisPortal | null;
+    eksternalId?: string | null;
+    periodeMulai?: string | null;
+    periodeAkhir?: string | null;
+    labelPeriode?: string | null;
+    statusPortal?: string | null;
+    pendekatan?: string | null;
     pegawai: Orang;
     pejabatPenilai: Orang;
   };

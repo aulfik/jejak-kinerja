@@ -15,8 +15,8 @@ import { RencanaBelumAda } from "@/components/rencana-belum-ada";
 export const metadata = { title: "Pohon Kinerja · Jejak Kinerja" };
 
 export default async function HalamanPohon() {
-  const [supabase, { tahun, denganRencana }] = await Promise.all([serverSupabase(), konteksTahun()]);
-  const rencana = await ambilRencanaAktifCached(tahun);
+  const [supabase, { tahun, denganRencana, rencanaId }] = await Promise.all([serverSupabase(), konteksTahun()]);
+  const rencana = await ambilRencanaAktifCached(tahun, rencanaId);
 
   if (!rencana) {
     return <RencanaBelumAda icon="🌳" judul={`Pohon Kinerja ${tahun}`} tahun={tahun} tahunLain={denganRencana} />;

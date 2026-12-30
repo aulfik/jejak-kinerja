@@ -1,8 +1,14 @@
 import "server-only";
 import { cache } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { JenisPortal } from "./portal";
 import { hariIniJakarta, triwulanDari } from "./periode";
 import { serverSupabase } from "./sesi-server";
+
+export type OpsiAmbilRencana = {
+  rencanaId?: string | null;
+  portal?: JenisPortal | null;
+};
 
 export type IndikatorTerstrukturRhk = {
   teks: string;
@@ -16,6 +22,10 @@ export type IndikatorTerstrukturRhk = {
   } | null;
   jenisBukti?: string[];
   catatan?: string;
+  eksternalId?: string | null;
+  indikatorKunci?: string | null;
+  targetTeks?: string | null;
+  perspektif?: string | null;
 };
 
 export type RhkRingkas = {
@@ -30,12 +40,21 @@ export type RhkRingkas = {
   link_bukti: string | null;
   target_deskripsi?: string | null;
   penugasan_dari?: string[];
+  eksternal_id?: string | null;
+  rhk_pimpinan?: string | null;
 };
 
 export type RencanaAktif = {
   id: string;
   tahun: number;
   versi: number;
+  portal?: JenisPortal;
+  eksternal_id?: string | null;
+  periode_mulai?: string | null;
+  periode_akhir?: string | null;
+  label_periode?: string | null;
+  status_portal?: string | null;
+  pendekatan?: string | null;
   periode_evaluasi: "bulanan" | "triwulanan" | null;
   periode: string | null;
   pangkat_gol?: string | null;
@@ -60,6 +79,13 @@ type RencanaDenganRhkRow = {
   id: string;
   tahun: number;
   versi: number;
+  portal?: JenisPortal | null;
+  eksternal_id?: string | null;
+  periode_mulai?: string | null;
+  periode_akhir?: string | null;
+  label_periode?: string | null;
+  status_portal?: string | null;
+  pendekatan?: string | null;
   periode_evaluasi: "bulanan" | "triwulanan" | null;
   periode: string | null;
   pangkat_gol?: string | null;
@@ -79,6 +105,13 @@ function rapikanRencanaRow(baris: RencanaDenganRhkRow): RencanaAktif {
     id: baris.id,
     tahun: baris.tahun,
     versi: baris.versi,
+    portal: baris.portal === "bkn" ? "bkn" : "osdm",
+    eksternal_id: baris.eksternal_id ?? null,
+    periode_mulai: baris.periode_mulai ?? null,
+    periode_akhir: baris.periode_akhir ?? null,
+    label_periode: baris.label_periode ?? null,
+    status_portal: baris.status_portal ?? null,
+    pendekatan: baris.pendekatan ?? null,
     periode_evaluasi: baris.periode_evaluasi ?? null,
     periode: baris.periode ?? null,
     pangkat_gol: baris.pangkat_gol ?? null,
@@ -88,16 +121,23 @@ function rapikanRencanaRow(baris: RencanaDenganRhkRow): RencanaAktif {
 }
 
 const SELECT_RENCANA_RHK =
-  "id, tahun, versi, periode_evaluasi, periode:dokumen->>periode, pangkat_gol:dokumen->pegawai->>pangkatGol, created_at, rhk(id, code, jenis, short_title, title, indikator, indikator_terstruktur, default_satuan, link_bukti, target_deskripsi, penugasan_dari, urutan)";
+  "id, tahun, versi, portal, eksternal_id, periode_mulai, periode_akhir, label_periode, status_portal, pendekatan:dokumen->>pendekatan, periode_evaluasi, periode:dokumen->>periode, pangkat_gol:dokumen->pegawai->>pangkatGol, created_at, rhk(id, code, jenis, short_title, title, indikator, indikator_terstruktur, default_satuan, link_bukti, target_deskripsi, penugasan_dari, eksternal_id, rhk_pimpinan, urutan)";
 
 /**
- * Rencana SKP aktif beserta RHK-nya, atau null bila belum ada. Dengan `tahun`: Rencana SKP tahun itu
- * (lihat konteksTahun / tahunDari); tanpa `tahun`: yang terbaru.
+ * Rencana SKP aktif beserta RHK-nya, atau null bila belum ada.
+ * Prioritas deterministik saat terdapat lebih dari satu SKP aktif pada tahun yang sama:
+ * 1) `opsi.rencanaId`
+ * 2) `opsi.portal`
+ * 3) `profiles.portal_bawaan` (fallback "osdm")
+ * 4) `created_at` terbaru.
  */
+const POLA_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function ambilRencanaAktif(
   supabase: SupabaseClient,
   tahun?: number,
   userId?: string,
+  opsi?: OpsiAmbilRencana,
 ): Promise<RencanaAktif | null> {
   let kueri = supabase
     .from("rencana_skp")
@@ -105,14 +145,54 @@ export async function ambilRencanaAktif(
     .eq("status", "aktif")
     .order("urutan", { referencedTable: "rhk", ascending: true });
   if (userId) kueri = kueri.eq("user_id", userId);
+
+  if (opsi?.rencanaId) {
+    if (!POLA_UUID.test(opsi.rencanaId)) return null;
+    const { data } = await kueri.eq("id", opsi.rencanaId).limit(1);
+    const baris = (data as unknown as RencanaDenganRhkRow[] | null)?.[0];
+    return baris ? rapikanRencanaRow(baris) : null;
+  }
+
   if (tahun) kueri = kueri.eq("tahun", tahun);
-  const { data: rencana } = await kueri.order("tahun", { ascending: false }).limit(1).maybeSingle();
-  if (!rencana) return null;
-  return rapikanRencanaRow(rencana as unknown as RencanaDenganRhkRow);
+  if (opsi?.portal) kueri = kueri.eq("portal", opsi.portal);
+
+  const { data } = await kueri
+    .order("tahun", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(opsi?.portal ? 1 : 20);
+  const barisList = (data as unknown as RencanaDenganRhkRow[] | null) ?? [];
+  if (barisList.length === 0) return null;
+  if (barisList.length === 1 || opsi?.portal) return rapikanRencanaRow(barisList[0]);
+
+  let portalPrioritas: JenisPortal = "osdm";
+  try {
+    let qp = supabase.from("profiles").select("portal_bawaan");
+    if (userId) qp = qp.eq("id", userId);
+    const { data: prof } = await qp.limit(1);
+    const p = (prof as { portal_bawaan?: string | null }[] | null)?.[0]?.portal_bawaan;
+    if (p === "bkn" || p === "osdm") portalPrioritas = p;
+  } catch {
+    portalPrioritas = "osdm";
+  }
+
+  const tahunTerpilih = barisList[0].tahun;
+  const padaTahun = barisList.filter((r) => r.tahun === tahunTerpilih);
+  const cocokPortal = padaTahun.find((r) => (r.portal === "bkn" ? "bkn" : "osdm") === portalPrioritas);
+  return rapikanRencanaRow(cocokPortal ?? padaTahun[0] ?? barisList[0]);
 }
 
-export const ambilRencanaAktifCached = cache(async (tahun?: number): Promise<RencanaAktif | null> =>
-  ambilRencanaAktif(await serverSupabase(), tahun),
+export const ambilRencanaAktifCached = cache(
+  async (
+    tahun?: number,
+    rencanaId?: string | null,
+    portal?: JenisPortal | null,
+  ): Promise<RencanaAktif | null> =>
+    ambilRencanaAktif(
+      await serverSupabase(),
+      tahun,
+      undefined,
+      rencanaId || portal ? { rencanaId, portal } : undefined,
+    ),
 );
 
 export const ambilSemuaRencanaAktifCached = cache(async (): Promise<RencanaAktif[]> => {

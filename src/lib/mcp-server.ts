@@ -271,6 +271,8 @@ export function buatServerMcp(konteks: {
       description: "Membaca Rencana SKP aktif beserta daftar RHK, indikator, dan statistik ringkas untuk tahun tertentu (atau tahun terbaru).",
       inputSchema: {
         tahun: z.number().int().min(2000).max(2100).optional(),
+        rencanaId: z.string().uuid().optional(),
+        portal: z.enum(["osdm", "bkn"]).optional(),
       },
       outputSchema: {
         ada: z.boolean(),
@@ -278,8 +280,13 @@ export function buatServerMcp(konteks: {
       },
       annotations: { readOnlyHint: true },
     },
-    async ({ tahun }) => {
-      const rencana = await ambilRencanaAktif(supabase, tahun, userId);
+    async ({ tahun, rencanaId, portal }) => {
+      const rencana = await ambilRencanaAktif(
+        supabase,
+        tahun,
+        userId,
+        rencanaId || portal ? { rencanaId, portal } : undefined,
+      );
       if (!rencana) return teksTerstruktur({ ada: false, rencana: null });
 
       const rhkIds = rencana.rhk.map((r) => r.id);
@@ -319,6 +326,8 @@ export function buatServerMcp(konteks: {
       description: "Mencari dan menyaring log kegiatan milik akun berdasarkan tahun, periode TW, kode RHK, kata kunci, atau status menunggu RHK.",
       inputSchema: {
         tahun: z.number().int().min(2000).max(2100).optional(),
+        rencanaId: z.string().uuid().optional(),
+        portal: z.enum(["osdm", "bkn"]).optional(),
         periode: z.enum(PERIODE).optional(),
         rhkCode: z.string().trim().max(20).optional(),
         kataKunci: z.string().trim().max(100).optional(),
@@ -334,12 +343,17 @@ export function buatServerMcp(konteks: {
       },
       annotations: { readOnlyHint: true },
     },
-    async ({ tahun, periode, rhkCode, kataKunci, menungguRhk, batas }) => {
+    async ({ tahun, rencanaId, portal, periode, rhkCode, kataKunci, menungguRhk, batas }) => {
       const th = tahun ?? tahunDari(hariIniJakarta());
       const { mulai, akhir } = periode ? rentangPeriode(periode, th) : { mulai: `${th}-01-01`, akhir: `${th}-12-31` };
 
       let rhkIdFilter: string | null = null;
-      const rencana = await ambilRencanaAktif(supabase, th, userId);
+      const rencana = await ambilRencanaAktif(
+        supabase,
+        th,
+        userId,
+        rencanaId || portal ? { rencanaId, portal } : undefined,
+      );
       const petaRhk = new Map((rencana?.rhk ?? []).map((r) => [r.id, r]));
 
       if (rhkCode) {
@@ -397,6 +411,8 @@ export function buatServerMcp(konteks: {
       description: "Membaca narasi realisasi tersimpan milik akun untuk tahun, periode, atau kode RHK tertentu.",
       inputSchema: {
         tahun: z.number().int().min(2000).max(2100).optional(),
+        rencanaId: z.string().uuid().optional(),
+        portal: z.enum(["osdm", "bkn"]).optional(),
         periode: z.enum(PERIODE).optional(),
         rhkCode: z.string().trim().max(20).optional(),
       },
@@ -407,9 +423,14 @@ export function buatServerMcp(konteks: {
       },
       annotations: { readOnlyHint: true },
     },
-    async ({ tahun, periode, rhkCode }) => {
+    async ({ tahun, rencanaId, portal, periode, rhkCode }) => {
       const th = tahun ?? tahunDari(hariIniJakarta());
-      const rencana = await ambilRencanaAktif(supabase, th, userId);
+      const rencana = await ambilRencanaAktif(
+        supabase,
+        th,
+        userId,
+        rencanaId || portal ? { rencanaId, portal } : undefined,
+      );
       const petaRhk = new Map((rencana?.rhk ?? []).map((r) => [r.id, r]));
 
       let targetRhkId: string | null = null;
@@ -458,6 +479,8 @@ export function buatServerMcp(konteks: {
       description: "Memeriksa tanggal hari kerja dalam suatu bulan yang belum memiliki catatan log kegiatan.",
       inputSchema: {
         tahun: z.number().int().min(2000).max(2100).optional(),
+        rencanaId: z.string().uuid().optional(),
+        portal: z.enum(["osdm", "bkn"]).optional(),
         bulan: z.number().int().min(1).max(12),
       },
       outputSchema: {
@@ -469,7 +492,7 @@ export function buatServerMcp(konteks: {
       },
       annotations: { readOnlyHint: true },
     },
-    async ({ tahun, bulan }) => {
+    async ({ tahun, rencanaId, portal, bulan }) => {
       const hariIni = hariIniJakarta();
       const th = tahun ?? tahunDari(hariIni);
       const sel = selBulan(th, bulan).filter((t): t is string => t !== null);
@@ -484,7 +507,7 @@ export function buatServerMcp(konteks: {
           .gte("tanggal", awal)
           .lte("tanggal", akhir),
         ambilHariLiburRentang(supabase, awal, akhir),
-        ambilRencanaAktif(supabase, th, userId),
+        ambilRencanaAktif(supabase, th, userId, rencanaId || portal ? { rencanaId, portal } : undefined),
       ]);
 
       const mulaiPeriode = mulaiPeriodeRencana(aktif?.periode, th);
@@ -726,16 +749,23 @@ export function buatServerMcp(konteks: {
         periode: z.enum(PERIODE),
         rhkCode: z.string().trim().min(1).max(20),
         tahun: z.number().int().min(2000).max(2100).optional(),
+        rencanaId: z.string().uuid().optional(),
+        portal: z.enum(["osdm", "bkn"]).optional(),
       },
       annotations: { readOnlyHint: false },
     },
-    async ({ periode, rhkCode, tahun }) => {
+    async ({ periode, rhkCode, tahun, rencanaId, portal }) => {
       const tolakScope = wajibScopeTulis(scope);
       if (tolakScope) return tolakScope;
 
       const hariIni = hariIniJakarta();
       const th = tahun ?? tahunDari(hariIni);
-      const rencana = await ambilRencanaAktif(supabase, th, userId);
+      const rencana = await ambilRencanaAktif(
+        supabase,
+        th,
+        userId,
+        rencanaId || portal ? { rencanaId, portal } : undefined,
+      );
       if (!rencana) return galatTool(`Belum ada Rencana SKP aktif untuk tahun ${th}.`);
 
       const targetRhk = rencana.rhk.find((r) => r.code.toLowerCase() === rhkCode.toLowerCase());
@@ -810,17 +840,24 @@ export function buatServerMcp(konteks: {
       description: "Memanggil AI server Jejak Kinerja untuk mengusulkan RHK pada log yang masih menunggu RHK atau belum terpetakan (memotong kredit; hanya usulan, tidak langsung mengubah log).",
       inputSchema: {
         tahun: z.number().int().min(2000).max(2100),
+        rencanaId: z.string().uuid().optional(),
+        portal: z.enum(["osdm", "bkn"]).optional(),
         bulan: z.number().int().min(1).max(12).optional(),
         logIds: z.array(z.string().uuid()).min(1).max(150).optional(),
         hanyaMenunggu: z.boolean().optional().default(true),
       },
       annotations: { readOnlyHint: false },
     },
-    async ({ tahun, bulan, logIds, hanyaMenunggu }) => {
+    async ({ tahun, rencanaId, portal, bulan, logIds, hanyaMenunggu }) => {
       const tolakScope = wajibScopeTulis(scope);
       if (tolakScope) return tolakScope;
 
-      const rencana = await ambilRencanaAktif(supabase, tahun, userId);
+      const rencana = await ambilRencanaAktif(
+        supabase,
+        tahun,
+        userId,
+        rencanaId || portal ? { rencanaId, portal } : undefined,
+      );
       if (!rencana?.rhk.length) return galatTool(`Rencana SKP ${tahun} belum ada.`);
 
       const mulai = bulan ? `${tahun}-${String(bulan).padStart(2, "0")}-01` : `${tahun}-01-01`;
@@ -911,6 +948,8 @@ export function buatServerMcp(konteks: {
         tanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
         rhkId: z.string().uuid().nullable().optional(),
         rhkCode: z.string().trim().max(20).nullable().optional(),
+        rencanaId: z.string().uuid().optional(),
+        portal: z.enum(["osdm", "bkn"]).optional(),
         indikatorTeks: z.string().trim().max(500).nullable().optional(),
         namaAktivitas: z.string().trim().min(1).max(300),
         deskripsi: z.string().trim().min(10).max(4000),
@@ -987,7 +1026,12 @@ export function buatServerMcp(konteks: {
 
       let targetRhkId = args.rhkId ?? null;
       if (!targetRhkId && args.rhkCode && !args.isHoliday) {
-        const rencana = await ambilRencanaAktif(supabase, tahunDari(args.tanggal), userId);
+        const rencana = await ambilRencanaAktif(
+          supabase,
+          tahunDari(args.tanggal),
+          userId,
+          args.rencanaId || args.portal ? { rencanaId: args.rencanaId, portal: args.portal } : undefined,
+        );
         const cocok = rencana?.rhk.find((r) => r.code.toLowerCase() === args.rhkCode?.toLowerCase());
         if (!cocok) {
           return galatTool(`RHK ${args.rhkCode} tidak ditemukan pada Rencana SKP tahun ${tahunDari(args.tanggal)}.`);
@@ -1085,6 +1129,8 @@ export function buatServerMcp(konteks: {
         tanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
         rhkId: z.string().uuid().nullable().optional(),
         rhkCode: z.string().trim().max(20).nullable().optional(),
+        rencanaId: z.string().uuid().optional(),
+        portal: z.enum(["osdm", "bkn"]).optional(),
         namaAktivitas: z.string().trim().min(1).max(300).optional(),
         indikatorTeks: z.string().trim().max(500).nullable().optional(),
         deskripsi: z.string().trim().min(10).max(4000).optional(),
@@ -1146,7 +1192,12 @@ export function buatServerMcp(konteks: {
         let targetRhkId = args.rhkId !== undefined ? args.rhkId : (lama.rhk_id as string | null);
         if (args.rhkCode !== undefined) {
           if (args.rhkCode && !isHolidayEfektif) {
-            const rencana = await ambilRencanaAktif(supabase, tahunDari(tanggalEfektif), userId);
+            const rencana = await ambilRencanaAktif(
+              supabase,
+              tahunDari(tanggalEfektif),
+              userId,
+              args.rencanaId || args.portal ? { rencanaId: args.rencanaId, portal: args.portal } : undefined,
+            );
             const cocok = rencana?.rhk.find((r) => r.code.toLowerCase() === args.rhkCode?.toLowerCase());
             if (!cocok) {
               return galatTool(`RHK ${args.rhkCode} tidak ditemukan pada Rencana SKP tahun ${tahunDari(tanggalEfektif)}.`);
@@ -1210,6 +1261,8 @@ export function buatServerMcp(konteks: {
         ringkasanPersetujuan: z.string().trim().min(3).max(300),
         rhkId: z.string().uuid().optional(),
         rhkCode: z.string().trim().max(20).optional(),
+        rencanaId: z.string().uuid().optional(),
+        portal: z.enum(["osdm", "bkn"]).optional(),
         periode: z.enum(PERIODE),
         tahun: z.number().int().min(2000).max(2100),
         teks: z.string().max(10000),
@@ -1228,7 +1281,12 @@ export function buatServerMcp(konteks: {
 
       let targetRhkId = args.rhkId ?? null;
       if (!targetRhkId && args.rhkCode) {
-        const rencana = await ambilRencanaAktif(supabase, args.tahun, userId);
+        const rencana = await ambilRencanaAktif(
+          supabase,
+          args.tahun,
+          userId,
+          args.rencanaId || args.portal ? { rencanaId: args.rencanaId, portal: args.portal } : undefined,
+        );
         const cocok = rencana?.rhk.find((r) => r.code.toLowerCase() === args.rhkCode?.toLowerCase());
         if (cocok) targetRhkId = cocok.id;
       }
@@ -1246,11 +1304,12 @@ export function buatServerMcp(konteks: {
         {
           user_id: userId,
           rhk_id: targetRhkId,
+          indikator_kunci: "",
           periode: args.periode,
           tahun: args.tahun,
           teks: args.teks,
         },
-        { onConflict: "rhk_id,periode,tahun" },
+        { onConflict: "rhk_id,indikator_kunci,periode,tahun" },
       );
 
       if (error) return galatTool("Gagal menyimpan narasi realisasi.");

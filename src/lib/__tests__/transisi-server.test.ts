@@ -27,6 +27,19 @@ describe("ambilKartuTransisi (REAUDIT-19)", () => {
 
     const supabase = {
       from: (tabel: string) => {
+        if (tabel === "rencana_skp") {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  order: () => ({
+                    limit: async () => ({ data: [{ created_at: "2026-01-02T00:00:00Z" }], error: null }),
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
         if (tabel === "logs") {
           return {
             select: (_kolom: string, opts?: { count?: string; head?: boolean }) => {
@@ -102,6 +115,19 @@ describe("ambilKartuTransisi (REAUDIT-19)", () => {
 
     const supabase = {
       from: (tabel: string) => {
+        if (tabel === "rencana_skp") {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  order: () => ({
+                    limit: async () => ({ data: [{ created_at: "2026-01-02T00:00:00Z" }], error: null }),
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
         if (tabel === "logs") {
           return {
             select: (_kolom: string, opts?: { count?: string; head?: boolean }) => {

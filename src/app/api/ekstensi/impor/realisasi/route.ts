@@ -72,11 +72,12 @@ export async function POST(request: Request) {
       Array.from(unikTeks.entries()).map(([rhk_id, teks]) => ({
         user_id: user.id,
         rhk_id,
+        indikator_kunci: "",
         periode,
         tahun,
         teks,
       })),
-      { onConflict: "rhk_id,periode,tahun" },
+      { onConflict: "rhk_id,indikator_kunci,periode,tahun" },
     );
     if (error) {
       console.error("impor ekstensi realisasi gagal", error);

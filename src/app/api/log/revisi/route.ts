@@ -22,6 +22,7 @@ const Masukan = z.object({
   riwayat: SkemaRiwayat,
   mulai: Tanggal,
   akhir: Tanggal,
+  rencanaId: z.string().uuid().optional(),
 });
 
 const BATAS_LOG = 300;
@@ -38,13 +39,13 @@ export async function POST(request: Request) {
   if (!masukan.success) {
     return NextResponse.json({ galat: "Pesan kosong atau data tidak valid." }, { status: 400 });
   }
-  const { pesan, riwayat, mulai, akhir } = masukan.data;
+  const { pesan, riwayat, mulai, akhir, rencanaId } = masukan.data;
 
   // RHK dari Rencana SKP tahun ujung rentang (router Catat memakai 30 hari terakhir, bisa melintasi tahun).
   // Tahun tanpa Rencana SKP tetap bisa: isi log diperbaiki, RHK-nya menunggu.
   const tahun = tahunDari(akhir);
   const [rencana, rencanaAwal] = await Promise.all([
-    ambilRencanaAktif(supabase, tahun),
+    ambilRencanaAktif(supabase, tahun, undefined, rencanaId ? { rencanaId } : undefined),
     tahunDari(mulai) !== tahun ? ambilRencanaAktif(supabase, tahunDari(mulai)) : Promise.resolve(null),
   ]);
   const daftarRhk = rencana?.rhk ?? [];

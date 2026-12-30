@@ -1,5 +1,9 @@
+/** Portal SKP yang didukung Jejak Kinerja. */
+export type JenisPortal = "osdm" | "bkn";
+
 /** Portal SKP tempat log disalin (OSDM Kemdiktisaintek). Sama dengan sasaran ekstensi (scripts/bangun-ekstensi.cjs). */
 export const URL_PORTAL = process.env.NEXT_PUBLIC_URL_PORTAL || "https://osdm.kemdiktisaintek.go.id/skp/";
+export const URL_PORTAL_BKN = "https://kinerja.bkn.go.id/";
 export const NAMA_PORTAL = "OSDM";
 export const URL_EKSTENSI = process.env.NEXT_PUBLIC_URL_EKSTENSI?.trim() || "";
 
@@ -25,6 +29,60 @@ export const BATAS_KARAKTER_PORTAL: Record<JenisBidangPortal, number> = {
   indikator: 500,
   umum: 2000,
 };
+
+/** Batas karakter modal e-Kinerja BKN sesuai inspeksi UI & bundle publik app.js (30 Desember 2026). */
+export const BATAS_KARAKTER_PORTAL_BKN = {
+  realisasi: 45,
+  sumberData: 255,
+  rencanaAksi: 255,
+  targetRencanaAksi: 255,
+  namaBuktiDukung: 255,
+  urlBuktiDukung: 600,
+} as const;
+
+export const BATAS_KARAKTER_PER_PORTAL = {
+  osdm: BATAS_KARAKTER_PORTAL,
+  bkn: BATAS_KARAKTER_PORTAL_BKN,
+} as const;
+
+export type HasilNormalisasiUrlBkn =
+  | { ok: true; url: string; dilengkapi: boolean }
+  | { ok: false; pesan: string };
+
+const POLA_SKEMA_URL = /^[a-z][a-z0-9+.-]*:\/\//i;
+const POLA_DOMAIN_BKN = /^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}([\/?#:][^\s]*)?$/i;
+
+/**
+ * Menormalisasi tautan Bukti Dukung untuk e-Kinerja BKN (selaras dengan modul 8564 di app.js BKN):
+ * menambahkan awalan `https://` pada domain valid tanpa skema, menolak skema selain `http(s):`,
+ * dan membatasi panjang maksimal 600 karakter.
+ */
+export function normalisasiUrlBkn(raw: string | null | undefined): HasilNormalisasiUrlBkn {
+  const trim = (raw ?? "").trim();
+  if (!trim) {
+    return { ok: false, pesan: "Isi dengan alamat link yang diawali https://, contoh: https://drive.google.com/..." };
+  }
+  const dilengkapi = !POLA_SKEMA_URL.test(trim) && POLA_DOMAIN_BKN.test(trim);
+  const kandidat = dilengkapi ? `https://${trim}` : trim;
+  if (kandidat.length > BATAS_KARAKTER_PORTAL_BKN.urlBuktiDukung) {
+    return {
+      ok: false,
+      pesan: `Panjang tautan (${kandidat.length} karakter) melebihi batas e-Kinerja BKN (${BATAS_KARAKTER_PORTAL_BKN.urlBuktiDukung} karakter).`,
+    };
+  }
+  if (!/^https?:\/\/[^\s]+$/i.test(kandidat)) {
+    return { ok: false, pesan: "Tautan Bukti Dukung harus diawali http:// atau https:// dan tanpa spasi." };
+  }
+  try {
+    const parsed = new URL(kandidat);
+    if ((parsed.protocol !== "http:" && parsed.protocol !== "https:") || !parsed.hostname) {
+      return { ok: false, pesan: "Tautan Bukti Dukung tidak valid." };
+    }
+    return { ok: true, url: kandidat, dilengkapi };
+  } catch {
+    return { ok: false, pesan: "Tautan Bukti Dukung tidak valid." };
+  }
+}
 
 export type KodePeringatanPortal =
   | "wajib_kosong"
@@ -223,6 +281,124 @@ export function periksaFormatLogPortal(log: {
   return {
     sesuai: gabungan.length === 0,
     peringatan: gabungan,
+    jumlahKritis,
+    jumlahPeringatan,
+  };
+}
+
+/**
+ * Memeriksa kesesuaian format isian modal e-Kinerja BKN.
+ * Untuk SKP Kualitatif, `targetTeks` dan `perspektif` sengaja tidak diwajibkan (Buku Panduan BKN Bab 3.2).
+ */
+export function periksaFormatBkn(masukan: {
+  pendekatan?: "Kuantitatif" | "Kualitatif" | string | null;
+  realisasi?: string | null;
+  sumberData?: string | null;
+  rencanaAksi?: string | null;
+  targetRencanaAksi?: string | null;
+  namaBuktiDukung?: string | null;
+  urlBuktiDukung?: string | null;
+  targetTeks?: string | null;
+  perspektif?: string | null;
+  wajibRealisasi?: boolean;
+  wajibBuktiDukung?: boolean;
+}): HasilPeriksaFormatPortal {
+  const peringatan: PeringatanFormatPortal[] = [];
+  const kumpulkan = (hasil: HasilPeriksaFormatPortal) => {
+    peringatan.push(...hasil.peringatan);
+  };
+
+  if (masukan.realisasi !== undefined) {
+    const teks = (masukan.realisasi ?? "").trim();
+    kumpulkan(
+      periksaFormatBidangPortal(masukan.realisasi, {
+        jenis: "realisasi",
+        wajib: Boolean(masukan.wajibRealisasi),
+        batasMaks: BATAS_KARAKTER_PORTAL_BKN.realisasi,
+        labelBidang: "Realisasi",
+      }),
+    );
+    if (teks && /[\r\n]/.test(masukan.realisasi ?? "")) {
+      peringatan.push({
+        kode: "format_tidak_sesuai",
+        tingkat: "peringatan",
+        bidang: "Realisasi",
+        pesan: "Realisasi e-Kinerja BKN berupa input satu baris tanpa baris baru.",
+      });
+    }
+    if (teks && /\bberdasarkan\b/i.test(teks)) {
+      peringatan.push({
+        kode: "format_tidak_sesuai",
+        tingkat: "peringatan",
+        bidang: "Realisasi",
+        pesan: "Hindari kata 'berdasarkan' di kolom Realisasi karena portal menggabungkannya dengan Sumber Data.",
+      });
+    }
+  }
+
+  if (masukan.sumberData !== undefined) {
+    kumpulkan(
+      periksaFormatBidangPortal(masukan.sumberData, {
+        jenis: "umum",
+        batasMaks: BATAS_KARAKTER_PORTAL_BKN.sumberData,
+        labelBidang: "Sumber Data",
+      }),
+    );
+  }
+
+  if (masukan.rencanaAksi !== undefined) {
+    kumpulkan(
+      periksaFormatBidangPortal(masukan.rencanaAksi, {
+        jenis: "umum",
+        wajib: true,
+        batasMaks: BATAS_KARAKTER_PORTAL_BKN.rencanaAksi,
+        labelBidang: "Rencana Aksi",
+      }),
+    );
+  }
+
+  if (masukan.targetRencanaAksi !== undefined) {
+    kumpulkan(
+      periksaFormatBidangPortal(masukan.targetRencanaAksi, {
+        jenis: "umum",
+        batasMaks: BATAS_KARAKTER_PORTAL_BKN.targetRencanaAksi,
+        labelBidang: "Target Rencana Aksi",
+      }),
+    );
+  }
+
+  if (masukan.namaBuktiDukung !== undefined) {
+    kumpulkan(
+      periksaFormatBidangPortal(masukan.namaBuktiDukung, {
+        jenis: "umum",
+        wajib: Boolean(masukan.wajibBuktiDukung),
+        batasMaks: BATAS_KARAKTER_PORTAL_BKN.namaBuktiDukung,
+        labelBidang: "Nama Bukti Dukung",
+      }),
+    );
+  }
+
+  if (masukan.urlBuktiDukung !== undefined) {
+    const rawUrl = (masukan.urlBuktiDukung ?? "").trim();
+    if (rawUrl || masukan.wajibBuktiDukung) {
+      const hasilUrl = normalisasiUrlBkn(rawUrl);
+      if (!hasilUrl.ok) {
+        peringatan.push({
+          kode: rawUrl ? "format_tidak_sesuai" : "wajib_kosong",
+          tingkat: "kritis",
+          bidang: "URL Bukti Dukung",
+          pesan: hasilUrl.pesan,
+        });
+      }
+    }
+  }
+
+  const jumlahKritis = peringatan.filter((p) => p.tingkat === "kritis").length;
+  const jumlahPeringatan = peringatan.filter((p) => p.tingkat === "peringatan").length;
+
+  return {
+    sesuai: peringatan.length === 0,
+    peringatan,
     jumlahKritis,
     jumlahPeringatan,
   };

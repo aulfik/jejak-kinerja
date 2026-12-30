@@ -40,14 +40,14 @@ export const metadata = { title: "Log Harian · Jejak Kinerja" };
 export default async function HalamanLog({
   searchParams,
 }: {
-  searchParams: Promise<{ tw?: string; tampilan?: string; bulan?: string; tanggal?: string }>;
+  searchParams: Promise<{ tw?: string; tampilan?: string; bulan?: string; tanggal?: string; rencana?: string }>;
 }) {
-  const [supabase, { tahun, hariIni }, { tw: twParam, tampilan, bulan: bulanParam, tanggal: tanggalParam }] = await Promise.all([
-    serverSupabase(),
-    konteksTahun(),
-    searchParams,
-  ]);
-  const rencana = await ambilRencanaAktifCached(tahun);
+  const [
+    supabase,
+    { tahun, hariIni, rencanaId: rencanaCookie },
+    { tw: twParam, tampilan, bulan: bulanParam, tanggal: tanggalParam, rencana: rencanaParam },
+  ] = await Promise.all([serverSupabase(), konteksTahun(), searchParams]);
+  const rencana = await ambilRencanaAktifCached(tahun, rencanaParam?.trim() || rencanaCookie);
   const tahunIni = tahunDari(hariIni);
   const mulaiPeriode = mulaiPeriodeRencana(rencana?.periode, tahun);
   const mingguIni = tahun === tahunIni ? rentangMingguIni(hariIni) : null;

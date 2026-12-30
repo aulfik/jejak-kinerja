@@ -11,6 +11,7 @@ import { picuWebhookPengguna } from "@/lib/webhook-server";
 const SkemaSetujuiEkstensi = z.object({
   pesanId: z.string().uuid(),
   indeks: z.number().int().min(0).max(20),
+  rencanaId: z.string().uuid().optional(),
 });
 
 export async function POST(request: Request) {
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const { pesanId, indeks } = parsed.data;
+    const { pesanId, indeks, rencanaId } = parsed.data;
 
     const { data: pesanRow, error: errPesan } = await supabase
       .from("chat_messages")
@@ -60,7 +61,12 @@ export async function POST(request: Request) {
 
     let targetRhkId: string | null = null;
     if (!entri.isHoliday && entri.rhkCode) {
-      const rencana = await ambilRencanaAktif(supabase, tahunDari(entri.tanggal));
+      const rencana = await ambilRencanaAktif(
+        supabase,
+        tahunDari(entri.tanggal),
+        undefined,
+        rencanaId ? { rencanaId } : undefined,
+      );
       const cocok = rencana?.rhk.find((r) => r.code.toLowerCase() === entri.rhkCode?.toLowerCase());
       if (cocok) targetRhkId = cocok.id;
     }

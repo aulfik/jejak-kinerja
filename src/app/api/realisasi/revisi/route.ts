@@ -20,6 +20,7 @@ const Masukan = z.object({
   periode: z.enum(PERIODE),
   /** Tahun SKP yang dibuka di halaman; tanpa ini dipakai tahun terpilih (cookie). */
   tahun: z.number().int().min(2000).max(2100).optional(),
+  rencanaId: z.string().uuid().optional(),
   rhkCode: z.string(),
   narasi: z.string().max(10000),
   pesan: z.string().trim().min(1).max(4000),
@@ -38,9 +39,17 @@ export async function POST(request: Request) {
   if (!masukan.success) {
     return NextResponse.json({ galat: "Pesan kosong atau data tidak valid." }, { status: 400 });
   }
-  const { periode, rhkCode, narasi, pesan, riwayat } = masukan.data;
+  const { periode, rhkCode, narasi, pesan, riwayat, rencanaId: rencanaIdBody } = masukan.data;
 
-  const rencana = await ambilRencanaAktif(supabase, masukan.data.tahun ?? (await konteksTahun()).tahun);
+  const ctx = await konteksTahun();
+  const tahunDipakai = masukan.data.tahun ?? ctx.tahun;
+  const rencanaIdDipakai = rencanaIdBody ?? (tahunDipakai === ctx.tahun ? ctx.rencanaId : null);
+  const rencana = await ambilRencanaAktif(
+    supabase,
+    tahunDipakai,
+    undefined,
+    rencanaIdDipakai ? { rencanaId: rencanaIdDipakai } : undefined,
+  );
   if (!rencana) return NextResponse.json({ galat: "Belum ada Rencana SKP." }, { status: 400 });
   const targetRhk = rencana.rhk.find((r) => r.code === rhkCode);
   if (!targetRhk) return NextResponse.json({ galat: `RHK ${rhkCode} tidak ditemukan.` }, { status: 400 });

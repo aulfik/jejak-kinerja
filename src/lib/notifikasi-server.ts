@@ -1,12 +1,12 @@
 import "server-only";
 import { cache } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ambilRencanaAktif } from "@/lib/data";
+import { ambilRencanaAktif, type OpsiAmbilRencana } from "@/lib/data";
 import { ambilHariLiburRentang } from "@/lib/libur-server";
 import { mulaiPeriodeRencana, rentangBulan } from "@/lib/kalender";
 import { ambilKredit } from "@/lib/kredit-server";
 import { hitungPengingatOtomatis, type NotifikasiBaris } from "@/lib/notifikasi";
-import { hariIniJakarta, rentangPeriode, triwulanDari } from "@/lib/periode";
+import { hariIniJakarta, rentangPeriode, triwulanDari, type PeriodeBulanan } from "@/lib/periode";
 import { serverSupabase } from "@/lib/sesi-server";
 
 export async function ambilNotifikasiPengguna(
@@ -37,17 +37,19 @@ export async function sinkronkanNotifikasiPengguna(
   userId: string,
   tahun: number,
   hariIni: string = hariIniJakarta(),
+  opsi?: OpsiAmbilRencana,
 ): Promise<void> {
   try {
     const yr = Number(hariIni.slice(0, 4));
     const mo = Number(hariIni.slice(5, 7));
     const { mulai, akhir } = rentangBulan(yr, mo);
     const tw = triwulanDari(hariIni);
+    const kodeBulan = `B${String(mo).padStart(2, "0")}` as PeriodeBulanan;
 
     const { mulai: mulaiTw, akhir: akhirTw } = rentangPeriode(tw, tahun);
     const [rencana, { data: logsBulan }, { data: logsTw }, liburBulan, { data: realisasiTw }, { data: ingatanList }, kredit] =
       await Promise.all([
-        ambilRencanaAktif(supabase, tahun),
+        opsi ? ambilRencanaAktif(supabase, tahun, undefined, opsi) : ambilRencanaAktif(supabase, tahun),
         supabase.from("logs").select("tanggal, is_holiday").gte("tanggal", mulai).lte("tanggal", akhir),
         supabase.from("logs").select("rhk_id, is_holiday").gte("tanggal", mulaiTw).lte("tanggal", akhirTw),
         ambilHariLiburRentang(supabase, mulai, akhir),
@@ -72,8 +74,18 @@ export async function sinkronkanNotifikasiPengguna(
         .filter((id) => !logTwIds.has(id)),
     );
 
+    let realisasiRows = realisasiTw ?? [];
+    if (rencana?.portal === "bkn" && rencana.periode_evaluasi === "bulanan") {
+      const { data: realisasiBulan } = await supabase
+        .from("realisasi")
+        .select("rhk_id, teks")
+        .eq("tahun", tahun)
+        .eq("periode", kodeBulan);
+      if (realisasiBulan) realisasiRows = realisasiBulan;
+    }
+
     const realisasiSet = new Set(
-      (realisasiTw ?? [])
+      realisasiRows
         .filter((r) => String(r.teks ?? "").trim().length > 0)
         .map((r) => r.rhk_id as string),
     );

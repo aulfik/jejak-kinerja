@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ambilRencanaAktif } from "@/lib/data";
+import { ambilRencanaAktif, type OpsiAmbilRencana } from "@/lib/data";
 import { deteksiIngatanPerluDitinjau, type Ingatan } from "@/lib/ingatan";
 import { masaTransisi, susunKartuTransisi, type KartuTransisi, type MasaTransisi } from "@/lib/transisi";
 
@@ -9,6 +9,7 @@ export async function ambilKartuTransisi(
   supabase: SupabaseClient,
   hariIni: string,
   denganRencana: number[],
+  opsi?: OpsiAmbilRencana,
 ): Promise<(KartuTransisi & { masa: MasaTransisi }) | null> {
   const masa = masaTransisi(hariIni);
   if (!masa || !denganRencana.includes(masa.lama)) return null;
@@ -17,15 +18,23 @@ export async function ambilKartuTransisi(
 
   const [
     rencanaLama,
-    rencanaBaruRow,
+    rencanaBaruRes,
     { data: daftarIngatan },
     { count: menunggu },
     { data: realisasi },
     { data: logTw4 },
   ] = await Promise.all([
-    ambilRencanaAktif(supabase, lama),
+    opsi ? ambilRencanaAktif(supabase, lama, undefined, opsi) : ambilRencanaAktif(supabase, lama),
     adaRencanaBaru
-      ? supabase.from("rencana_skp").select("created_at").eq("tahun", baru).eq("status", "aktif").maybeSingle()
+      ? (() => {
+          let kueriBaru = supabase
+            .from("rencana_skp")
+            .select("created_at")
+            .eq("tahun", baru)
+            .eq("status", "aktif");
+          if (opsi?.portal) kueriBaru = kueriBaru.eq("portal", opsi.portal);
+          return kueriBaru.order("created_at", { ascending: false }).limit(1);
+        })()
       : Promise.resolve({ data: null }),
     adaRencanaBaru
       ? supabase.from("ingatan").select("id, jenis, isi, sumber, skill, aktif, berlaku_sampai, updated_at")
@@ -37,7 +46,11 @@ export async function ambilKartuTransisi(
       .eq("menunggu_rhk", true)
       .gte("tanggal", `${baru}-01-01`)
       .lte("tanggal", `${baru}-12-31`),
-    supabase.from("realisasi").select("rhk_id, periode, teks").eq("tahun", lama).in("periode", ["TW4", "Tahunan"]),
+    supabase
+      .from("realisasi")
+      .select("rhk_id, periode, teks")
+      .eq("tahun", lama)
+      .in("periode", ["TW4", "Tahunan", "B12", "Final"]),
     supabase
       .from("logs")
       .select("rhk_id")
@@ -45,6 +58,10 @@ export async function ambilKartuTransisi(
       .gte("tanggal", `${lama}-10-01`)
       .lte("tanggal", `${lama}-12-31`),
   ]);
+
+  const rencanaBaruRow = Array.isArray(rencanaBaruRes.data)
+    ? ((rencanaBaruRes.data[0] as { created_at?: string } | undefined) ?? null)
+    : ((rencanaBaruRes.data as { created_at?: string } | null) ?? null);
 
   const idRhkList = (rencanaLama?.rhk ?? []).map((r) => r.id);
   const idRhk = new Set(idRhkList);
@@ -60,12 +77,13 @@ export async function ambilKartuTransisi(
       .filter((id) => idRhk.has(id) && !logTw4Ids.has(id)),
   );
 
+  const adalahBkn = rencanaLama?.portal === "bkn";
   const realisasiIsi = (realisasi ?? []).filter((r) => String(r.teks ?? "").trim().length > 0);
-  const hitung = (periode: string) =>
+  const hitung = (periodes: string[]) =>
     new Set(
       realisasiIsi
-        .filter((r) => r.periode === periode && idRhk.has(r.rhk_id as string))
-        .filter((r) => (periode !== "TW4" && periode !== "Tahunan") || !nonaktifTw4Efektif.has(r.rhk_id as string))
+        .filter((r) => periodes.includes(String(r.periode)) && idRhk.has(r.rhk_id as string))
+        .filter((r) => !nonaktifTw4Efektif.has(r.rhk_id as string))
         .map((r) => r.rhk_id),
     ).size;
 
@@ -74,12 +92,15 @@ export async function ambilKartuTransisi(
       ? deteksiIngatanPerluDitinjau(daftarIngatan as Ingatan[], {
           tahunBaru: baru,
           hariIni,
-          batasTinjauAt: (rencanaBaruRow as { created_at?: string } | null)?.created_at ?? null,
+          batasTinjauAt: rencanaBaruRow?.created_at ?? null,
         }).length
       : 0;
 
   const targetTw4 = Math.max(0, idRhk.size - nonaktifTw4Efektif.size);
-  const realisasiTw4Tercapai = hitung("TW4");
+  const realisasiTw4Tercapai = adalahBkn
+    ? hitung(rencanaLama?.periode_evaluasi === "bulanan" ? ["B12", "TW4"] : ["TW4", "B12"])
+    : hitung(["TW4"]);
+  const realisasiTahunanTercapai = adalahBkn ? hitung(["Final", "Tahunan"]) : hitung(["Tahunan"]);
   const kartu = susunKartuTransisi({
     masa,
     adaRencanaLama: true,
@@ -88,7 +109,7 @@ export async function ambilKartuTransisi(
     ingatanPerluDitinjau,
     jumlahRhkLama: targetTw4,
     realisasiTw4: realisasiTw4Tercapai,
-    realisasiTahunan: Math.min(hitung("Tahunan"), targetTw4),
+    realisasiTahunan: Math.min(realisasiTahunanTercapai, targetTw4),
   });
   return kartu ? { ...kartu, masa } : null;
 }

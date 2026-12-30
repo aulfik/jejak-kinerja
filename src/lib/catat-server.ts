@@ -4,6 +4,7 @@ import { GalatAI, GalatDibatalkan, panggilTerstruktur, type SaluranAi } from "@/
 import type { BlokKonten } from "@/lib/ai/konversi";
 import { SkemaDrafLog, SYSTEM_LOG, type DrafLog } from "@/lib/ai/log";
 import { ambilRencanaAktif, mundurHari, namaHari } from "@/lib/data";
+import type { JenisPortal } from "@/lib/portal";
 import { buangEntriRusak, periksaDrafLog, rapikanDrafLog } from "@/lib/draf-log";
 import { BATAS_JUMLAH, perintahIngat, saringUsulan } from "@/lib/ingatan";
 import { konteksPengguna } from "@/lib/konteks-pengguna";
@@ -131,6 +132,8 @@ export async function jalankanCatat(p: {
   saluran?: SaluranAi;
   signal?: AbortSignal;
   onTahap?: (tahap: string, pesan: string) => void;
+  rencanaId?: string | null;
+  portal?: JenisPortal | null;
 }): Promise<HasilCatat> {
   const {
     supabase,
@@ -146,6 +149,8 @@ export async function jalankanCatat(p: {
     saluran = "web",
     signal,
     onTahap,
+    rencanaId,
+    portal,
   } = p;
 
   if (signal?.aborted) {
@@ -162,12 +167,13 @@ export async function jalankanCatat(p: {
   const tahunIni = tahunDari(hariIni);
   const awalJendela = mundurHari(hariIni, 30);
   const uidFilter = gunakanServiceScope ? userId : undefined;
+  const opsiRencana = rencanaId || portal ? { rencanaId, portal } : undefined;
   const [rencana, rencanaLalu, terbaru] = await Promise.all([
-    ambilRencanaAktif(supabase, tahunIni, uidFilter),
+    ambilRencanaAktif(supabase, tahunIni, uidFilter, opsiRencana),
     tahunDari(awalJendela) !== tahunIni
-      ? ambilRencanaAktif(supabase, tahunDari(awalJendela), uidFilter)
+      ? ambilRencanaAktif(supabase, tahunDari(awalJendela), uidFilter, portal ? { portal } : undefined)
       : Promise.resolve(null),
-    ambilRencanaAktif(supabase, undefined, uidFilter),
+    ambilRencanaAktif(supabase, undefined, uidFilter, opsiRencana),
   ]);
   if (!terbaru) {
     return { ok: false, status: 400, galat: "Masukkan Rencana SKP dulu sebelum mencatat kegiatan." };

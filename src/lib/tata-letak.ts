@@ -7,6 +7,9 @@ export const COOKIE_LEBAR = "skp_lebar";
 /** Cookie tahun SKP yang sedang dibuka (mis. "2026"). Lihat src/lib/tahun.ts. */
 export const COOKIE_TAHUN = "skp_tahun";
 
+/** Cookie ID Rencana SKP aktif saat satu tahun memiliki lebih dari satu SKP (multi-portal). */
+export const COOKIE_RENCANA = "skp_rencana";
+
 export type ModeLebar = "penuh" | "boxed";
 
 export const PILIHAN_LEBAR: readonly ModeLebar[] = ["penuh", "boxed"];

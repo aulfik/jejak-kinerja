@@ -14,9 +14,9 @@ export const metadata = { title: "Rencana SKP · Jejak Kinerja" };
 export default async function HalamanRencana({
   searchParams,
 }: {
-  searchParams: Promise<{ tampilan?: string; cari?: string; jenis?: string }>;
+  searchParams: Promise<{ tampilan?: string; cari?: string; jenis?: string; rencana?: string }>;
 }) {
-  const { tampilan, cari: cariParam, jenis: jenisParam } = await searchParams;
+  const { tampilan, cari: cariParam, jenis: jenisParam, rencana: rencanaParam } = await searchParams;
   if (tampilan === "pohon") {
     redirect("/pohon");
   }
@@ -28,8 +28,11 @@ export default async function HalamanRencana({
       : jenisParam?.toLowerCase() === "tambahan"
         ? "Tambahan"
         : "semua";
-  const [supabase, { tahun, denganRencana, hariIni }] = await Promise.all([serverSupabase(), konteksTahun()]);
-  const rencana = await ambilRencanaAktifCached(tahun);
+  const [supabase, { tahun, denganRencana, hariIni, rencanaId: rencanaCookie }] = await Promise.all([
+    serverSupabase(),
+    konteksTahun(),
+  ]);
+  const rencana = await ambilRencanaAktifCached(tahun, rencanaParam?.trim() || rencanaCookie);
 
   if (!rencana) {
     return <RencanaBelumAda icon="🎯" judul={`Rencana SKP ${tahun}`} tahun={tahun} tahunLain={denganRencana} />;

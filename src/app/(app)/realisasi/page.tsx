@@ -14,10 +14,15 @@ export const metadata = { title: "Realisasi · Jejak Kinerja" };
 export default async function HalamanRealisasi({
   searchParams,
 }: {
-  searchParams: Promise<{ periode?: string }>;
+  searchParams: Promise<{ periode?: string; rencana?: string }>;
 }) {
-  const [supabase, { tahun, denganRencana, hariIni }] = await Promise.all([serverSupabase(), konteksTahun()]);
-  const rencana = await ambilRencanaAktifCached(tahun);
+  const [supabase, { tahun, denganRencana, hariIni, rencanaId: rencanaCookie }, sp] = await Promise.all([
+    serverSupabase(),
+    konteksTahun(),
+    searchParams,
+  ]);
+  const rencanaId = sp.rencana?.trim() || rencanaCookie;
+  const rencana = await ambilRencanaAktifCached(tahun, rencanaId);
 
   if (!rencana) {
     return (
@@ -31,7 +36,7 @@ export default async function HalamanRealisasi({
     );
   }
 
-  const { periode: p } = await searchParams;
+  const { periode: p } = sp;
   const periode: Periode = PERIODE.includes(p as Periode)
     ? (p as Periode)
     : // Tahun lalu (mis. Januari 2027 membuka 2026) → TW4, tenggat yang sedang berjalan.

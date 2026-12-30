@@ -2,8 +2,11 @@ import { NextResponse } from "next/server";
 import { autentikasiEkstensi } from "@/lib/ekstensi";
 import { ambilSlotRateLimit, BATAS_EKSTENSI_RINGAN } from "@/lib/rate-limit";
 import { tautanBukti } from "@/lib/bukti";
-import { hariIniJakarta, PERIODE, rentangPeriode, triwulanDari, type Periode } from "@/lib/periode";
+import { hariIniJakarta, PERIODE, PERIODE_SEMUA, rentangPeriode, triwulanDari, type PeriodeSemua } from "@/lib/periode";
+import type { JenisPortal } from "@/lib/portal";
 import { pilihTahun } from "@/lib/tahun";
+
+const POLA_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Data untuk ekstensi: RHK aktif, log terlaksana satu triwulan, dan realisasi tersimpan triwulan itu.
 // Log terjadwal (setelah hari ini) tidak dikirim: log harian di portal diisi setelah kegiatan terlaksana.
@@ -65,36 +68,67 @@ export async function GET(request: Request) {
   try {
   const sp = new URL(request.url).searchParams;
   const hariIni = hariIniJakarta();
-  const twParam = sp.get("tw");
-  const tw: Periode = (PERIODE as readonly string[]).includes(twParam ?? "") ? (twParam as Periode) : triwulanDari(hariIni);
+  const twParam = sp.get("periode")?.trim() || sp.get("tw");
+  const tw: PeriodeSemua = (PERIODE_SEMUA as readonly string[]).includes(twParam ?? "")
+    ? (twParam as PeriodeSemua)
+    : triwulanDari(hariIni);
+  const rencanaIdParam = sp.get("rencanaId")?.trim() ?? "";
+  const rencanaIdSah = POLA_UUID.test(rencanaIdParam) ? rencanaIdParam : null;
+  const portalParam = sp.get("portal")?.trim().toLowerCase() ?? "";
+  const portalFilter: JenisPortal | null = portalParam === "bkn" || portalParam === "osdm" ? portalParam : null;
 
   const tahunRaw = sp.get("tahun")?.trim() ?? "";
   const tahunNum = /^\d{4}$/.test(tahunRaw) ? Number(tahunRaw) : NaN;
   const tahunParamSah = Number.isInteger(tahunNum) && tahunNum >= 2020 && tahunNum <= 2100;
   const izinTanpaRencana = sp.get("izinTanpaRencana") === "1" || sp.get("izinTanpaRencana") === "true";
 
-  // Ekstensi tidak membawa cookie: gunakan ?tahun bila sah, atau aturan bawaan pilihTahun.
-  const { data: semuaRencana } = await supabase.from("rencana_skp").select("id, tahun, dokumen").eq("status", "aktif");
-  const daftarTahunRencana = (semuaRencana ?? [])
-    .map((r) => r.tahun as number)
-    .filter((t) => Number.isInteger(t))
-    .sort((a, b) => b - a);
+  // Ekstensi tidak membawa cookie: pilih rencana berdasar rencanaId -> (portal, tahun) -> tahun (created_at desc).
+  const { data: semuaRencanaRaw } = await supabase
+    .from("rencana_skp")
+    .select("id, tahun, portal, eksternal_id, label_periode, created_at, dokumen")
+    .eq("status", "aktif");
+  type RowRencana = {
+    id: string;
+    tahun: number;
+    portal?: JenisPortal | null;
+    eksternal_id?: string | null;
+    label_periode?: string | null;
+    created_at?: string | null;
+    dokumen: unknown;
+  };
+  const semuaRencana = ([...(semuaRencanaRaw ?? [])] as RowRencana[]).sort((a, b) => {
+    if (b.tahun !== a.tahun) return b.tahun - a.tahun;
+    return String(b.created_at ?? "").localeCompare(String(a.created_at ?? ""));
+  });
+  const daftarTahunRencana = [
+    ...new Set(semuaRencana.map((r) => r.tahun).filter((t) => Number.isInteger(t))),
+  ].sort((a, b) => b - a);
 
-  const tahun = tahunParamSah
-    ? tahunNum
-    : pilihTahun({
-        cookie: null,
-        denganRencana: daftarTahunRencana,
-        hariIni,
-      }).tahun;
+  const rencanaById = rencanaIdSah ? semuaRencana.find((r) => r.id === rencanaIdSah) : undefined;
+  const tahun = rencanaById
+    ? rencanaById.tahun
+    : tahunParamSah
+      ? tahunNum
+      : pilihTahun({
+          cookie: null,
+          denganRencana: daftarTahunRencana,
+          hariIni,
+        }).tahun;
 
-  const rencana = (semuaRencana ?? []).find((r) => r.tahun === tahun);
+  const rencana =
+    rencanaById ??
+    (portalFilter
+      ? semuaRencana.find((r) => r.tahun === tahun && (r.portal === "bkn" ? "bkn" : "osdm") === portalFilter)
+      : undefined) ??
+    (portalFilter ? undefined : semuaRencana.find((r) => r.tahun === tahun));
   if (!rencana) {
-    if (tahunParamSah || izinTanpaRencana) {
+    if (tahunParamSah || izinTanpaRencana || rencanaIdSah || portalFilter) {
       return NextResponse.json({
         pengguna: { email: user.email, saldo },
         tahun,
         tw,
+        portal: portalFilter,
+        rencanaId: null,
         rencanaAktif: false,
         daftarTahunRencana,
         dokumen: null,
@@ -107,7 +141,10 @@ export async function GET(request: Request) {
     return NextResponse.json({ galat: "Belum ada Rencana SKP aktif di Jejak Kinerja.", kode: "rencana" }, { status: 409 });
   }
 
-  const { mulai, akhir } = rentangPeriode(tw, rencana.tahun);
+  const portalRencana: JenisPortal = rencana.portal === "bkn" ? "bkn" : "osdm";
+  const periodeDipakai: PeriodeSemua =
+    portalRencana === "osdm" && !(PERIODE as readonly string[]).includes(tw) ? triwulanDari(hariIni) : tw;
+  const { mulai, akhir } = rentangPeriode(periodeDipakai, rencana.tahun);
   const batas = akhir < hariIni ? akhir : hariIni;
 
   const [{ data: rhk }, { data: profil }] = await Promise.all([
@@ -139,14 +176,21 @@ export async function GET(request: Request) {
       .order("tanggal")
       .limit(1500),
     ids.length
-      ? supabase.from("realisasi").select("rhk_id, teks").in("rhk_id", ids).eq("periode", tw).eq("tahun", rencana.tahun)
+      ? supabase
+          .from("realisasi")
+          .select("rhk_id, teks")
+          .in("rhk_id", ids)
+          .eq("periode", periodeDipakai)
+          .eq("tahun", rencana.tahun)
       : Promise.resolve({ data: [] as { rhk_id: string; teks: string }[] }),
   ]);
 
   return NextResponse.json({
     pengguna: { email: user.email, saldo },
     tahun: rencana.tahun,
-    tw,
+    tw: periodeDipakai,
+    portal: portalRencana,
+    rencanaId: rencana.id,
     rencanaAktif: true,
     daftarTahunRencana,
     dokumen: ringkasDokumen(rencana.dokumen),

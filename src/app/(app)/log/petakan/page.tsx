@@ -16,14 +16,20 @@ type LogPetakanRow = LogMenunggu & {
   menunggu_rhk: boolean;
 };
 
-export default async function HalamanPetakan({ searchParams }: { searchParams: Promise<{ tahun?: string }> }) {
+export default async function HalamanPetakan({
+  searchParams,
+}: {
+  searchParams: Promise<{ tahun?: string; rencana?: string }>;
+}) {
   const supabase = await createClient();
-  const { tahun: p } = await searchParams;
+  const { tahun: p, rencana: rencanaParam } = await searchParams;
   const dariParam = Number(p);
-  const tahun = Number.isInteger(dariParam) && dariParam >= 2000 && dariParam <= 2100 ? dariParam : (await konteksTahun()).tahun;
+  const ctxTahun = await konteksTahun();
+  const tahun = Number.isInteger(dariParam) && dariParam >= 2000 && dariParam <= 2100 ? dariParam : ctxTahun.tahun;
+  const rencanaId = rencanaParam?.trim() || (tahun === ctxTahun.tahun ? ctxTahun.rencanaId : null);
 
   const [rencana, { data, count }] = await Promise.all([
-    ambilRencanaAktif(supabase, tahun),
+    ambilRencanaAktif(supabase, tahun, undefined, rencanaId ? { rencanaId } : undefined),
     supabase
       .from("logs")
       .select("id, tanggal, rhk_id, menunggu_rhk, nama_aktivitas, deskripsi, kuantitas, satuan", { count: "exact" })

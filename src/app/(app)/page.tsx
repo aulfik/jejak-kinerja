@@ -60,15 +60,15 @@ const LABEL_TW: Record<Exclude<Periode, "Tahunan">, { nama: string; rentang: str
 export const metadata = { title: "Beranda · Jejak Kinerja" };
 
 export default async function Beranda() {
-  const [supabase, { tahun: tahunDibuka, denganRencana, hariIni }] = await Promise.all([
+  const [supabase, { tahun: tahunDibuka, denganRencana, hariIni, rencanaId }] = await Promise.all([
     serverSupabase(),
     konteksTahun(),
   ]);
 
   const [rencana, profile, transisi] = await Promise.all([
-    ambilRencanaAktifCached(tahunDibuka),
+    ambilRencanaAktifCached(tahunDibuka, rencanaId),
     ambilProfilCached(),
-    ambilKartuTransisi(supabase, hariIni, denganRencana),
+    ambilKartuTransisi(supabase, hariIni, denganRencana, rencanaId ? { rencanaId } : undefined),
   ]);
 
   if (!rencana) {

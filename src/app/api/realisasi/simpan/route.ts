@@ -46,6 +46,7 @@ export async function POST(request: Request) {
   const dataDasar = {
     user_id: user.id,
     rhk_id: m.rhkId,
+    indikator_kunci: "",
     periode: m.periode,
     tahun: m.tahun,
     teks: teksBersih,
@@ -65,7 +66,7 @@ export async function POST(request: Request) {
 
   let { error } = await supabase
     .from("realisasi")
-    .upsert(dataUpsert, { onConflict: "rhk_id,periode,tahun" });
+    .upsert(dataUpsert, { onConflict: "rhk_id,indikator_kunci,periode,tahun" });
   if (error?.code === "42703") {
     if (adaUmpanBalik) {
       return NextResponse.json(
@@ -73,7 +74,9 @@ export async function POST(request: Request) {
         { status: 500 },
       );
     }
-    ({ error } = await supabase.from("realisasi").upsert(dataDasar, { onConflict: "rhk_id,periode,tahun" }));
+    ({ error } = await supabase
+      .from("realisasi")
+      .upsert(dataDasar, { onConflict: "rhk_id,indikator_kunci,periode,tahun" }));
   }
   if (error) return NextResponse.json({ galat: "Gagal menyimpan realisasi." }, { status: 500 });
 

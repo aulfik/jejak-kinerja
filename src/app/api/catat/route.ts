@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { PdfTidakTerbaca, teksPdf, type BlokKonten } from "@/lib/ai/konversi";
 import { jalankanCatat } from "@/lib/catat-server";
 import { ambilKredit } from "@/lib/kredit-server";
+import { konteksTahun } from "@/lib/tahun-server";
 import {
   deteksiTipeLampiran,
   evaluasiRisikoLampiran,
@@ -138,6 +139,7 @@ export async function POST(request: Request) {
       peringatanLampiranApi.push(risiko.pesan);
     }
     const ringkasanRedaksiLampiran = gabungRingkasanRedaksi(...ringkasanPdfList);
+    const { rencanaId } = await konteksTahun();
 
     const inginStream =
       (request.headers.get("accept") ?? "").includes("text/event-stream") ||
@@ -155,6 +157,7 @@ export async function POST(request: Request) {
         peringatanLampiran: peringatanLampiranApi,
         saluran: "web",
         signal: request.signal,
+        rencanaId,
       });
 
       if (!hasil.ok) {
@@ -214,6 +217,7 @@ export async function POST(request: Request) {
             peringatanLampiran: peringatanLampiranApi,
             saluran: "web",
             signal: ac.signal,
+            rencanaId,
             onTahap: (tahap, pesanTahap) => kirimEvent("tahap", { tahap, pesan: pesanTahap }),
           });
 

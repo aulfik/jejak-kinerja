@@ -243,4 +243,42 @@ describe("GET /api/ekstensi/data", () => {
     const json = await res.json();
     expect(["TW1", "TW2", "TW3", "TW4"]).toContain(json.tw);
   });
+
+  it("mendeduplikasi daftarTahunRencana dan memilih rencana berdasarkan ?rencanaId atau ?portal", async () => {
+    const renOsdm = "11111111-1111-4111-8111-111111111111";
+    const renBkn = "22222222-2222-4222-8222-222222222222";
+    authMock.mockResolvedValue({
+      ok: true,
+      user: { id: "u-1", email: "asn@contoh.go.id" },
+      saldo: 1500,
+      supabase: {
+        from: (tabel: string) => {
+          if (tabel === "rencana_skp") {
+            return buatQuery({
+              data: [
+                { id: renOsdm, tahun: 2026, portal: "osdm", created_at: "2026-01-01T00:00:00Z", dokumen: {} },
+                { id: renBkn, tahun: 2026, portal: "bkn", created_at: "2026-07-01T00:00:00Z", dokumen: {} },
+              ],
+            });
+          }
+          if (tabel === "profiles") return buatQuery({ data: { folder_drive_utama: null } });
+          return buatQuery({ data: [] });
+        },
+      },
+    });
+
+    const rPortal = await GET(new Request("https://jejakkinerja.id/api/ekstensi/data?tahun=2026&portal=bkn&periode=B07"));
+    expect(rPortal.status).toBe(200);
+    const jPortal = await rPortal.json();
+    expect(jPortal.daftarTahunRencana).toEqual([2026]);
+    expect(jPortal.rencanaId).toBe(renBkn);
+    expect(jPortal.portal).toBe("bkn");
+    expect(jPortal.tw).toBe("B07");
+
+    const rId = await GET(new Request(`https://jejakkinerja.id/api/ekstensi/data?rencanaId=${renOsdm}&tw=TW4`));
+    expect(rId.status).toBe(200);
+    const jId = await rId.json();
+    expect(jId.rencanaId).toBe(renOsdm);
+    expect(jId.portal).toBe("osdm");
+  });
 });

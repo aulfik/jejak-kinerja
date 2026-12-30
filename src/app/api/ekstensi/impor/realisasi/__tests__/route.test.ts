@@ -128,12 +128,13 @@ describe("POST /api/ekstensi/impor/realisasi", () => {
           {
             user_id: "u-1",
             rhk_id: RHK_ID,
+            indikator_kunci: "",
             periode: "Tahunan",
             tahun: 2026,
             teks: "Capaian kumulatif Januari–Desember 2026.",
           },
         ],
-        opts: { onConflict: "rhk_id,periode,tahun" },
+        opts: { onConflict: "rhk_id,indikator_kunci,periode,tahun" },
       },
     ]);
     expect(updateCalls).toEqual([{ link_bukti: "https://drive.google.com/drive/folders/uji-tahunan" }]);

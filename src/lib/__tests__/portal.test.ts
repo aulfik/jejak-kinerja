@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   adalahHurufBesarSemua,
+  BATAS_KARAKTER_PORTAL_BKN,
+  normalisasiUrlBkn,
   periksaFormatBidangPortal,
+  periksaFormatBkn,
   periksaFormatLogPortal,
 } from "../portal";
 
@@ -93,5 +96,65 @@ describe("periksaFormatLogPortal", () => {
     expect(bermasalah.peringatan.some((p) => p.kode === "huruf_besar_semua")).toBe(true);
     expect(bermasalah.peringatan.some((p) => p.kode === "karakter_khusus")).toBe(true);
     expect(bermasalah.peringatan.some((p) => p.bidang === "RHK")).toBe(true);
+  });
+});
+
+describe("normalisasiUrlBkn", () => {
+  it("menambah awalan https:// untuk domain valid dan mempertahankan URL https/http", () => {
+    expect(normalisasiUrlBkn("drive.google.com/file/d/abc")).toEqual({
+      ok: true,
+      url: "https://drive.google.com/file/d/abc",
+      dilengkapi: true,
+    });
+    expect(normalisasiUrlBkn("https://drive.google.com/drive/folders/abc")).toEqual({
+      ok: true,
+      url: "https://drive.google.com/drive/folders/abc",
+      dilengkapi: false,
+    });
+  });
+
+  it("menolak skema non-http(s), string kosong, dan URL melebihi 600 karakter", () => {
+    expect(normalisasiUrlBkn("").ok).toBe(false);
+    expect(normalisasiUrlBkn("javascript:alert(1)").ok).toBe(false);
+    expect(normalisasiUrlBkn("ftp://contoh.go.id/file.pdf").ok).toBe(false);
+    expect(normalisasiUrlBkn("https://contoh.go.id/" + "a".repeat(590)).ok).toBe(false);
+  });
+});
+
+describe("periksaFormatBkn", () => {
+  it("menegakkan batas realisasi 45 karakter dan memberi peringatan bila memuat kata 'berdasarkan'", () => {
+    expect(BATAS_KARAKTER_PORTAL_BKN.realisasi).toBe(45);
+    const valid = periksaFormatBkn({
+      pendekatan: "Kuantitatif",
+      realisasi: "14 laporan bulanan",
+      sumberData: "Laporan SIMPEG dan rekap presensi",
+      namaBuktiDukung: "Rekap Laporan Bulanan",
+      urlBuktiDukung: "drive.google.com/file/d/123",
+      wajibRealisasi: true,
+      wajibBuktiDukung: true,
+    });
+    expect(valid.sesuai).toBe(true);
+
+    const panjang = periksaFormatBkn({
+      realisasi: "a".repeat(46),
+      wajibRealisasi: true,
+    });
+    expect(panjang.jumlahKritis).toBe(1);
+    expect(panjang.peringatan[0].kode).toBe("melebihi_panjang");
+
+    const duplikat = periksaFormatBkn({
+      realisasi: "14 laporan berdasarkan SIMPEG",
+    });
+    expect(duplikat.peringatan.some((p) => p.bidang === "Realisasi")).toBe(true);
+  });
+
+  it("tidak mewajibkan targetTeks dan perspektif untuk SKP Kualitatif", () => {
+    const kualitatif = periksaFormatBkn({
+      pendekatan: "Kualitatif",
+      rencanaAksi: "Menyusun dokumen evaluasi layanan",
+      targetTeks: null,
+      perspektif: null,
+    });
+    expect(kualitatif.sesuai).toBe(true);
   });
 });

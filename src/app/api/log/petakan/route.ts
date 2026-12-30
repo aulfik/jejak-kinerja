@@ -21,6 +21,7 @@ const BATAS_LOG_PETAKAN = 150;
 const Tahun = z.number().int().min(2000).max(2100);
 const CariUsulan = z.object({
   tahun: Tahun,
+  rencanaId: z.string().uuid().optional(),
   logIds: z.array(z.string().uuid()).min(1).max(BATAS_LOG_PETAKAN).optional(),
   bulan: z.number().int().min(1).max(12).optional(),
   hanyaMenunggu: z.boolean().optional().default(true),
@@ -41,9 +42,14 @@ export async function POST(request: Request) {
 
   const masukan = CariUsulan.safeParse(await request.json().catch(() => null));
   if (!masukan.success) return NextResponse.json({ galat: "Parameter pemetaan tidak valid." }, { status: 400 });
-  const { tahun, logIds, bulan, hanyaMenunggu } = masukan.data;
+  const { tahun, rencanaId, logIds, bulan, hanyaMenunggu } = masukan.data;
 
-  const rencana = await ambilRencanaAktif(supabase, tahun);
+  const rencana = await ambilRencanaAktif(
+    supabase,
+    tahun,
+    undefined,
+    rencanaId ? { rencanaId } : undefined,
+  );
   if (!rencana?.rhk.length) {
     return NextResponse.json({ galat: `Rencana SKP ${tahun} belum ada.` }, { status: 409 });
   }
@@ -120,6 +126,7 @@ export async function POST(request: Request) {
 
 const Terapkan = z.object({
   tahun: Tahun,
+  rencanaId: z.string().uuid().optional(),
   pasangan: z.array(z.object({ id: z.string().uuid(), rhkId: z.string().uuid() })).min(1).max(500),
 });
 
@@ -130,9 +137,14 @@ export async function PUT(request: Request) {
 
   const masukan = Terapkan.safeParse(await request.json().catch(() => null));
   if (!masukan.success) return NextResponse.json({ galat: "Data pemetaan tidak valid." }, { status: 400 });
-  const { tahun, pasangan } = masukan.data;
+  const { tahun, rencanaId, pasangan } = masukan.data;
 
-  const rencana = await ambilRencanaAktif(supabase, tahun);
+  const rencana = await ambilRencanaAktif(
+    supabase,
+    tahun,
+    undefined,
+    rencanaId ? { rencanaId } : undefined,
+  );
   const sah = new Set((rencana?.rhk ?? []).map((r) => r.id));
   if (pasangan.some((p) => !sah.has(p.rhkId))) {
     return NextResponse.json({ galat: `RHK harus dari Rencana SKP ${tahun} yang aktif.` }, { status: 400 });
