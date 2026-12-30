@@ -312,7 +312,7 @@ Pada menu **Environment Variables**, tambahkan variabel berikut:
 
 ## 5. Daftar Periksa Pengujian Setelah Deploy (Sanity Checklist)
 
-> ✅ **Status Deployment Saat Ini (1 Desember 2026):** Penerapan produksi utama (Supabase Cloud, Custom SMTP, Google OAuth/Drive, VPS + Caddy, dan Bot Telegram) telah selesai dijalankan pada domain produksi. Untuk ekstensi Chrome, build produksi (`ekstensi/dist/jejak-kinerja-ekstensi-produksi.zip`) sudah siap dan tinggal diunggah ke Chrome Web Store (serta mengisi `NEXT_PUBLIC_URL_EKSTENSI` bila sudah tayang). Daftar periksa di bawah tetap dipertahankan sebagai acuan verifikasi setelah pembaruan rilis atau pemasangan mandiri (*self-hosted*).
+> ✅ **Status Deployment Saat Ini (31 Desember 2026):** Rilis multi-portal (OSDM + e-Kinerja BKN) Tahap 2–4 sudah di-deploy ke produksi: 3 migrasi baru (`20261230000051`–`20261230000053`) diterapkan ke Supabase Cloud, aplikasi VPS (`lighthouse`, `/opt/jejak-kinerja`) berjalan di commit `47e6263` dengan `/api/health` mengembalikan `{"ok":true,"db":"ok"}`, dan `npm run uji:prod -- --semua` lulus 14/14. Ekstensi Chrome produksi sudah dibangun ulang ke versi `0.8.0` (tag `ekstensi-v0.8.0`, berkas `ekstensi/dist/jejak-kinerja-ekstensi-produksi.zip`) dan tinggal diunggah ke Chrome Web Store (serta mengisi `NEXT_PUBLIC_URL_EKSTENSI` bila sudah tayang). Penerapan produksi utama (Supabase Cloud, Custom SMTP, Google OAuth/Drive, VPS + Caddy, dan Bot Telegram) telah selesai dijalankan pada domain produksi sejak 1 Desember 2026. Daftar periksa di bawah tetap dipertahankan sebagai acuan verifikasi setelah pembaruan rilis atau pemasangan mandiri (*self-hosted*).
 
 Segera setelah aplikasi tayang di domain produksi Anda, lakukan verifikasi mandiri menggunakan browser:
 
