@@ -95,7 +95,7 @@ npm ci               # pasang dependensi blog
 npm run dev         # server pengembangan Astro
 npm run periksa     # validasi konten artikel
 npm run build       # periksa + astro build → dist/
-npm test             # node --test tests/
+npm test             # node --test tests/*.test.mjs
 node scripts/dari-simer.mjs <slug> --tulis   # konversi korsel Si Mer → draf artikel
 ```
 

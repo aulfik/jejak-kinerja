@@ -360,7 +360,7 @@ cd /opt/jejak-kinerja/blog
 npm ci
 npm run periksa        # validasi konten artikel
 npm run build          # periksa → astro build → dist/
-npm test               # node --test tests/
+npm test               # node --test tests/*.test.mjs
 ls -la dist             # index.html, artikel/, rss.xml, robots.txt, llms.txt, sitemap-index.xml, 404.html, _astro/
 ```
 

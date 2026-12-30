@@ -92,7 +92,7 @@ cd blog
 npm ci                 # pasang dependensi sesuai package-lock.json
 npm run dev           # server pengembangan Astro (http://localhost:4321)
 npm run periksa       # validasi seluruh artikel (exit 1 bila ada galat)
-npm test                # node --test tests/ (periksa konten, opsi PostHog, build, dari-simer)
+npm test                # node --test tests/*.test.mjs (periksa konten, opsi PostHog, build, dari-simer)
 npm run build         # periksa → astro build → dist/ (+ sitemap)
 npm run preview       # pratinjau hasil build
 ```
