@@ -1,6 +1,7 @@
 // Uji alur Jejak Kinerja tanpa AI (tidak memakai kredit API). Butuh `npm run db:start` dan `npm run dev`.
 // login OTP via Mailpit, endpoint app dengan cookie sesi, dan RLS.
 const { createRequire } = require("node:module");
+const { execSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const REPO = path.resolve(__dirname, "..");
@@ -25,6 +26,13 @@ let gagal = 0;
 function cek(nama, ok, info = "") {
   console.log(`${ok ? "OK  " : "GAGAL"} ${nama}${info ? " — " + info : ""}`);
   if (!ok) gagal++;
+}
+
+function querySql(sql) {
+  return execSync(
+    `docker exec supabase_db_jejak-kinerja psql -U postgres -d postgres -t -A -c "${sql.replace(/"/g, '\\"')}"`,
+    { encoding: "utf8" },
+  ).trim();
 }
 
 async function masuk(email) {
@@ -59,7 +67,13 @@ async function app(cookie, path, init = {}) {
   const res = await fetch(APP + path, {
     redirect: "manual",
     ...init,
-    headers: { cookie, "Content-Type": "application/json", ...(init.headers || {}) },
+    headers: {
+      ...(cookie ? { cookie } : {}),
+      "Content-Type": "application/json",
+      Origin: APP,
+      "Sec-Fetch-Site": "same-origin",
+      ...(init.headers || {}),
+    },
   });
   const teks = await res.text();
   let json = null;
@@ -88,10 +102,10 @@ const DRAF = {
 (async () => {
   // 0. Pengujian Halaman Depan & Middleware Selamat Datang (Tamu vs Pengguna Masuk)
   const rTamu = await app("", "/");
-  cek("GET / tanpa login me-rewrite ke selamat-datang", rTamu.status === 200 && rTamu.teks.includes("Jejak Kinerja") && rTamu.teks.includes("Ceritakan Kegiatan Harian Anda"));
+  cek("GET / tanpa login me-rewrite ke selamat-datang", rTamu.status === 200 && rTamu.teks.includes("Jejak Kinerja") && rTamu.teks.includes("Ceritakan kegiatan harian Anda."));
 
   const rLanding = await app("", "/selamat-datang");
-  cek("GET /selamat-datang langsung mengembalikan 200", rLanding.status === 200 && rLanding.teks.includes("Ceritakan Kegiatan Harian Anda"));
+  cek("GET /selamat-datang langsung mengembalikan 200", rLanding.status === 200 && rLanding.teks.includes("Ceritakan kegiatan harian Anda."));
 
   const stamp = Date.now();
   const A = await masuk(`a${stamp}@contoh.test`);
@@ -142,8 +156,12 @@ const DRAF = {
   cek("halaman Realisasi menampilkan teks tersimpan", r.teks.includes("Terlaksana 1 pertemuan"));
 
   // Tambah entri log bertanggal masa depan (terjadwal) untuk A
+  const hariIni = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
+  const besok = new Date(`${hariIni}T00:00:00Z`);
+  besok.setUTCDate(besok.getUTCDate() + 1);
+  const tanggalMasaDepan = besok.toISOString().slice(0, 10);
   const rJadwal = await app(A.cookie, "/api/log", { method: "POST", body: JSON.stringify({
-    tanggal: "2026-12-30", rhkId: u1.id, namaAktivitas: "Jadwal Evaluasi Akhir Semester Statistika",
+    tanggal: tanggalMasaDepan, rhkId: u1.id, namaAktivitas: "Jadwal Evaluasi Akhir Semester Statistika",
     deskripsi: "Rencana pelaksanaan evaluasi akhir semester di ruang kelas dan pengawasan.",
     kuantitas: 2, satuan: "Pertemuan", dokumenPendukung: ["Jadwal"], isHoliday: false }) });
   cek("simpan log terjadwal (masa depan)", rJadwal.status === 200 && !!rJadwal.json?.id, JSON.stringify(rJadwal.json));
@@ -268,11 +286,15 @@ const DRAF = {
     .eq("user_id", A.user.id);
   cek("RLS: pengguna bisa membaca langganan sendiri", !eLanggananSel && Array.isArray(langgananA));
 
-  // ai_usage: boleh tambah, tidak bisa hapus.
-  await A.sb.from("ai_usage").insert({ user_id: A.user.id, fitur: "log", model: "uji", input_tokens: 1, permintaan_id: crypto.randomUUID() });
+  // ai_usage: INSERT langsung dari pengguna dicabut (hardening 0040), dan baris dari server tidak bisa dihapus pengguna.
+  const { error: eUsageIns } = await A.sb.from("ai_usage").insert({ user_id: A.user.id, fitur: "log", model: "uji", input_tokens: 1, permintaan_id: crypto.randomUUID() });
+  cek("pengguna tidak bisa menyisipkan ai_usage langsung", !!eUsageIns, eUsageIns?.message);
+  const idUsageUji = crypto.randomUUID();
+  querySql(`INSERT INTO public.ai_usage (user_id, fitur, model, input_tokens, output_tokens, permintaan_id) VALUES ('${A.user.id}', 'log', 'uji', 0, 0, '${idUsageUji}');`);
   await A.sb.from("ai_usage").delete().eq("user_id", A.user.id);
-  const { data: usage } = await A.sb.from("ai_usage").select("id");
-  cek("ai_usage tidak bisa dihapus pengguna", usage.length === 1);
+  const { data: usage } = await A.sb.from("ai_usage").select("id").eq("user_id", A.user.id);
+  cek("ai_usage tidak bisa dihapus pengguna", (usage?.length ?? 0) === 1, `sisa=${usage?.length ?? 0}`);
+  querySql(`DELETE FROM public.ai_usage WHERE permintaan_id = '${idUsageUji}';`);
 
   if (jadwalLogId) {
     await app(A.cookie, `/api/log/${jadwalLogId}`, { method: "DELETE" });
@@ -293,16 +315,12 @@ const DRAF = {
   cek("pengguna tidak bisa memanggil admin_tambah_kredit", !!eAdmin);
   const { error: eTahanAsing } = await A.sb.rpc("tahan_kredit", { p_fitur: "bebas", p_permintaan_id: crypto.randomUUID() });
   cek("tahan_kredit menolak fitur yang tidak dikenal", !!eTahanAsing);
-  // Habiskan kredit dengan baris pemakaian sisipan pengguna (trigger tetap menagih).
-  await A.sb.from("ai_usage").insert({
-    user_id: A.user.id,
-    fitur: "log",
-    model: "uji",
-    output_tokens: Number(saldoAwal?.saldo ?? 0) * 1000,
-    permintaan_id: crypto.randomUUID(),
-  });
+  // Habiskan kredit lewat pemakaian server via psql admin (trigger ai_usage_tagih tetap menagih: 1000 token output = 1 kredit).
+  querySql(
+    `INSERT INTO public.ai_usage (user_id, fitur, model, output_tokens, permintaan_id) VALUES ('${A.user.id}', 'log', 'uji', ${Number(saldoAwal?.saldo ?? 0) * 1000}, '${crypto.randomUUID()}');`,
+  );
   const { data: saldoHabis } = await A.sb.rpc("saldo_kredit");
-  cek("pemakaian sisipan pengguna tetap memotong kredit", Number(saldoHabis?.saldo) <= 0, JSON.stringify(saldoHabis));
+  cek("pemakaian AI dari server tetap memotong kredit", Number(saldoHabis?.saldo) <= 0, JSON.stringify(saldoHabis));
   r = await app(A.cookie, "/api/catat", { method: "POST", body: JSON.stringify({ pesan: "mengajar lagi" }) });
   cek("catat ditolak 402 saat kredit habis", r.status === 402 && r.json?.kreditHabis === true, JSON.stringify(r.json));
   r = await app(A.cookie, "/api/realisasi", { method: "POST", body: JSON.stringify({ periode: "TW4", rhkCode: "U-1" }) });
@@ -314,7 +332,7 @@ const DRAF = {
   formImpor.set("teks", "Rencana SKP dosen lengkap ".repeat(20));
   const resImpor = await fetch(APP + "/api/impor", {
     method: "POST",
-    headers: { cookie: A.cookie },
+    headers: { cookie: A.cookie, Origin: APP, "Sec-Fetch-Site": "same-origin" },
     body: formImpor,
   });
   const jsonImpor = await resImpor.json().catch(() => null);
@@ -362,6 +380,200 @@ const DRAF = {
 
   const { data: rencanaASesudah } = await A.sb.from("rencana_skp").select("id");
   cek("setelah D dihapus, data pengguna A tetap utuh", rencanaASesudah?.length === rencanaASebelum?.length);
+
+  // 5. Pengujian Tahap 1 Multi-Portal (migrasi 0051 & 0052)
+  const M = await masuk(`mp${stamp}@contoh.test`);
+  // (a) Simpan realisasi OSDM sesudah migrasi 0051 (0 galat 42P10, upsert berulang sukses)
+  const rOsdm = await app(M.cookie, "/api/impor/simpan", { method: "POST", body: JSON.stringify(DRAF) });
+  const { data: rhkOsdmList } = await M.sb.from("rhk").select("id, code").eq("rencana_id", rOsdm.json?.id).order("urutan");
+  const rhkOsdmId = rhkOsdmList?.[0]?.id;
+  const rRealOsdm1 = await app(M.cookie, "/api/realisasi/simpan", {
+    method: "POST",
+    body: JSON.stringify({ rhkId: rhkOsdmId, periode: "TW4", tahun: 2026, teks: "Realisasi OSDM awal" }),
+  });
+  const rRealOsdm2 = await app(M.cookie, "/api/realisasi/simpan", {
+    method: "POST",
+    body: JSON.stringify({ rhkId: rhkOsdmId, periode: "TW4", tahun: 2026, teks: "Realisasi OSDM diperbarui" }),
+  });
+  cek("(a) simpan & upsert realisasi OSDM pascamigrasi 0051 tanpa galat 42P10", rRealOsdm1.status === 200 && rRealOsdm2.status === 200, `s1=${rRealOsdm1.status}, s2=${rRealOsdm2.status}`);
+
+  // (b) 1 SKP OSDM + 1 SKP BKN aktif pada tahun sama (2026)
+  const { data: bkn1, error: errBkn1 } = await M.sb
+    .from("rencana_skp")
+    .insert({
+      user_id: M.user.id,
+      tahun: 2026,
+      versi: 1,
+      status: "aktif",
+      portal: "bkn",
+      eksternal_id: `bkn1-${stamp}`,
+      periode_mulai: "2026-01-01",
+      periode_akhir: "2026-06-30",
+      label_periode: "1 Jan - 30 Jun 2026",
+      status_portal: "persetujuan",
+      periode_evaluasi: "bulanan",
+      dokumen: { pendekatan: "Kuantitatif", periode: "1 Jan - 30 Jun 2026" },
+    })
+    .select("id")
+    .single();
+  const { data: rhkBkn1, error: errRhkBkn1 } = await M.sb
+    .from("rhk")
+    .insert({
+      user_id: M.user.id,
+      rencana_id: bkn1?.id,
+      urutan: 1,
+      code: "U-1",
+      jenis: "Utama",
+      title: "RHK BKN Pertama",
+      short_title: "RHK BKN 1",
+      eksternal_id: `rhk-bkn1-${stamp}`,
+      rhk_pimpinan: "RHK Pimpinan A",
+    })
+    .select("id")
+    .single();
+  cek("(b) 1 SKP OSDM + 1 SKP BKN aktif bersamaan pada tahun 2026", !errBkn1 && !errRhkBkn1 && !!bkn1?.id && !!rhkBkn1?.id, errBkn1?.message || errRhkBkn1?.message || "");
+
+  const rLogBkn = await app(M.cookie, "/api/log", {
+    method: "POST",
+    body: JSON.stringify({
+      tanggal: "2026-06-15",
+      rhkId: rhkBkn1?.id,
+      namaAktivitas: "Aktivitas SKP BKN 1",
+      deskripsi: "Catatan kegiatan untuk menguji penyimpanan log ke SKP BKN 1",
+      kuantitas: 1,
+      satuan: "Laporan",
+      dokumenPendukung: [],
+      isHoliday: false,
+    }),
+  });
+  const rRealBkn = await app(M.cookie, "/api/realisasi/simpan", {
+    method: "POST",
+    body: JSON.stringify({ rhkId: rhkBkn1?.id, periode: "TW2", tahun: 2026, teks: "Realisasi BKN" }),
+  });
+  const rHalamanBeranda = await app(M.cookie, "/");
+  const rHalamanRencana = await app(M.cookie, `/rencana?rencana=${bkn1?.id}`);
+  cek(
+    "(b) log & realisasi BKN tersimpan benar dan halaman web bebas galat maybeSingle",
+    rLogBkn.status === 200 && rRealBkn.status === 200 && rHalamanBeranda.status === 200 && rHalamanRencana.status === 200,
+    `log=${rLogBkn.status}, real=${rRealBkn.status}, home=${rHalamanBeranda.status}, ren=${rHalamanRencana.status}`,
+  );
+
+  // (c) 2 SKP BKN dalam 1 tahun dan periode B01 sampai B12 + Final + rencana_aksi + bukti_dukung
+  const { data: bkn2, error: errBkn2 } = await M.sb
+    .from("rencana_skp")
+    .insert({
+      user_id: M.user.id,
+      tahun: 2026,
+      versi: 1,
+      status: "aktif",
+      portal: "bkn",
+      eksternal_id: `bkn2-${stamp}`,
+      periode_mulai: "2026-07-01",
+      periode_akhir: "2026-12-31",
+      label_periode: "1 Jul - 31 Des 2026",
+      status_portal: "persetujuan",
+      periode_evaluasi: "bulanan",
+      dokumen: { pendekatan: "Kualitatif", periode: "1 Jul - 31 Des 2026" },
+    })
+    .select("id")
+    .single();
+  const { data: rhkBkn2 } = await M.sb
+    .from("rhk")
+    .insert({
+      user_id: M.user.id,
+      rencana_id: bkn2?.id,
+      urutan: 1,
+      code: "U-1",
+      jenis: "Utama",
+      title: "RHK BKN Kedua",
+      short_title: "RHK BKN 2",
+      eksternal_id: `rhk-bkn2-${stamp}`,
+    })
+    .select("id")
+    .single();
+  const semuaBulan = ["B01", "B02", "B03", "B04", "B05", "B06", "B07", "B08", "B09", "B10", "B11", "B12", "Final"];
+  const { error: errBulan } = await M.sb.from("realisasi").insert(
+    semuaBulan.map((periode) => ({
+      user_id: M.user.id,
+      rhk_id: rhkBkn2?.id,
+      indikator_kunci: "ind-1",
+      periode,
+      tahun: 2026,
+      teks: `14 dok (${periode})`,
+      sumber_data: "SIMPEG",
+    })),
+  );
+  const { data: raRow, error: errRa } = await M.sb
+    .from("rencana_aksi")
+    .insert({
+      user_id: M.user.id,
+      rhk_id: rhkBkn2?.id,
+      indikator_kunci: "ind-1",
+      periode: "B07",
+      tahun: 2026,
+      urutan: 1,
+      deskripsi: "Menyusun laporan bulanan Juli",
+      target: "1 Laporan",
+    })
+    .select("id, updated_at")
+    .single();
+  const { data: bdRow, error: errBd } = await M.sb
+    .from("bukti_dukung")
+    .insert({
+      user_id: M.user.id,
+      rhk_id: rhkBkn2?.id,
+      indikator_kunci: "ind-1",
+      periode: "B07",
+      tahun: 2026,
+      nama: "Laporan Juli 2026",
+      url: "https://drive.google.com/file/d/uji-juli-2026",
+      log_id: rLogBkn.json?.id ?? null,
+    })
+    .select("id, updated_at")
+    .single();
+  cek(
+    "(c) 2 SKP BKN aktif dalam 1 tahun, periode B01-B12 & Final, rencana_aksi, dan bukti_dukung berhasil",
+    !errBkn2 && !errBulan && !errRa && !errBd && !!raRow?.id && !!bdRow?.id,
+    errBkn2?.message || errBulan?.message || errRa?.message || errBd?.message || "",
+  );
+
+  // (d) RLS lintas pengguna, revoke anon, trigger sentuh_updated_at, dan indeks diinput_portal_at
+  const { data: raLintas } = await B.sb.from("rencana_aksi").select("id").eq("id", raRow?.id);
+  const { data: bdLintas } = await B.sb.from("bukti_dukung").select("id").eq("id", bdRow?.id);
+  await new Promise((res) => setTimeout(res, 50));
+  const { data: raUpd } = await M.sb
+    .from("rencana_aksi")
+    .update({ target: "2 Laporan" })
+    .eq("id", raRow?.id)
+    .select("updated_at")
+    .single();
+  const { data: bdUpd } = await M.sb
+    .from("bukti_dukung")
+    .update({ nama: "Laporan Juli 2026 Revisi" })
+    .eq("id", bdRow?.id)
+    .select("updated_at")
+    .single();
+  cek(
+    "(d) RLS isolasi & trigger sentuh_updated_at pada rencana_aksi dan bukti_dukung",
+    (raLintas?.length ?? 0) === 0 &&
+      (bdLintas?.length ?? 0) === 0 &&
+      new Date(raUpd?.updated_at || 0).getTime() > new Date(raRow?.updated_at || 0).getTime() &&
+      new Date(bdUpd?.updated_at || 0).getTime() > new Date(bdRow?.updated_at || 0).getTime(),
+  );
+
+  const anonRa = querySql("SELECT has_table_privilege('anon', 'public.rencana_aksi', 'SELECT');");
+  const anonBd = querySql("SELECT has_table_privilege('anon', 'public.bukti_dukung', 'SELECT');");
+  const idxCount = querySql(
+    "SELECT count(*) FROM pg_indexes WHERE schemaname = 'public' AND indexname IN ('realisasi_diinput_portal', 'rencana_aksi_diinput_portal', 'bukti_dukung_diinput_portal');",
+  );
+  cek(
+    "(d) revoke anon dan 3 indeks parsial diinput_portal_at tersedia",
+    anonRa === "f" && anonBd === "f" && idxCount === "3",
+    `anonRa=${anonRa}, anonBd=${anonBd}, idx=${idxCount}`,
+  );
+
+  // Bersihkan akun uji multi-portal agar tidak meninggalkan sisa
+  await app(M.cookie, "/api/pengguna/hapus", { method: "POST", body: JSON.stringify({ konfirmasi: "HAPUS" }) });
 
   console.log(gagal ? `\n${gagal} pemeriksaan GAGAL` : "\nSemua pemeriksaan lulus");
   process.exit(gagal ? 1 : 0);
