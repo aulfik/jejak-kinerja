@@ -64,7 +64,8 @@ cp .env.example .env.local
 Buka `.env.local` di teks editor Anda:
 1. Pastikan `NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321`.
 2. Isi `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` dengan kunci publishable dari keluaran `npm run db:start` (atau jalankan `npx supabase status` untuk melihatnya kembali).
-3. **Penyedia AI:**
+3. Isi `SUPABASE_SERVICE_ROLE_KEY` dengan nilai `SERVICE_ROLE_KEY` dari keluaran `npx supabase status -o env`. Kunci ini dipakai server untuk pencatatan `ai_usage`, enkripsi kunci BYOK, Google Drive, MCP, Telegram, webhook, `/api/health`, `npm run uji:alur`, dan `npm run uji:keamanan`. Tanpa kunci ini, `/api/health` membalas HTTP 503 `{"ok":false,"db":"gagal"}`. Jangan pernah meng-commit `.env.local` ke Git.
+4. **Penyedia AI:**
    - Untuk pengujian gratis tanpa saldo AI, aplikasi dapat diuji alurnya langsung lewat skrip uji.
    - Untuk mencoba fitur AI sungguhan di antarmuka web, setel `AI_PROVIDER=river` dan isi `RIVER_API_KEY` dari [console.river.ai/keys](https://console.river.ai/keys).
 
@@ -195,3 +196,10 @@ Langkah-langkah:
   ```bash
   npm run db:reset
   ```
+
+---
+
+## 8. Kesalahan Umum
+
+- **`/api/health` membalas HTTP 503 `{"ok":false,"db":"gagal"}`**: pastikan Supabase lokal sedang berjalan (`npm run db:start`) dan `SUPABASE_SERVICE_ROLE_KEY` sudah diisi di `.env.local` dari nilai `SERVICE_ROLE_KEY` pada keluaran `npx supabase status -o env`.
+- **`npm run uji:keamanan` gagal fatal dengan `AuthRetryableFetchError`**: Supabase lokal belum menyala atau alamat `NEXT_PUBLIC_SUPABASE_URL` di `.env.local` tidak mengarah ke stack yang aktif. Jalankan `npm run db:start` lalu mulai ulang dev server sebelum mengulang pengujian.
