@@ -549,23 +549,46 @@ const DRAF_SKP = {
   // ============================================================================
   console.log("\n--- BAGIAN 7: Keluaran AI dan XSS ---");
 
-  // Periksa keberadaan dangerouslySetInnerHTML di luar src/components/json-ld.tsx dan verifikasi serialisasiJsonLd
-  let dangerLain = [];
+  // Periksa keberadaan dangerouslySetInnerHTML selain JSON-LD tersanitasi dan skrip tema statis
+  let dangerBaris = [];
   try {
     const resGrep = execSync('git grep -ni "dangerouslySetInnerHTML" src/', { encoding: "utf8" });
-    dangerLain = resGrep
-      .trim()
-      .split("\n")
-      .filter(Boolean)
-      .filter((baris) => !baris.startsWith("src/components/json-ld.tsx:"));
+    dangerBaris = resGrep.trim().split("\n").filter(Boolean);
   } catch {
-    dangerLain = [];
+    dangerBaris = [];
   }
+  const dangerLayout = dangerBaris.filter((baris) => baris.startsWith("src/app/layout.tsx:"));
+  const dangerTestTema = dangerBaris.filter((baris) => baris.startsWith("src/lib/__tests__/tema.test.ts:"));
+  const dangerLain = dangerBaris.filter(
+    (baris) =>
+      !baris.startsWith("src/components/json-ld.tsx:") &&
+      !baris.startsWith("src/app/layout.tsx:") &&
+      !baris.startsWith("src/lib/__tests__/tema.test.ts:"),
+  );
   const isiSeo = fs.readFileSync(path.join(REPO, "src/lib/seo.ts"), "utf8");
   const jsonLdAman = isiSeo.includes("serialisasiJsonLd") && isiSeo.includes('replace(/</g, "\\\\u003c")');
+
+  const isiLayout = fs.readFileSync(path.join(REPO, "src/app/layout.tsx"), "utf8");
+  const layoutAman =
+    dangerLayout.length === 1 &&
+    isiLayout.includes("<script dangerouslySetInnerHTML={{ __html: SKRIP_TEMA_AWAL }} />");
+
+  const testTemaAman = dangerTestTema.every((baris) =>
+    baris.includes('toContain("<script dangerouslySetInnerHTML={{ __html: SKRIP_TEMA_AWAL }} />")'),
+  );
+
+  const isiTemaAwal = fs.readFileSync(path.join(REPO, "src/lib/tema-awal.ts"), "utf8");
+  const matchTemaStatis = isiTemaAwal.match(
+    /export\s+const\s+SKRIP_TEMA_AWAL\s*=\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s*;/,
+  );
+  const temaAwalAman =
+    Boolean(matchTemaStatis) &&
+    !isiTemaAwal.includes("${") &&
+    !/\b(process\.env|eval|atob|fetch)\b/.test(isiTemaAwal);
+
   cek(
-    "Tidak ada penggunaan dangerouslySetInnerHTML di kode klien (src/) selain JSON-LD yang disanitasi",
-    dangerLain.length === 0 && jsonLdAman,
+    "Tidak ada penggunaan dangerouslySetInnerHTML di kode klien (src/) selain JSON-LD yang disanitasi dan skrip tema statis",
+    dangerLain.length === 0 && jsonLdAman && layoutAman && testTemaAman && temaAwalAman,
   );
 
   // ============================================================================
@@ -591,6 +614,7 @@ const DRAF_SKP = {
       "NEXT_PUBLIC_TELEGRAM_ADMIN",
       "NEXT_PUBLIC_URL_BAYAR_DASAR",
       "NEXT_PUBLIC_URL_BAYAR_HEMAT",
+      "NEXT_PUBLIC_URL_BLOG",
       "NEXT_PUBLIC_URL_EKSTENSI",
       "NEXT_PUBLIC_URL_FACEBOOK",
       "NEXT_PUBLIC_URL_GITHUB",
