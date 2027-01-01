@@ -52,8 +52,7 @@ ekstensi/dist/
 # rekaman panggilan AI untuk uji manual (berisi data pribadi)
 /jejak-ai/
 
-# catatan internal & uji E2E lokal (tidak dipublikasikan ke GitHub)
-/e2e/
+# catatan internal (tidak dipublikasikan ke GitHub)
 /docs/temuan/
 /docs/fase-4.md
 /docs/port-skp2026.md

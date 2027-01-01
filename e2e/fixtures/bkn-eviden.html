@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>e-Kinerja BKN — Fixture Eviden</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 16px; }
+    table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+    th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; vertical-align: top; }
+    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.4); align-items: center; justify-content: center; }
+    .modal.show { display: flex; }
+    .modal-dialog { background: #fff; padding: 16px; border-radius: 8px; width: 420px; }
+    .banner { padding: 8px 12px; background: #e0f2fe; border: 1px solid #7dd3fc; border-radius: 6px; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <nav>
+    <a href="/skp/9001" data-spa>Rincian SKP</a> |
+    <a href="/skp/9001/penilaian/301/rencana_aksi" data-spa>Rencana Aksi</a> |
+    <a href="/skp/9001/penilaian/301/eviden" data-spa>Eviden</a>
+  </nav>
+  <div id="app">
+    <h1>Pengisian Bukti Dukung dan Realisasi</h1>
+    <h2>Periode Januari 2026</h2>
+    <div class="banner">Batas waktu pengisian tanggal 2026-02-10</div>
+    <table id="tabel-eviden">
+      <thead>
+        <tr>
+          <th>No</th>
+          <th>RHK Pimpinan</th>
+          <th>RHK</th>
+          <th>Aspek</th>
+          <th>IKI</th>
+          <th>Target</th>
+          <th>REALISASI</th>
+          <th>BUKTI DUKUNG</th>
+          <th>FEEDBACK</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td rowspan="2">1</td>
+          <td rowspan="2">Meningkatnya kualitas tata kelola kepegawaian</td>
+          <td rowspan="2">Terlaksananya layanan administrasi kepegawaian tepat waktu</td>
+          <td rowspan="2">Kuantitas</td>
+          <td rowspan="2">Persentase layanan administrasi selesai tepat waktu</td>
+          <td rowspan="2">12 Laporan</td>
+          <td rowspan="2">
+            12 laporan selesai; Sumber data: SIA
+            <button type="button" class="btn icon btn-sm btn-warning py-1 px-1" id="btn-edit-real-1" title="Edit realisasi">✎</button>
+          </td>
+          <td><a href="https://drive.google.com/file/d/bukti-1">Rekap Layanan Januari</a></td>
+          <td rowspan="2">Pertahankan ketepatan waktu</td>
+          <td rowspan="2"><button type="button" class="btn btn-sm btn-warning" id="btn-edit-bukti-1">Edit</button></td>
+        </tr>
+        <tr>
+          <td><a href="https://drive.google.com/file/d/bukti-2">Daftar Hadir Rapat</a></td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="modal" id="modal-realisasi">
+      <div class="modal-dialog">
+        <h3>Edit Realisasi</h3>
+        <label>Realisasi<br><input name="realisasi" id="ev-realisasi" style="width:100%" /></label><br><br>
+        <label>Sumber Data<br><input name="sumber_data" id="ev-sumber" style="width:100%" /></label><br><br>
+        <button type="button" id="btn-simpan-real" data-terklik="0">Simpan</button>
+        <button type="button" id="btn-tutup-real">Tutup</button>
+      </div>
+    </div>
+    <div class="modal" id="modal-bukti">
+      <div class="modal-dialog">
+        <h3>Edit Bukti Dukung</h3>
+        <div>
+          <input name="eviden" id="ev-nama-1" placeholder="Nama bukti 1" />
+          <input name="bukti_eviden" id="ev-url-1" placeholder="URL bukti 1" />
+        </div>
+        <div style="margin-top:6px;">
+          <input name="eviden" id="ev-nama-2" placeholder="Nama bukti 2" />
+          <input name="bukti_eviden" id="ev-url-2" placeholder="URL bukti 2" />
+        </div>
+        <br>
+        <button type="button" id="btn-simpan-bukti" data-terklik="0">Simpan</button>
+        <button type="button" id="btn-tutup-bukti">Tutup</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    window.__vueState = {};
+    const mReal = document.getElementById("modal-realisasi");
+    const mBukti = document.getElementById("modal-bukti");
+    document.getElementById("btn-edit-real-1").addEventListener("click", () => mReal.classList.add("show"));
+    document.getElementById("btn-tutup-real").addEventListener("click", () => mReal.classList.remove("show"));
+    document.getElementById("btn-simpan-real").addEventListener("click", (e) => {
+      const b = e.currentTarget;
+      b.setAttribute("data-terklik", String(Number(b.getAttribute("data-terklik") || "0") + 1));
+      mReal.classList.remove("show");
+    });
+    document.getElementById("btn-edit-bukti-1").addEventListener("click", () => mBukti.classList.add("show"));
+    document.getElementById("btn-tutup-bukti").addEventListener("click", () => mBukti.classList.remove("show"));
+    document.getElementById("btn-simpan-bukti").addEventListener("click", (e) => {
+      const b = e.currentTarget;
+      b.setAttribute("data-terklik", String(Number(b.getAttribute("data-terklik") || "0") + 1));
+      mBukti.classList.remove("show");
+    });
+    for (const id of ["ev-realisasi", "ev-sumber", "ev-nama-1", "ev-url-1", "ev-nama-2", "ev-url-2"]) {
+      document.getElementById(id).addEventListener("input", (e) => {
+        window.__vueState[e.target.name] = e.target.value;
+      });
+    }
+  </script>
+</body>
+</html>

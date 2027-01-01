@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>e-Kinerja BKN — Fixture Progress Harian</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 16px; }
+    form { max-width: 640px; display: grid; gap: 10px; }
+    label { display: grid; gap: 4px; font-size: 13px; }
+    input[type="text"], input[type="date"], input[type="time"], input[type="number"], textarea, select {
+      padding: 6px 8px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <nav>
+    <a href="/skp/9001">Rincian SKP</a> |
+    <a href="/kinerja_harian/9001/7/0">Progress Harian</a>
+  </nav>
+  <h1>Progress Harian</h1>
+  <h2>Periode Juli 2026</h2>
+
+  <form id="form-progress-harian">
+    <label for="kegiatan_harian">Kegiatan Harian</label>
+    <textarea id="kegiatan_harian" name="kegiatan_harian" rows="3"></textarea>
+
+    <label for="rencana_aksi">Rencana Aksi</label>
+    <select id="rencana_aksi" name="rencana_aksi">
+      <option value="">- Pilih Rencana Aksi -</option>
+      <option value="ra-1">Menyusun rekap layanan kepegawaian Juli</option>
+      <option value="ra-2">Verifikasi data pegawai bulanan</option>
+    </select>
+
+    <label for="tanggal">Tanggal Kegiatan</label>
+    <input id="tanggal" name="tanggal" type="date" />
+
+    <label for="jam_mulai">Jam Mulai Kegiatan</label>
+    <input id="jam_mulai" name="jam_mulai" type="time" />
+
+    <label for="jam_selesai">Jam Selesai Kegiatan</label>
+    <input id="jam_selesai" name="jam_selesai" type="time" />
+
+    <label for="sumber_data">Sumber Data</label>
+    <input id="sumber_data" name="sumber_data" type="text" />
+
+    <label for="realisasi">Realisasi</label>
+    <input id="realisasi" name="realisasi" type="number" step="1" />
+
+    <label for="bukti_dukung">Bukti Dukung</label>
+    <input id="bukti_dukung" name="bukti_dukung" type="text" />
+
+    <label for="is_selesai" style="display:flex;align-items:center;gap:6px;">
+      <input id="is_selesai" name="is_selesai" type="checkbox" />
+      <span>SELESAI RENCANA AKSI PERIODE INI</span>
+    </label>
+
+    <button type="button" id="btn-simpan-kh">Simpan</button>
+  </form>
+
+  <script>
+    window.__simpanDitekan = false;
+    window.__vueStateKh = {};
+    document.getElementById("btn-simpan-kh").addEventListener("click", () => {
+      window.__simpanDitekan = true;
+    });
+    for (const el of document.querySelectorAll("#form-progress-harian input, #form-progress-harian textarea, #form-progress-harian select")) {
+      el.addEventListener("input", (e) => {
+        const t = e.target;
+        window.__vueStateKh[t.name] = t.type === "checkbox" ? t.checked : t.value;
+      });
+      el.addEventListener("change", (e) => {
+        const t = e.target;
+        window.__vueStateKh[t.name] = t.type === "checkbox" ? t.checked : t.value;
+      });
+    }
+  </script>
+</body>
+</html>

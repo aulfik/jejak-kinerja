@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="id">
+<head><meta charset="utf-8"><title>Aplikasi Penilaian Kinerja (salinan uji)</title>
+<style>body{max-width:720px}.modal{display:none;border:1px solid #999;padding:12px;margin:12px}.modal.show{display:block}label{display:block;margin-top:6px}</style>
+</head>
+<body>
+  <h1>Log Harian (salinan uji)</h1>
+  <button type="button" class="btn btn-sm btn-primary" onclick="tambah_log()">Tambah Log</button>
+  <button type="button" id="tombol-buka-ubah" onclick="bukaLogPortalContoh()">Buka Log Portal Contoh</button>
+
+  <div id="evoCalendar" class="evo-calendar">
+    <div class="calendar-inner">
+      <button type="button" class="day" id="cal-day-10" data-date-val="">10</button>
+    </div>
+    <div class="calendar-events"></div>
+  </div>
+
+  <div class="modal fade" id="modalTambah" role="dialog" aria-label="Tambah Log Harian">
+    <form id="create-log-harian-form" onsubmit="return false">
+      <label>Tanggal <input type="text" name="tanggal" id="create_tanggal" class="form-control datepickerku"></label>
+      <label>Nama Aktivitas <input type="text" name="THarianLog[nama_aktivitas]" id="create_aktivitas"></label>
+      <label>Deskripsi <textarea name="THarianLog[deskripsi]" id="create_deskripsi"></textarea></label>
+      <div class="note-editor"><div class="note-editable" contenteditable="true"></div></div>
+      <label>Indikator RHK
+        <select name="THarianLog[indikator]" id="create_indikator">
+          <option value="">- Silakan Pilih -</option>
+          <option value="kualitatif_9001">Persentase layanan administrasi akademik yang diselesaikan tepat waktu</option>
+          <option value="kualitatif_9002">Jumlah SKS mata kuliah yang diampu per semester</option>
+          <option value="kualitatif_9003">Jumlah artikel ilmiah yang dipublikasikan pada jurnal nasional</option>
+          <option value="kualitatif_9004">Jumlah kegiatan pengabdian masyarakat yang terlaksana</option>
+          <option value="kualitatif_9005">Persentase kehadiran pada rapat koordinasi unit</option>
+        </select>
+      </label>
+      <label>Kuantitas <input type="text" id="create_kuantitas_output" name="THarianLog[kuantitas_output]"></label>
+      <label>Satuan <input type="text" id="create_satuan_output" name="THarianLog[satuan_output]"></label>
+      <label>Link <input type="url" id="create_link" name="THarianLog[link]"></label>
+      <button type="button" id="tombol-simpan-portal" onclick="simpanPortal()">Simpan</button>
+      <button type="button" id="tombol-batal-portal" onclick="tutupModal()">Batal</button>
+    </form>
+  </div>
+
+  <div class="modal fade" id="modalUbah" role="dialog" aria-label="Edit Log Harian">
+    <form id="update-log-harian-form" onsubmit="return false">
+      <label>Tanggal <input type="text" name="tanggal" id="update_tanggal" class="form-control datepickerku"></label>
+      <label>Nama Aktivitas <input type="text" name="THarianLog[nama_aktivitas]" id="update_aktivitas"></label>
+      <label>Deskripsi <textarea name="THarianLog[deskripsi]" id="update_deskripsi"></textarea></label>
+      <div class="note-editor"><div class="note-editable" contenteditable="true"></div></div>
+      <label>Indikator RHK
+        <select name="THarianLog[indikator_id]" id="update_indikator">
+          <option value="">- Silakan Pilih -</option>
+          <option value="kualitatif_9001">Persentase layanan administrasi akademik yang diselesaikan tepat waktu</option>
+          <option value="kualitatif_9002">Jumlah SKS mata kuliah yang diampu per semester</option>
+          <option value="kualitatif_9003">Jumlah artikel ilmiah yang dipublikasikan pada jurnal nasional</option>
+          <option value="kualitatif_9004">Jumlah kegiatan pengabdian masyarakat yang terlaksana</option>
+          <option value="kualitatif_9005">Persentase kehadiran pada rapat koordinasi unit</option>
+        </select>
+      </label>
+      <label>Kuantitas <input type="number" id="update_kuantitas_output" name="THarianLog[output_kuantitas]"></label>
+      <label>Satuan <input type="text" id="update_satuan_output" name="THarianLog[output_satuan]"></label>
+      <label>Link <input type="url" id="update_link" name="THarianLog[link]"></label>
+      <button type="button" id="tombol-tutup-ubah" onclick="tutupUbah()">Tutup</button>
+    </form>
+  </div>
+
+  <script>
+    window.__simpan = [];
+    (function () {
+      var now = new Date();
+      var y = now.getFullYear();
+      var m = String(now.getMonth() + 1).padStart(2, "0");
+      var dd = String(now.getDate()).padStart(2, "0");
+      var d1 = y + "-" + m + "-01";
+      var today = y + "-" + m + "-" + dd;
+      document.getElementById("cal-day-10").setAttribute("data-date-val", d1.replace(/-/g, "/"));
+      var calState = {
+        activeDate: d1,
+        options: {
+          calendarEvents: [
+            { id: "kosong_1", name: "Belum Terisi", description: "Belum ada aktivitas.", date: d1, type: "warning" },
+            { id: "kerja_101", name: "Seminar Proposal Mahasiswa", description: "Menguji&nbsp;seminar proposal skripsi mahasiswa bimbingan", date: today, type: "event" },
+            { id: "weekend_102", name: "Libur / Cuti", description: "Libur Akhir Pekan", date: d1, type: "holiday" }
+          ]
+        }
+      };
+      function jq(sel) {
+        var el = typeof sel === "string" ? document.querySelector(sel) : sel;
+        return {
+          length: el ? 1 : 0,
+          evoCalendar: function (cmd) {
+            if (cmd === "getActiveDate") return calState.activeDate;
+            if (cmd === "getActiveEvents") return calState.options.calendarEvents.filter(function (e) { return e.date === calState.activeDate; });
+          },
+          data: function (k) {
+            if (k === "evoCalendar") return calState;
+            return undefined;
+          },
+          on: function () { return this; },
+          off: function () { return this; },
+          val: function (v) { if (el) el.value = v || ""; return this; },
+          trigger: function () { return this; },
+          modal: function (act) {
+            if (!el) return;
+            if (act === "show") el.classList.add("show");
+            else if (act === "hide") el.classList.remove("show");
+          }
+        };
+      }
+      window.jQuery = window.$ = jq;
+      window.__setCalDate = function (tgl) { calState.activeDate = tgl; };
+    })();
+
+    function tambah_log() {
+      document.getElementById("create-log-harian-form").reset();
+      document.getElementById("modalTambah").classList.add("show");
+    }
+    function tutupModal() {
+      document.getElementById("modalTambah").classList.remove("show");
+    }
+    function simpanPortal() {
+      var f = document.getElementById("create-log-harian-form");
+      window.__simpan.push(Object.fromEntries(new FormData(f).entries()));
+      tutupModal();
+    }
+    function bukaLogPortalContoh() {
+      var now = new Date();
+      var tgl = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
+      document.getElementById("update_tanggal").value = tgl;
+      document.getElementById("update_aktivitas").value = "Review Kurikulum Prodi";
+      document.getElementById("update_deskripsi").value = "<p>Menyusun revisi silabus &amp; RPS mata kuliah wajib</p>";
+      document.querySelector("#modalUbah .note-editable").innerHTML = "<p>Menyusun revisi silabus &amp; RPS mata kuliah wajib</p>";
+      document.getElementById("update_indikator").value = "kualitatif_9002";
+      document.getElementById("update_kuantitas_output").value = "1";
+      document.getElementById("update_satuan_output").value = "Dokumen";
+      document.getElementById("update_link").value = "https://drive.google.com/file/d/contoh/view";
+      document.getElementById("modalUbah").classList.add("show");
+    }
+    function tutupUbah() {
+      document.getElementById("modalUbah").classList.remove("show");
+    }
+  </script>
+</body>
+</html>

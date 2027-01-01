@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="id">
+<head><meta charset="utf-8"><title>Aplikasi Penilaian Kinerja (salinan uji)</title>
+<style>body{max-width:720px}.modal{display:none;border:1px solid #999;padding:12px;margin:12px}.modal.show{display:block}label{display:block;margin-top:6px}</style>
+</head>
+<body>
+  <h1>Evaluasi Periodik (salinan uji)</h1>
+  <select id="pilih_posisi_tahun"><option value="2026" selected>2026</option></select>
+
+  <table class="table table-bordered">
+    <tr><th>No</th><th>Pegawai yang Dinilai</th><th></th></tr>
+    <tr><td>1.</td><td>Nama</td><td>Pegawai Uji</td></tr>
+    <tr><td>4.</td><td>Jabatan</td><td>Asisten Ahli</td></tr>
+    <tr><td>5.</td><td>Unit Kerja</td><td>Fakultas Teknik</td></tr>
+  </table>
+
+  <table class="table table-bordered">
+    <tr><th colspan="5">HASIL KERJA</th></tr>
+    <tr><th colspan="5">A. Utama</th></tr>
+    <tr>
+      <td rowspan="2">1.</td>
+      <td>Terlaksananya proses belajar mengajar mata kuliah sesuai kurikulum (Penugasan dari Ketua Jurusan) [Hapus]</td>
+      <td>Realisasi:<br><ul><li>Terlaksana 2 sesi perkuliahan sesuai jadwal</li><li>Sumber data: presensi</li></ul><a href="https://drive.google.com/drive/folders/folder-utama-uji">Bukti Dukung</a></td>
+      <td>Umpan Balik:</td>
+      <td><button type="button" onclick="form_isi_realisasi('Terlaksananya proses belajar mengajar mata kuliah sesuai kurikulum')">Isi Realisasi 1</button></td>
+    </tr>
+    <tr>
+      <td colspan="4">Ukuran keberhasilan / Indikator Kinerja Individu, dan Target:<ul><li>Jumlah SKS mata kuliah yang diampu per semester [Hapus]</li></ul></td>
+    </tr>
+    <tr>
+      <td rowspan="2">2.</td>
+      <td>Terlaksananya penelitian dan publikasi ilmiah (Penugasan dari Ketua Jurusan) [Hapus]</td>
+      <td>Realisasi:<br><ul><li>Tersusun draf artikel ilmiah untuk jurnal nasional</li></ul></td>
+      <td>Umpan Balik:</td>
+      <td><button type="button" onclick="form_isi_realisasi('Terlaksananya penelitian dan publikasi ilmiah')">Isi Realisasi 2</button></td>
+    </tr>
+    <tr>
+      <td colspan="4">Ukuran keberhasilan / Indikator Kinerja Individu, dan Target:<ul><li>Jumlah artikel ilmiah yang dipublikasikan pada jurnal nasional [Hapus]</li></ul></td>
+    </tr>
+    <tr><th colspan="5">B. Tambahan</th></tr>
+    <tr>
+      <td rowspan="2">1.</td>
+      <td>Terlaksananya kepanitiaan seminar nasional [Hapus]</td>
+      <td>Realisasi:</td>
+      <td>Umpan Balik:</td>
+      <td><button type="button" onclick="form_isi_realisasi('Terlaksananya kepanitiaan seminar nasional')">Isi Realisasi 3</button></td>
+    </tr>
+    <tr>
+      <td colspan="4">Ukuran keberhasilan / Indikator Kinerja Individu, dan Target:<ul><li>Jumlah SK kepanitiaan seminar [Hapus]</li></ul></td>
+    </tr>
+  </table>
+
+  <ul>
+    <li>Terlaksananya penyusunan laporan unit yang tidak ada di Rencana SKP
+      <button type="button" onclick="form_isi_realisasi('Terlaksananya penyusunan laporan unit yang tidak ada di Rencana SKP')">Isi Realisasi Asing</button></li>
+  </ul>
+
+  <div class="modal fade" id="modalRealisasi" role="dialog" aria-label="Isi Realisasi Periodik">
+    <form id="realisasi-form" onsubmit="return false">
+      <label>Hasil Kerja <input type="text" id="isi_realisasi_hasil_kerja" disabled></label>
+      <label>Realisasi <textarea name="realisasi" id="isi_realisasi_realisasi" rows="5"></textarea></label>
+      <label>Link / Tautan <input type="url" id="isi_realisasi_link" name="link"></label>
+      <button type="button" onclick="document.getElementById('modalRealisasi').classList.remove('show')">Tutup</button>
+    </form>
+  </div>
+
+  <script>
+    function form_isi_realisasi(judul) {
+      document.getElementById("realisasi-form").reset();
+      document.getElementById("isi_realisasi_hasil_kerja").value = judul;
+      document.getElementById("modalRealisasi").classList.add("show");
+    }
+    var thn = new Date().getFullYear();
+    document.getElementById("pilih_posisi_tahun").innerHTML = '<option value="' + thn + '" selected>' + thn + '</option>';
+  </script>
+</body>
+</html>

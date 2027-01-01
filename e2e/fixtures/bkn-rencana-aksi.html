@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>e-Kinerja BKN — Fixture Rencana Aksi</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 16px; }
+    table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+    th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
+    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.4); align-items: center; justify-content: center; }
+    .modal.show { display: flex; }
+    .modal-dialog { background: #fff; padding: 16px; border-radius: 8px; width: 420px; }
+  </style>
+</head>
+<body>
+  <nav>
+    <a href="/skp/9001" data-spa>Rincian SKP</a> |
+    <a href="/skp/9001/penilaian/301/rencana_aksi" data-spa>Rencana Aksi</a> |
+    <a href="/skp/9001/penilaian/301/eviden" data-spa>Eviden</a>
+  </nav>
+  <div id="app">
+    <h1>Rencana Aksi</h1>
+    <h2>Periode Januari 2026</h2>
+    <table id="tabel-ra">
+      <thead>
+        <tr><th>No</th><th>RHK</th><th>Rencana Aksi</th><th>Target</th><th>Aksi</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>1</td>
+          <td>Terlaksananya layanan administrasi kepegawaian tepat waktu</td>
+          <td></td>
+          <td></td>
+          <td><button type="button" class="btn btn-sm btn-warning" id="btn-edit-ra-1">Edit</button></td>
+        </tr>
+        <tr>
+          <td>2</td>
+          <td>Tersusunnya laporan evaluasi kinerja bulanan</td>
+          <td></td>
+          <td></td>
+          <td><button type="button" class="btn btn-sm btn-warning" id="btn-edit-ra-2">Edit</button></td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="modal" id="modal-ra">
+      <div class="modal-dialog">
+        <h3>Edit Rencana Aksi</h3>
+        <label>Deskripsi<br><input name="deskripsi" id="ra-deskripsi" style="width:100%" /></label><br><br>
+        <label>Target<br><input name="target" id="ra-target" style="width:100%" /></label><br><br>
+        <button type="button" id="btn-ok-ra" data-terklik="0">OK</button>
+        <button type="button" id="btn-tutup-ra">Tutup</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    window.__vueState = {};
+    const modal = document.getElementById("modal-ra");
+    document.getElementById("btn-edit-ra-1").addEventListener("click", () => modal.classList.add("show"));
+    document.getElementById("btn-tutup-ra").addEventListener("click", () => modal.classList.remove("show"));
+    document.getElementById("btn-ok-ra").addEventListener("click", (e) => {
+      const b = e.currentTarget;
+      b.setAttribute("data-terklik", String(Number(b.getAttribute("data-terklik") || "0") + 1));
+      modal.classList.remove("show");
+    });
+    for (const id of ["ra-deskripsi", "ra-target"]) {
+      document.getElementById(id).addEventListener("input", (e) => {
+        window.__vueState[e.target.name] = e.target.value;
+      });
+    }
+  </script>
+</body>
+</html>
