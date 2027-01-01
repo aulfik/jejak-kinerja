@@ -46,15 +46,15 @@ jobs:
           cache: npm
 
       - name: Siapkan Supabase CLI
-        uses: supabase/setup-cli@v1
+        uses: supabase/setup-cli@v3
         with:
-          version: latest
+          version: 2.122.0
 
       - name: Pasang dependensi
         run: npm ci
 
       - name: Nyalakan Supabase lokal
-        run: supabase start -x studio,imgproxy,logflare,vector,supavisor,realtime,storage,edge-runtime
+        run: supabase start -x studio,imgproxy,logflare,vector,supavisor,realtime,storage-api,edge-runtime
 
       - name: Tulis .env.local dari status Supabase lokal
         run: |
@@ -73,12 +73,14 @@ jobs:
           api_url = vals.get("API_URL", "")
           pub_key = vals.get("PUBLISHABLE_KEY") or vals.get("ANON_KEY", "")
           srv_key = vals.get("SERVICE_ROLE_KEY", "")
+          mailpit_url = vals.get("MAILPIT_URL") or vals.get("INBUCKET_URL") or "http://127.0.0.1:54324"
           assert api_url and pub_key and srv_key, "Variabel Supabase lokal tidak lengkap"
 
           env_text = "\n".join([
               f"NEXT_PUBLIC_SUPABASE_URL={api_url}",
               f"NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY={pub_key}",
               f"SUPABASE_SERVICE_ROLE_KEY={srv_key}",
+              f"MAILPIT_URL={mailpit_url}",
               "AI_PROVIDER=palsu",
               "AI_JEJAK=0",
               "",
@@ -107,4 +109,11 @@ jobs:
             exit 1
           fi
 
-          npm run uji:keamanan
+          if ! npm run uji:keamanan; then
+            echo "=== Diagnostik Docker & Mailpit ==="
+            docker ps || true
+            curl -s http://127.0.0.1:54324/api/v1/messages | head -c 500 || true
+            echo ""
+            docker logs supabase_auth_jejak-kinerja --tail 40 2>&1 || true
+            exit 1
+          fi
