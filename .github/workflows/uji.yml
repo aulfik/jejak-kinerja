@@ -1,0 +1,110 @@
+name: Uji CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  uji-statis:
+    name: Typecheck, Lint, dan Unit Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repositori
+        uses: actions/checkout@v4
+
+      - name: Siapkan Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Pasang dependensi
+        run: npm ci
+
+      - name: Typecheck TypeScript
+        run: npx tsc --noEmit
+
+      - name: Lint ESLint
+        run: npm run lint
+
+      - name: Unit Test Vitest
+        run: npm test
+
+  uji-keamanan:
+    name: Uji Keamanan dengan Supabase Lokal
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repositori
+        uses: actions/checkout@v4
+
+      - name: Siapkan Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Siapkan Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Pasang dependensi
+        run: npm ci
+
+      - name: Nyalakan Supabase lokal
+        run: supabase start -x studio,imgproxy,logflare,vector,supavisor,realtime,storage,edge-runtime
+
+      - name: Tulis .env.local dari status Supabase lokal
+        run: |
+          python3 - <<'PY'
+          import re
+          import subprocess
+          from pathlib import Path
+
+          out = subprocess.check_output(["supabase", "status", "-o", "env"], text=True)
+          vals = {}
+          for line in out.splitlines():
+              m = re.match(r'^([A-Z0-9_]+)=(?:"(.*)"|(.*))$', line.strip())
+              if m:
+                  vals[m.group(1)] = m.group(2) if m.group(2) is not None else m.group(3)
+
+          api_url = vals.get("API_URL", "")
+          pub_key = vals.get("PUBLISHABLE_KEY") or vals.get("ANON_KEY", "")
+          srv_key = vals.get("SERVICE_ROLE_KEY", "")
+          assert api_url and pub_key and srv_key, "Variabel Supabase lokal tidak lengkap"
+
+          env_text = "\n".join([
+              f"NEXT_PUBLIC_SUPABASE_URL={api_url}",
+              f"NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY={pub_key}",
+              f"SUPABASE_SERVICE_ROLE_KEY={srv_key}",
+              "AI_PROVIDER=palsu",
+              "AI_JEJAK=0",
+              "",
+          ])
+          Path(".env.local").write_text(env_text, encoding="utf-8")
+          PY
+
+      - name: Jalankan dev server dan uji keamanan
+        run: |
+          PORT=3000 npm run dev > /tmp/jejak-dev.log 2>&1 &
+          DEV_PID=$!
+          trap 'kill $DEV_PID 2>/dev/null || true' EXIT
+
+          READY=0
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/selamat-datang || true)
+            if [ "$code" = "200" ]; then
+              READY=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$READY" != "1" ]; then
+            echo "Dev server gagal siap dalam 120 detik:"
+            tail -n 60 /tmp/jejak-dev.log || true
+            exit 1
+          fi
+
+          npm run uji:keamanan
