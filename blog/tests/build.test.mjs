@@ -22,6 +22,32 @@ test("dist/ memuat berkas inti SEO, RSS, dan halaman 404 setelah build", () => {
   assert.match(robots, /Sitemap: https:\/\/blog\.jejakkinerja\.id\/sitemap-index\.xml/);
 });
 
+test("beranda memakai masthead publikasi dan tidak menggandakan cerita unggulan di feed", () => {
+  const html = readFileSync(path.join(DIST, "index.html"), "utf8");
+  assert.match(html, /<header class="masthead"/);
+  assert.match(html, /<nav class="masthead__nav" aria-label="Navigasi publikasi"/);
+  assert.match(html, /class="cerita cerita-utama[ "]/);
+  assert.match(html, /class="feed-cerita"/);
+
+  const pilihan = html.match(/<article class="cerita cerita-utama[^>]*>[\s\S]*?<a href="(\/artikel\/[^"]+)"/);
+  assert.ok(pilihan, "cerita unggulan tidak ditemukan");
+  const feed = html.split('class="feed-cerita"')[1] ?? "";
+  assert.equal(feed.includes(`href="${pilihan[1]}"`), false, "cerita unggulan tidak boleh muncul lagi di feed");
+  assert.match(html, /href="https:\/\/jejakkinerja\.id\/\?utm_source=blog&amp;utm_medium=nav"/);
+});
+
+test("baris cerita dan halaman artikel menampilkan metadata editorial", () => {
+  const home = readFileSync(path.join(DIST, "index.html"), "utf8");
+  const artikel = readFileSync(path.join(DIST, "artikel", "cara-mengisi-log-harian-skp-ekinerja", "index.html"), "utf8");
+  assert.match(home, /class="metadata-cerita"/);
+  assert.match(home, /<time datetime="\d{4}-\d{2}-\d{2}">/);
+  assert.match(home, /Tim Jejak Kinerja/);
+  assert.match(artikel, /class="header-artikel"/);
+  assert.match(artikel, /<h1[^>]*>Cara Mengisi Log Harian/);
+  assert.match(artikel, /± [0-9]+ menit baca/);
+  assert.match(artikel, /Buka Demo Jejak Kinerja/);
+});
+
 test("artikel terbit masuk dist/ dengan JSON-LD BlogPosting, artikel draf dikecualikan", () => {
   const { artikel } = periksa();
   for (const a of artikel) {

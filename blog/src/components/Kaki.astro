@@ -1,16 +1,20 @@
 ---
 const tahun = new Date().getFullYear();
 ---
-<footer style="margin-top:4rem; border-top:1px solid var(--garis); background:var(--latar-lembut)">
-  <div class="wadah" style="padding-top:1.5rem; padding-bottom:2rem; font-size:.9rem; color:var(--tinta-redup)">
-    <p>© {tahun} Jejak Kinerja · Blog artikel SKP, e-Kinerja, dan informasi akademik Si Mer.</p>
-    <p style="display:flex; flex-wrap:wrap; gap:1rem">
-      <a href="https://jejakkinerja.id/?utm_source=blog&utm_medium=footer">jejakkinerja.id</a>
+<footer class="footer-publikasi">
+  <div class="wadah footer-publikasi__inner">
+    <div>
+      <a class="footer-publikasi__brand" href="/">Jejak Kinerja</a>
+      <p>Wawasan kerja ASN dan kehidupan akademik dari Tim Jejak Kinerja &amp; Si Mer.</p>
+    </div>
+    <nav aria-label="Kanal dan tautan publikasi" class="footer-publikasi__links">
+      <a href="https://jejakkinerja.id/?utm_source=blog&amp;utm_medium=footer">jejakkinerja.id</a>
       <a href="https://github.com/aulfik/jejak-kinerja" rel="noopener noreferrer">GitHub</a>
-      <a href="https://www.instagram.com/simer_id/" rel="noopener noreferrer">Instagram @simer_id</a>
-      <a href="https://t.me/simer_id" rel="noopener noreferrer">Telegram @simer_id</a>
-      <a href="https://www.youtube.com/channel/UChrFJMlH5kz_ShYwGY0el7Q" rel="noopener noreferrer">YouTube Si Mer</a>
+      <a href="https://www.instagram.com/simer_id/" rel="noopener noreferrer">Instagram</a>
+      <a href="https://t.me/simer_id" rel="noopener noreferrer">Telegram</a>
+      <a href="https://www.youtube.com/channel/UChrFJMlH5kz_ShYwGY0el7Q" rel="noopener noreferrer">YouTube</a>
       <a href="/rss.xml">RSS</a>
-    </p>
+    </nav>
+    <small>© {tahun} Jejak Kinerja · Lisensi aplikasi AGPL-3.0</small>
   </div>
 </footer>

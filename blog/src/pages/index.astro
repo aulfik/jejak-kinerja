@@ -6,7 +6,8 @@ import KartuArtikel from "../components/KartuArtikel.astro";
 const semua = (await getCollection("artikel", ({ data }) => !data.draf)).sort((a, b) =>
   b.data.tanggal.localeCompare(a.data.tanggal),
 );
-const unggulan = semua.filter((a) => a.data.unggulan);
+const utama = semua.find((artikel) => artikel.data.unggulan) ?? semua[0];
+const terbaru = semua.filter((artikel) => artikel.id !== utama?.id);
 
 const jsonLd = [
   {
@@ -30,28 +31,44 @@ const jsonLd = [
   },
 ];
 ---
-<BaseLayout judul="Blog Jejak Kinerja" deskripsi="Artikel panduan SKP, e-Kinerja, dan informasi akademik Si Mer." kanonis="/" jsonLd={jsonLd}>
-  <section style="padding:2.5rem 0 1rem">
-    <h1 style="font-size:2rem; line-height:1.2; margin:0 0 .5rem">Artikel Jejak Kinerja &amp; Si Mer</h1>
-    <p style="color:var(--tinta-redup); max-width:640px">
-      Panduan menyusun SKP dan e-Kinerja untuk ASN dan dosen, plus pengumuman akademik yang dikurasi Si Mer dari
-      Instagram, Telegram, dan YouTube.
-    </p>
-  </section>
-
-  {unggulan.length > 0 && (
-    <section aria-labelledby="unggulan" style="margin-bottom:2rem">
-      <h2 id="unggulan" style="font-size:1.1rem">Pilihan</h2>
-      <div style="display:grid; gap:.75rem">
-        {unggulan.map((a) => <KartuArtikel artikel={a} />)}
-      </div>
+<BaseLayout judul="Blog Jejak Kinerja" deskripsi="Panduan kerja ASN dan dosen, cerita tentang e-Kinerja, dan informasi akademik Si Mer." kanonis="/" jsonLd={jsonLd}>
+  <div class="beranda">
+    <section class="beranda__intro" aria-labelledby="judul-publikasi">
+      <p class="beranda__eyebrow">Blog &amp; catatan</p>
+      <h1 id="judul-publikasi">Jejak Kinerja</h1>
+      <p>Panduan kerja ASN dan dosen, pengalaman memakai e-Kinerja, serta kabar akademik yang dikurasi Si Mer.</p>
     </section>
-  )}
 
-  <section aria-labelledby="terbaru">
-    <h2 id="terbaru" style="font-size:1.1rem">Artikel terbaru</h2>
-    <div style="display:grid; gap:.75rem">
-      {semua.map((a) => <KartuArtikel artikel={a} />)}
-    </div>
-  </section>
+    <nav class="beranda__topic-nav" aria-label="Jelajahi topik">
+      <a href="/">Latest</a>
+      <a href="/kategori/jejak-kinerja/">Jejak Kinerja</a>
+      <a href="/kategori/simer/">Si Mer</a>
+      <a href="/kategori/dosen/">Dosen</a>
+      <a href="/kategori/pengumuman/">Pengumuman</a>
+    </nav>
+
+    {utama && (
+      <section aria-labelledby="pilihan-terbaru">
+        <div class="beranda__section-head">
+          <h2 id="pilihan-terbaru">Pilihan</h2>
+          <p>Tulisan pilihan dari publikasi ini</p>
+        </div>
+        <KartuArtikel artikel={utama} unggulan />
+      </section>
+    )}
+
+    <section class="beranda__latest" aria-labelledby="terbaru">
+      <div class="beranda__section-head">
+        <h2 id="terbaru">Latest</h2>
+        <p>Terbaru dari Jejak Kinerja &amp; Si Mer</p>
+      </div>
+      {terbaru.length > 0 ? (
+        <div class="feed-cerita">
+          {terbaru.map((artikel) => <KartuArtikel artikel={artikel} />)}
+        </div>
+      ) : (
+        <p class="empty-state">Belum ada tulisan lain. Kembali lagi untuk membaca pembaruan berikutnya.</p>
+      )}
+    </section>
+  </div>
 </BaseLayout>

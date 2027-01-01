@@ -1,18 +1,39 @@
 ---
 import type { CollectionEntry } from "astro:content";
-import { formatTanggal } from "../lib/format";
+import { formatTanggal, waktuBaca } from "../lib/format";
 import LencanaKategori from "./LencanaKategori.astro";
-interface Props { artikel: CollectionEntry<"artikel">; }
-const { artikel } = Astro.props;
+interface Props { artikel: CollectionEntry<"artikel">; unggulan?: boolean; }
+const { artikel, unggulan = false } = Astro.props;
 const d = artikel.data;
+const kelas = unggulan
+  ? `cerita cerita-utama${d.gambar ? "" : " cerita-utama--tanpa-gambar"}`
+  : `cerita${d.gambar ? "" : " cerita--tanpa-gambar"}`;
 ---
-<article style="border:1px solid var(--garis); border-radius:var(--radius); padding:1rem 1.15rem; background:var(--latar)">
-  <div style="display:flex; align-items:center; gap:.6rem; font-size:.82rem; color:var(--tinta-redup)">
-    <LencanaKategori kategori={d.kategori} />
-    <time datetime={d.tanggal}>{formatTanggal(d.tanggal)}</time>
+<article class={kelas}>
+  <div class={unggulan ? "cerita__body cerita-utama__body" : "cerita__body"}>
+    <div class="metadata-cerita">
+      <LencanaKategori kategori={d.kategori} />
+      <span class="metadata-cerita__author">{d.penulis}</span>
+      <span class="metadata-cerita__dot" aria-hidden="true">·</span>
+      <time datetime={d.tanggal}>{formatTanggal(d.tanggal)}</time>
+      <span class="metadata-cerita__dot" aria-hidden="true">·</span>
+      <span>{waktuBaca(artikel.body ?? d.judul)} menit baca</span>
+    </div>
+    <h2 class="cerita__title">
+      <a href={`/artikel/${artikel.id}/`}>{d.judul}</a>
+    </h2>
+    <p class="cerita__summary">{d.ringkasan}</p>
   </div>
-  <h2 style="margin:.5rem 0 .35rem; font-size:1.2rem; line-height:1.35">
-    <a href={`/artikel/${artikel.id}/`} style="color:var(--tinta); text-decoration:none">{d.judul}</a>
-  </h2>
-  <p style="margin:0; color:var(--tinta-redup); font-size:.95rem">{d.ringkasan}</p>
+  {d.gambar && (
+    <img
+      class={unggulan ? "cerita-utama__image" : "cerita__thumb"}
+      src={d.gambar}
+      alt=""
+      loading={unggulan ? "eager" : "lazy"}
+      decoding="async"
+    />
+  )}
+  {unggulan && !d.gambar && (
+    <div class="cerita-utama__image cerita-utama__image--placeholder" aria-hidden="true">JK</div>
+  )}
 </article>
