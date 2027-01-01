@@ -6,7 +6,7 @@ import { buatMetadataPublik, jsonLdBreadcrumb } from "@/lib/seo";
 export const metadata = buatMetadataPublik({
   judul: "Syarat Layanan · Jejak Kinerja",
   deskripsi:
-    "Syarat dan ketentuan penggunaan aplikasi open-source Jejak Kinerja, layanan cloud, paket kredit, dan ekstensi browser portal OSDM.",
+    "Syarat dan ketentuan penggunaan aplikasi open-source Jejak Kinerja, layanan cloud, paket kredit, dan ekstensi browser portal OSDM maupun e-Kinerja BKN.",
   jalur: "/syarat",
 });
 
@@ -100,28 +100,29 @@ export default function HalamanSyarat() {
           <h2 className="text-lg font-semibold text-slate-900">4. Ketentuan Khusus Penggunaan Ekstensi Browser</h2>
           <p>
             Ekstensi browser Jejak Kinerja bekerja dengan membaca dan mengisi struktur halaman situs pihak ketiga,
-            yakni portal OSDM (<code className="break-all">osdm.kemdiktisaintek.go.id/skp</code>) atau portal e-Kinerja terkait yang tidak
-            berada di bawah kendali pengelola Jejak Kinerja. Dengan memasang dan menggunakan ekstensi ini, Anda memahami
-            dan menyetujui ketentuan berikut:
+            yakni portal OSDM (<code className="break-all">osdm.kemdiktisaintek.go.id/skp</code>) dan portal e-Kinerja BKN (
+            <code className="break-all">kinerja.bkn.go.id</code>), yang tidak berada di bawah kendali pengelola Jejak Kinerja.
+            Dengan memasang dan menggunakan ekstensi ini, Anda memahami dan menyetujui ketentuan berikut:
           </p>
           <ul className="list-disc pl-5 space-y-1">
             <li>
-              <strong>Ketergantungan pada situs OSDM:</strong> Fungsi ekstensi (termasuk pengisian formulir otomatis,
-              pembacaan Rencana SKP, perbandingan data, dan impor dua arah) bergantung sepenuhnya pada struktur halaman,
-              nama kolom, alur autentikasi, dan kebijakan akses situs OSDM. Apabila pengelola situs OSDM melakukan
-              pembaruan tampilan, perubahan sistem, pembatasan akses, atau penghentian layanan web, sebagian atau seluruh
-              fungsi ekstensi dapat berubah, terganggu sementara, atau tidak lagi bekerja.
+              <strong>Ketergantungan pada situs OSDM dan e-Kinerja BKN:</strong> Fungsi ekstensi (termasuk pengisian
+              formulir otomatis, pembacaan Rencana SKP, perbandingan data, dan impor dua arah) bergantung sepenuhnya pada
+              struktur halaman, nama kolom, alur autentikasi, dan kebijakan akses situs OSDM maupun e-Kinerja BKN. Apabila
+              pengelola situs OSDM atau e-Kinerja BKN melakukan pembaruan tampilan, perubahan sistem, pembatasan akses,
+              atau penghentian layanan web, sebagian atau seluruh fungsi ekstensi dapat berubah, terganggu sementara,
+              atau tidak lagi bekerja.
             </li>
             <li>
               <strong>Pemeliharaan wajar tanpa jaminan permanen:</strong> Pengelola berupaya menyesuaikan ekstensi secara
-              wajar (<em>best effort</em>) mengikuti perubahan situs OSDM, tetapi tidak menjamin kompatibilitas
-              berkelanjutan atau waktu pemulihan tertentu. Pengelola berhak mengubah, membatasi, menangguhkan, atau
-              menghentikan fitur tertentu pada ekstensi apabila perubahan teknis maupun kebijakan di pihak OSDM membuat
-              fitur tersebut tidak lagi dapat dijalankan secara aman.
+              wajar (<em>best effort</em>) mengikuti perubahan situs OSDM dan e-Kinerja BKN, tetapi tidak menjamin
+              kompatibilitas berkelanjutan atau waktu pemulihan tertentu. Pengelola berhak mengubah, membatasi,
+              menangguhkan, atau menghentikan fitur tertentu pada ekstensi apabila perubahan teknis maupun kebijakan di
+              pihak OSDM atau e-Kinerja BKN membuat fitur tersebut tidak lagi dapat dijalankan secara aman.
             </li>
             <li>
               <strong>Data dan alternatif manual tetap tersedia:</strong> Perubahan atau terganggunya fungsi ekstensi
-              akibat pembaruan situs OSDM tidak memengaruhi data Anda di aplikasi web Jejak Kinerja. Fitur{" "}
+              akibat pembaruan situs OSDM atau e-Kinerja BKN tidak memengaruhi data Anda di aplikasi web Jejak Kinerja. Fitur{" "}
               <strong>Salin Berurutan</strong> dan <strong>Ekspor CSV</strong> tetap tersedia gratis untuk memindahkan
               catatan dan realisasi ke portal secara manual. Gangguan atau keterbatasan ekstensi akibat perubahan situs
               pihak ketiga tidak otomatis menimbulkan hak pengembalian dana di luar ketentuan pengembalian dana 7 hari
@@ -129,9 +130,9 @@ export default function HalamanSyarat() {
             </li>
             <li>
               <strong>Kendali penuh di tangan Anda:</strong> Ekstensi tidak pernah meminta atau menyimpan kata sandi
-              portal OSDM Anda, serta tidak menekan tombol <strong>Simpan</strong> atau <strong>Hapus</strong> di
-              portal secara otomatis. Anda wajib memeriksa ulang seluruh kolom hasil pengisian sebelum menyimpannya di
-              portal resmi.
+              portal OSDM maupun e-Kinerja BKN Anda, serta tidak menekan tombol <strong>Simpan</strong>,{" "}
+              <strong>OK</strong>, atau <strong>Hapus</strong> di portal secara otomatis. Anda wajib memeriksa ulang
+              seluruh kolom hasil pengisian sebelum menyimpannya di portal resmi.
             </li>
           </ul>
         </section>

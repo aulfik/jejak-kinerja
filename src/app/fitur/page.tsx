@@ -8,7 +8,7 @@ import { buatMetadataPublik, jsonLdBreadcrumb } from "@/lib/seo";
 export const metadata = buatMetadataPublik({
   judul: "Fitur Jejak Kinerja · AI SKP, Telegram, Ekstensi & MCP",
   deskripsi:
-    "Catat kegiatan harian lewat web, Bot Telegram, dan Server MCP, susun realisasi SKP per RHK, lalu isi portal e-Kinerja dengan Ekstensi Chrome.",
+    "Catat kegiatan harian lewat web, Bot Telegram, dan Server MCP, susun realisasi SKP per RHK, lalu isi portal OSDM Kemdiktisaintek maupun e-Kinerja BKN dengan Ekstensi Chrome.",
   jalur: "/fitur",
 });
 
@@ -24,7 +24,7 @@ export default function HalamanRingkasanFitur() {
       <header className="space-y-3">
         <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">Fitur Jejak Kinerja</h1>
         <p className="max-w-2xl text-[15px] leading-relaxed text-slate-600">
-          Alur lengkap dokumentasi SKP dari catatan harian lewat AI, Bot Telegram, dan Server MCP hingga narasi realisasi triwulan serta pengisian portal e-Kinerja dengan Ekstensi Chrome.
+          Alur lengkap dokumentasi SKP dari catatan harian lewat AI, Bot Telegram, dan Server MCP hingga narasi realisasi serta pengisian portal OSDM Kemdiktisaintek maupun e-Kinerja BKN dengan Ekstensi Chrome.
         </p>
       </header>
 

@@ -82,27 +82,39 @@ export const FITUR: Fitur[] = [
   {
     slug: "ekstensi",
     nama: "Ekstensi portal",
-    judul: "Isi formulir e-Kinerja tanpa menyalin manual",
-    ringkasan: "Ekstensi Chrome mengisi formulir log harian dan realisasi di portal dari data Jejak Kinerja. Anda tetap memeriksa dan menekan Simpan sendiri.",
+    judul: "Isi formulir OSDM dan e-Kinerja BKN tanpa menyalin manual",
+    ringkasan:
+      "Ekstensi Chrome mengisi formulir log harian dan realisasi di portal OSDM, serta menyinkronkan SKP & RHK, Rencana Aksi, Realisasi, Bukti Dukung, dan Progress Harian di e-Kinerja BKN dari data Jejak Kinerja. Anda tetap memeriksa isi kolom dan menekan Simpan atau OK sendiri.",
     langkah: [
-      "Masuk di ekstensi dengan akun Jejak Kinerja.",
-      "Buka halaman isian di portal e-Kinerja, lalu panel Jejak Kinerja.",
-      "Pilih log, isi formulir, periksa, dan simpan di portal.",
+      "Pasang ekstensi Jejak Kinerja v0.8.0 di Chrome lalu masuk dengan akun Jejak Kinerja.",
+      "Buka portal OSDM (osdm.kemdiktisaintek.go.id/skp) atau e-Kinerja BKN (kinerja.bkn.go.id), lalu buka panel Jejak Kinerja.",
+      "Pilih log, rencana aksi, bukti dukung, atau realisasi untuk diisi ke formulir, periksa hasilnya, dan tekan Simpan atau OK sendiri di portal.",
     ],
-    sebelum: { label: "Tanpa ekstensi", isi: "Menyalin aktivitas, deskripsi, jumlah, dan bukti satu per satu ke setiap kolom portal." },
-    sesudah: { label: "Dengan ekstensi", isi: "Kolom terisi sekali klik; log yang sudah diisi ditandai sudah di portal." },
-    catatan: ["Untuk akun yang sudah membeli paket kredit.", "Tanpa ekstensi, Salin Berurutan di halaman Log tetap bisa dipakai gratis."],
+    sebelum: {
+      label: "Tanpa ekstensi",
+      isi: "Menyalin aktivitas, deskripsi, rencana aksi, tautan bukti, jumlah, dan realisasi satu per satu ke setiap kolom portal.",
+    },
+    sesudah: {
+      label: "Dengan ekstensi",
+      isi: "Kolom terisi sekali klik di OSDM maupun e-Kinerja BKN; butir yang sudah dimasukkan ditandai sudah di portal.",
+    },
+    catatan: [
+      "Mendukung dua portal sekaligus: OSDM Kemdiktisaintek dan e-Kinerja BKN.",
+      "Untuk akun yang sudah membeli paket kredit.",
+      "Tanpa ekstensi, Salin Berurutan di halaman Log tetap bisa dipakai gratis.",
+    ],
     bantuan: "07-ekstensi-portal",
   },
   {
     slug: "mcp",
     nama: "Server MCP",
     judul: "Hubungkan Jejak Kinerja ke Claude, ChatGPT, dan Cursor",
-    ringkasan: "Akses RHK, cari log harian, cek hari kerja kosong, dan susun draf log langsung dari asisten AI Anda melalui protokol MCP (OAuth 2.1 atau Bearer Token).",
+    ringkasan:
+      "Akses RHK, cari log harian, cek hari kerja kosong, susun draf log, dan kelola Rencana Aksi BKN langsung dari asisten AI Anda melalui protokol MCP (OAuth 2.1 atau Bearer Token).",
     langkah: [
       "Tambahkan URL Remote MCP https://jejakkinerja.id/api/mcp di klien AI Anda, atau buat token jk_mcp_ di halaman Integrasi.",
       "Masuk lewat OAuth 2.1 dan pilih cakupan izin baca saja atau tulis sesuai kebutuhan.",
-      "Minta asisten AI membaca log, mengecek hari kerja kosong, atau menyusun draf sebelum Anda menyetujui penyimpanannya.",
+      "Minta asisten AI membaca log, mengecek hari kerja kosong, menyusun draf log/realisasi, atau mengelola Rencana Aksi BKN (ambil_rencana_aksi, susun_draf_rencana_aksi, simpan_rencana_aksi_terverifikasi) sebelum Anda menyetujui penyimpanannya.",
     ],
     sebelum: {
       label: "Perintah di Claude / ChatGPT",
@@ -113,7 +125,7 @@ export const FITUR: Fitur[] = [
       isi: "Memanggil cek_hari_kosong dan susun_draf_log, menemukan 2 tanggal kosong, dan menampilkan draf U-3 untuk konfirmasi Anda.",
     },
     catatan: [
-      "Tersedia 17 tools: membaca data dan ekspor CSV tidak memotong kredit, sementara simpan dan ubah log wajib konfirmasiPengguna: true.",
+      "Tersedia 17 tools termasuk 3 tool Rencana Aksi BKN (ambil_rencana_aksi, susun_draf_rencana_aksi, simpan_rencana_aksi_terverifikasi): membaca data dan ekspor CSV tidak memotong kredit, sementara simpan dan ubah data wajib konfirmasiPengguna: true.",
       "Data terisolasi per akun dengan Row Level Security (RLS), dan spesifikasi teknis tersedia di /llms.txt.",
     ],
     bantuan: "18-panduan-mcp-asisten-ai",

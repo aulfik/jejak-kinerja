@@ -572,7 +572,7 @@ export function KartuIntegrasi({
           </Tag>
         </div>
         <p className="text-[13px] leading-relaxed text-slate-600">
-          Mengisi kolom formulir log harian dan realisasi langsung di portal e-Kinerja tanpa salin satu per satu. Saat ini
+          Mengisi kolom formulir log harian, realisasi, rencana aksi, bukti dukung, dan progress harian langsung di portal OSDM maupun e-Kinerja BKN tanpa salin satu per satu. Saat ini
           tercatat <strong>{jumlahLogPortal}</strong> log sudah ditandai masuk ke portal.
         </p>
         {pernahBeli && (
@@ -584,7 +584,7 @@ export function KartuIntegrasi({
             </li>
             <li>Klik ikon Jejak Kinerja di toolbar browser dan masuk dengan OTP email Anda.</li>
             <li>
-              Buka portal e-Kinerja lalu tekan tombol panel atau pintasan <code>Alt+F</code>; Anda tetap menekan Simpan sendiri.
+              Buka portal OSDM atau e-Kinerja BKN lalu tekan tombol panel atau pintasan <code>Alt+F</code>; Anda tetap menekan Simpan sendiri.
             </li>
           </ol>
         )}
@@ -625,7 +625,7 @@ export function KartuIntegrasi({
           )}
         </div>
         <p className="text-[12px] text-slate-600">
-          Ketersediaan fungsi ekstensi bergantung pada struktur situs portal OSDM dan dapat berubah sewaktu-waktu. Lihat{" "}
+          Ketersediaan fungsi ekstensi bergantung pada struktur situs portal OSDM dan e-Kinerja BKN dan dapat berubah sewaktu-waktu. Lihat{" "}
           <Link href="/syarat#ekstensi" className="font-medium text-blue-700 underline underline-offset-2 hover:text-blue-900">
             Syarat Penggunaan Ekstensi
           </Link>

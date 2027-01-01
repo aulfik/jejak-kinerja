@@ -106,6 +106,35 @@ function PratinjauFitur({ slug }: { slug: string }) {
       </section>
     );
   }
+  if (slug === "ekstensi") {
+    return (
+      <section aria-label="Pratinjau antarmuka" className="mt-8 rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+        <p className="text-[12px] font-semibold uppercase tracking-wide text-slate-600">Pratinjau ekstensi multi-portal</p>
+        <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-3 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[13px] font-semibold text-slate-900">Panel Jejak Kinerja v0.8.0</span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Tag color="gray">OSDM</Tag>
+              <Tag color="blue">e-Kinerja BKN</Tag>
+            </div>
+          </div>
+          <p className="text-[13px] leading-relaxed text-slate-700">
+            Formulir diisi hanya saat Anda menekan tombol isi di panel, dan Anda tetap menekan <strong>Simpan</strong> atau{" "}
+            <strong>OK</strong> sendiri di portal. Untuk isian realisasi e-Kinerja BKN, sistem menjaga batas maksimal{" "}
+            <strong>45 karakter</strong> agar sesuai dengan kolom portal.
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2 text-[12px]">
+            <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-slate-700">
+              OSDM: log harian &amp; realisasi triwulanan/tahunan
+            </div>
+            <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-slate-700">
+              e-Kinerja BKN: sinkron SKP &amp; RHK, Rencana Aksi, Realisasi, Bukti Dukung, Progress Harian
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
   return (
     <section aria-label="Pratinjau antarmuka" className="mt-8 rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
       <p className="text-[12px] font-semibold uppercase tracking-wide text-slate-600">Pratinjau salin berurutan ke portal</p>
@@ -133,7 +162,7 @@ const JUDUL_SEO_FITUR: Record<string, string> = {
   catat: "Catat Log Harian SKP dengan AI · Jejak Kinerja",
   realisasi: "Susun Narasi Realisasi SKP Per RHK · Jejak Kinerja",
   telegram: "Bot Telegram Pencatat Log SKP · Jejak Kinerja",
-  ekstensi: "Ekstensi Chrome Pengisi Portal e-Kinerja · Jejak Kinerja",
+  ekstensi: "Ekstensi Chrome Portal OSDM & e-Kinerja BKN · Jejak Kinerja",
   mcp: "Server MCP SKP untuk Claude & ChatGPT · Jejak Kinerja",
 };
 
