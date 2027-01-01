@@ -32,7 +32,7 @@ jobs:
         run: npm test
 
   uji-keamanan:
-    name: Uji Keamanan dengan Supabase Lokal
+    name: Uji Keamanan dan Alur dengan Supabase Lokal
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -88,7 +88,10 @@ jobs:
           Path(".env.local").write_text(env_text, encoding="utf-8")
           PY
 
-      - name: Jalankan dev server dan uji keamanan
+      - name: Build produksi Next.js
+        run: NEXT_DIST_DIR=.next-build npm run build
+
+      - name: Jalankan dev server, uji keamanan, dan uji alur
         run: |
           PORT=3000 npm run dev > /tmp/jejak-dev.log 2>&1 &
           DEV_PID=$!
@@ -109,11 +112,22 @@ jobs:
             exit 1
           fi
 
-          if ! npm run uji:keamanan; then
+          cetak_diagnostik() {
+            echo "=== Log dev server (60 baris terakhir) ==="
+            tail -n 60 /tmp/jejak-dev.log || true
             echo "=== Diagnostik Docker & Mailpit ==="
             docker ps || true
             curl -s http://127.0.0.1:54324/api/v1/messages | head -c 500 || true
             echo ""
             docker logs supabase_auth_jejak-kinerja --tail 40 2>&1 || true
+          }
+
+          if ! npm run uji:keamanan; then
+            cetak_diagnostik
+            exit 1
+          fi
+
+          if ! npm run uji:alur; then
+            cetak_diagnostik
             exit 1
           fi
