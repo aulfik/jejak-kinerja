@@ -866,6 +866,11 @@ html[data-tema="gelap"] {
 }
 
 /* Penyesuaian permukaan putih eksplisit & tombol solid agar tetap kontras WCAG AA pada mode gelap */
+html.jk-ganti-tema *,
+html.jk-ganti-tema *::before,
+html.jk-ganti-tema *::after {
+  transition: none !important;
+}
 html[data-tema="gelap"] body {
   color: var(--primary);
 }

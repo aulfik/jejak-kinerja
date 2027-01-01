@@ -14,7 +14,12 @@ import {
 const ACARA_UBAH_TEMA = "jejak-tema-ubah";
 
 function pasangTema(tema: Tema) {
-  document.documentElement.dataset.tema = tema;
+  const root = document.documentElement;
+  root.classList.add("jk-ganti-tema");
+  root.dataset.tema = tema;
+  // Terapkan gaya tema baru secara serentak tanpa jeda transisi warna antar-elemen.
+  void root.offsetHeight;
+  requestAnimationFrame(() => root.classList.remove("jk-ganti-tema"));
   document.cookie = `${COOKIE_TEMA}=${tema}; path=/; max-age=31536000; samesite=lax`;
   window.dispatchEvent(new CustomEvent<Tema>(ACARA_UBAH_TEMA, { detail: tema }));
 }
