@@ -293,6 +293,7 @@ export default async function Beranda() {
   const rhkTambahan = rencana.rhk.filter((r) => r.jenis === "Tambahan");
   const filledRhkCount = Array.from(statsPerRhk.values()).filter((s) => s.totalLogs > 0).length;
 
+  const portalLabel = rencana.portal === "bkn" ? "e-Kinerja BKN" : "OSDM";
   const displayName = profile?.nama || "Pegawai ASN";
   const displayUnit =
     profile?.unit_kerja && profile?.instansi
@@ -305,6 +306,15 @@ export default async function Beranda() {
         icon="📋"
         title={displayName}
         description={displayUnit}
+        actions={
+          <Tag
+            color={rencana.portal === "bkn" ? "blue" : "gray"}
+            title={`Portal SKP ${rencana.tahun}: ${portalLabel}`}
+            aria-label={`Badge portal SKP ${rencana.tahun}: ${portalLabel}`}
+          >
+            {portalLabel}
+          </Tag>
+        }
       />
 
       {daftarMulai && <DaftarMulai langkah={daftarMulai} />}

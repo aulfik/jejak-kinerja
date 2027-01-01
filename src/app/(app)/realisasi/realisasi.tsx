@@ -358,6 +358,7 @@ export function Realisasi(props: {
         description={`Penyusunan narasi realisasi capaian periodik dari log harian yang sudah terhubung ke RHK untuk ${LABEL_PERIODE[props.periode]}.`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <Tag color="gray">OSDM</Tag>
             {sibukSemua && progressTeks && (
               <span className="text-[13px] font-medium text-blue-700">{progressTeks}</span>
             )}

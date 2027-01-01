@@ -1,6 +1,6 @@
 import { ambilRencanaAktifCached } from "@/lib/data";
 import { ambilProfilCached, serverSupabase } from "@/lib/sesi-server";
-import { PageHeader } from "@/components/notion/ui";
+import { PageHeader, Tag } from "@/components/notion/ui";
 import { PanelCerminKinerja } from "@/components/panel-cermin-kinerja";
 import { PanelKesiapan } from "@/components/panel-kesiapan";
 import { PanelPentingTertunda } from "@/components/panel-penting-tertunda";
@@ -109,12 +109,15 @@ export default async function HalamanPohon() {
     jumlahPanggilanAi,
   });
 
+  const portalLabel = rencana.portal === "bkn" ? "e-Kinerja BKN" : "OSDM";
+
   return (
     <div className="space-y-5">
       <PageHeader
         icon="🌳"
         title={`Pohon Kinerja ${rencana.tahun}`}
         description="Hubungan RHK, log harian, dan narasi realisasi periodik sepanjang tahun."
+        actions={<Tag color={rencana.portal === "bkn" ? "blue" : "gray"}>{portalLabel}</Tag>}
       />
       <PanelKesiapan ringkasan={kesiapanPohon} ringkas />
       <PanelPentingTertunda
