@@ -514,6 +514,14 @@ function PeriksaDraf(props: {
               >
                 {draf.portal === "bkn" ? "e-Kinerja BKN" : "OSDM"}
               </span>
+              {draf.portal === "bkn" && (
+                <Link
+                  href="/bantuan/22-panduan-ekinerja-bkn"
+                  className="text-[11px] font-medium text-blue-700 hover:underline"
+                >
+                  Panduan e-Kinerja BKN
+                </Link>
+              )}
             </div>
             {!suntingMeta && adaTidakTerbaca && (
               <p className="mt-0.5 text-xs text-stone-500">

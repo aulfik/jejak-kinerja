@@ -15,7 +15,10 @@ describe("EkosistemFiturBeranda", () => {
 
     expect(container.querySelector("#ekosistem-ai")).toBeTruthy();
     expect(container.querySelector("#ekosistem-telegram")).toBeTruthy();
-    expect(container.querySelector("#ekosistem-ekstensi")).toBeTruthy();
+    const kartuEkstensi = container.querySelector("#ekosistem-ekstensi");
+    expect(kartuEkstensi).toBeTruthy();
+    expect(kartuEkstensi?.textContent).toContain("OSDM");
+    expect(kartuEkstensi?.textContent).toContain("e-Kinerja BKN");
     expect(container.querySelector("#ekosistem-mcp")).toBeTruthy();
 
     expect(screen.getByRole("link", { name: "Lihat detail Catat" }).getAttribute("href")).toBe(

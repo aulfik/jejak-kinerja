@@ -182,7 +182,7 @@ export function EkosistemFiturBeranda() {
         </div>
       </article>
 
-      {/* Kartu 3: Ekstensi Chrome e-SKP */}
+      {/* Kartu 3: Ekstensi Chrome portal OSDM & e-Kinerja BKN */}
       <article
         id="ekosistem-ekstensi"
         className="flex min-w-0 scroll-mt-20 flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
@@ -195,10 +195,10 @@ export function EkosistemFiturBeranda() {
 
           <div className="space-y-1.5">
             <h3 className="text-base font-bold tracking-tight text-slate-900">
-              Isi formulir e-Kinerja sekali klik
+              Isi formulir OSDM dan e-Kinerja BKN sekali klik
             </h3>
             <p className="text-[13px] leading-snug text-slate-600">
-              Panel ekstensi mengisi kolom aktivitas, kuantitas, dan bukti dukung di portal e-Kinerja dari data Anda. Anda tetap memeriksa lalu menekan Simpan sendiri.
+              Panel ekstensi mengisi kolom aktivitas, kuantitas, dan bukti dukung di portal OSDM maupun e-Kinerja BKN, termasuk Rencana Aksi, Bukti Dukung, dan Progress Harian. Anda tetap memeriksa lalu menekan Simpan sendiri.
             </p>
           </div>
 
@@ -208,7 +208,7 @@ export function EkosistemFiturBeranda() {
           >
             <div className="space-y-1.5 rounded-lg border border-slate-200 bg-white p-2.5 shadow-2xs">
               <div className="flex items-center justify-between gap-2 text-[11px]">
-                <span className="font-semibold text-slate-800">Portal e-Kinerja · Ekstensi aktif</span>
+                <span className="font-semibold text-slate-800">Portal OSDM &amp; e-Kinerja BKN · Ekstensi aktif</span>
                 <span className="rounded bg-blue-50 px-1.5 py-0.5 font-medium text-blue-800">
                   Isi form
                 </span>

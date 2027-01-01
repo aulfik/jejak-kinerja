@@ -33,7 +33,7 @@ portal OSDM dan portal e-Kinerja BKN.
 
 | Berkas | Peran |
 |---|---|
-| `src/manifest.json` | Templat Manifest V3 (`v0.7.0`); `__PORTAL_OSDM__`, `__PORTAL_BKN__`, `__APP__`, `__SUPABASE__` diganti saat dibangun |
+| `src/manifest.json` | Templat Manifest V3 (`v0.8.0`); `__PORTAL_OSDM__`, `__PORTAL_BKN__`, `__APP__`, `__SUPABASE__` diganti saat dibangun |
 | `src/background.js` | Login OTP/Google (Supabase Auth REST), segarkan token, panggil API Jejak Kinerja (`data`, `tandai`, `imporRhk`, `imporRealisasi`, `imporRencanaAksi`, `imporBuktiDukung`), cache 5 menit |
 | `src/popup.*` | Masuk, status langganan, Sinkronkan, Catat Cepat, Keluar (menghapus semua data ekstensi) |
 | `src/lib.js` | Logika murni lintas portal (pencocokan RHK, parser tabel eviden BKN, parser tenggat, deteksi periode, pemotong aman) |

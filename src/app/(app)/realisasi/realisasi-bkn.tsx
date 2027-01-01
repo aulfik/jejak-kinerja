@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Check,
@@ -513,7 +514,17 @@ export function RealisasiBkn(props: {
         icon="📊"
         title={`Realisasi ${props.tahun}`}
         description={`Mode e-Kinerja BKN · ${labelPeriode(props.periode)}${props.pendekatan ? ` · ${props.pendekatan}` : ""}${props.labelPeriodeSkp ? ` · ${props.labelPeriodeSkp}` : ""}`}
-        actions={<Tag color="blue">e-Kinerja BKN</Tag>}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/bantuan/22-panduan-ekinerja-bkn"
+              className="inline-flex h-7 items-center rounded-[5px] border border-slate-200 bg-white px-2.5 text-[12px] font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Panduan e-Kinerja BKN
+            </Link>
+            <Tag color="blue">e-Kinerja BKN</Tag>
+          </div>
+        }
       />
 
       {/* Pemilih periode sesuai periode_evaluasi */}
