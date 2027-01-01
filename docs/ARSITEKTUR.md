@@ -118,14 +118,14 @@ Urutan pemilihan kredensial saat memanggil `panggilTerstruktur()`:
 
 ## 5. Arsitektur Basis Data (`supabase/migrations/`)
 
-Seluruh perubahan skema tercatat secara kronologis dalam 39 berkas migrasi (`20261101000000` sampai `20261202000039`).
+Seluruh perubahan skema tercatat secara kronologis dalam 54 berkas migrasi (`20261101000000` sampai `20261230000053_fitur_ai_rencana_aksi.sql`).
 
 ### 5.1 Daftar Tabel Utama
 
 | Kelompok | Tabel | Fungsi & Kontrol Akses |
 |---|---|---|
-| **Identitas & Pengaturan** | `profiles`, `pengaturan_aplikasi`, `kontak_dukungan`, `notifikasi` | Profil pegawai (NIP, jabatan, unit, folder Drive, onboarding), konfigurasi global, CS publik, dan lonceng aktivitas |
-| **Kinerja SKP** | `rencana_skp`, `rhk`, `rhk_nonaktif`, `logs`, `realisasi`, `hari_libur` | Kontrak SKP tahunan (`aktif`/`arsip`), RHK, tanda nonaktif per TW, log harian (`menunggu_rhk`, `idempotency_key`), realisasi per `(rhk_id, periode, tahun)` |
+| **Identitas & Pengaturan** | `profiles`, `pengaturan_aplikasi`, `kontak_dukungan`, `notifikasi` | Profil pegawai (NIP, jabatan, unit, folder Drive, onboarding, `profiles.portal_bawaan`), konfigurasi global, CS publik, dan lonceng aktivitas |
+| **Kinerja SKP** | `rencana_skp`, `rhk`, `rhk_nonaktif`, `logs`, `realisasi`, `rencana_aksi`, `bukti_dukung`, `hari_libur` | Kontrak SKP multi-portal (`rencana_skp.portal`: `'osdm'`/`'bkn'`, status `aktif`/`arsip`), RHK, tanda nonaktif per TW, log harian (`menunggu_rhk`, `idempotency_key`), realisasi per `(rhk_id, indikator_kunci, periode, tahun)`, butir rencana aksi & bukti dukung BKN. Tabel `rencana_aksi` dan `bukti_dukung` mengaktifkan RLS milik sendiri (`user_id = auth.uid()` untuk `authenticated`) dan `revoke all` dari `anon` |
 | **Percakapan & Ingatan** | `chat_messages`, `ingatan` | Riwayat chat `/catat` (termasuk draf JSON & status tersimpan per indeks) serta memori jangka panjang pengguna |
 | **Kredit & Penagihan** | `kredit_mutasi`, `kredit_tahan`, `kredit_bonus_email`, `pembayaran`, `pembayaran_counter`, `tagihan_gateway` | Saldo kredit atomik (100 gratis per email unik), reservasi pra-eksekusi, paket kredit (`PAKET_KREDIT`), nomor kuitansi `JK/YYYY/XXXX` |
 | **Pelacakan Token & Admin** | `ai_usage`, `tarif_model`, `ledger_penyedia`, `admin_users`, `admin_penyedia_ai` | Log token per panggilan (`saluran`, `provider_request_id`, `status_panggilan`, `biaya_usd`), tarif per 1M token, top-up & rekonsiliasi saldo River, daftar admin, kunci penyedia terenkripsi |
@@ -204,8 +204,8 @@ Seluruh perubahan skema tercatat secara kronologis dalam 39 berkas migrasi (`202
 ## 8. Subsistem Pendukung
 
 ### 8.1 Ekstensi Chrome (`ekstensi/src/`)
-- **Manifest V3 (`ekstensi/src/manifest.json`):** Mengandung `popup.html`/`popup.js` untuk autentikasi akun, pemilihan log/realisasi, dan blok **Catat Cepat (AI)** (A3), `background.js` sebagai service worker penyampai pesan ke `/api/ekstensi/*`, `content.js` + `page-bridge.js` + `lib.js` untuk pembacaan & pengisian formulir portal e-Kinerja (dengan tetap menyerahkan klik Simpan akhir ke pengguna).
-- **Build Paket:** `npm run ekstensi:bangun` (`scripts/bangun-ekstensi.cjs`) menghasilkan paket siap muat di `ekstensi/dist/lokal/` dan arsip `.zip` untuk distribusi.
+- **Manifest V3 v0.8.0 (`ekstensi/src/manifest.json`):** Izin dibatasi hanya `storage` dan `identity` (serta `host_permissions` dinamis untuk portal OSDM, portal e-Kinerja BKN, app, dan Supabase). Memuat `popup.html`/`popup.js` untuk autentikasi akun, pemilihan log/realisasi, dan blok **Catat Cepat (AI)**, `background.js` sebagai service worker penyampai pesan ke `/api/ekstensi/*`, serta `panel-inti.js` + `dom-reaktif.js` + `lib.js` dan dua adaptor portal terpisah: `ekstensi/src/adaptor-osdm.js` (bersama `page-bridge-osdm.js`) dan `ekstensi/src/adaptor-bkn.js`. Ekstensi hanya mengisi kolom dan tetap menyerahkan klik Simpan/OK akhir ke pengguna.
+- **Build Paket Multi-Portal:** `npm run ekstensi:bangun` (`scripts/bangun-ekstensi.cjs`) mendukung `--portal osdm|bkn|semua`, `--target lokal|produksi`, dan `--zip` untuk menghasilkan paket siap muat di `ekstensi/dist/<target>/` beserta arsip `.zip` distribusi.
 
 ### 8.2 Pemeliharaan Otomatis (`scripts/cron-pemeliharaan.cjs`)
 - Dijalankan via `npm run cron:pemeliharaan` atau crontab VPS (`15 19 * * *` UTC / `02:15 WIB`).
@@ -217,3 +217,12 @@ Seluruh perubahan skema tercatat secara kronologis dalam 39 berkas migrasi (`202
 - Halaman: beranda, `/artikel/[slug]/`, `/kategori/[kategori]/`, `/tag/[tag]/`, `/tentang/`, `404`, `rss.xml`, `robots.txt`, `llms.txt`, sitemap via `@astrojs/sitemap`.
 - Analitik: `public.posthog-js` dimuat dinamis hanya bila `PUBLIC_POSTHOG_KEY` terisi (`blog/src/scripts/analitik.ts`, opsi di `blog/src/lib/opsi-analitik.ts`); Google Search Console lewat `PUBLIC_GOOGLE_SITE_VERIFICATION`.
 - Deploy: Caddy melayani `blog/dist` untuk `blog.jejakkinerja.id`; contoh konfigurasi di `blog/deploy/Caddyfile.example`; langkah lengkap di [blog/README.md](../blog/README.md) dan [docs/DEPLOY.md](DEPLOY.md) bagian 6.
+
+### 8.4 Multi-Portal OSDM dan e-Kinerja BKN
+- **Utilitas & Validasi Portal (`src/lib/portal.ts`):** Menyediakan `BATAS_KARAKTER_PORTAL_BKN` (realisasi maks 45 karakter, sumber data/rencana aksi/target/nama bukti maks 255 karakter, URL bukti dukung maks 600 karakter), `normalisasiUrlBkn()` untuk menormalkan tautan `http(s)://`, serta `kinerjaHarianAktif()` untuk membaca flag modul Progress Harian (`isKinerjaHarian`) pada dokumen rencana BKN.
+- **Skema Multi-Portal (`supabase/migrations/`):**
+  - `20261230000051_multi_portal_skp_dan_periode.sql`: Menambah `profiles.portal_bawaan`, `rencana_skp.portal`/`eksternal_id`/`periode_mulai`/`periode_akhir`/`label_periode`/`status_portal` (mengizinkan multi-SKP BKN aktif dalam satu tahun), kolom `rhk.eksternal_id` & `rhk_pimpinan`, serta granularitas `indikator_kunci`, `sumber_data`, `diinput_portal_at`, dan periode `B01`–`B12`/`Final` pada `realisasi`.
+  - `20261230000052_rencana_aksi_dan_bukti_dukung.sql`: Membuat tabel `rencana_aksi` (termasuk kolom trajectory Progress Harian) dan `bukti_dukung` dengan RLS milik sendiri serta memperbarui RPC `pindahkan_ke_versi_baru`.
+  - `20261230000053_fitur_ai_rencana_aksi.sql`: Mendaftarkan fitur AI `rencana_aksi` ke `ai_usage`, `perkiraan_kredit`, `tahan_kredit`, dan `telegram_tahan_kredit`.
+- **Rute API & MCP:** Rute web dan ekstensi mencakup `/api/rencana-aksi` (dan `/api/rencana-aksi/susun`), `/api/bukti-dukung`, `/api/rencana/kinerja-harian`, serta `/api/ekstensi/*` (`/api/ekstensi/data`, `/api/ekstensi/tandai`, `/api/ekstensi/catat`, `/api/ekstensi/impor/rhk`, `/api/ekstensi/impor/log`, `/api/ekstensi/impor/realisasi`, `/api/ekstensi/impor/rencana-aksi`, `/api/ekstensi/impor/bukti-dukung`). Pada Server MCP ditambahkan 3 tool Rencana Aksi BKN (`ambil_rencana_aksi`, `susun_draf_rencana_aksi`, `simpan_rencana_aksi_terverifikasi`).
+- **Panduan Pengguna (`konten/bantuan/`):** Dokumentasi pengguna tersedia pada artikel bantuan `07-ekstensi-portal` ([konten/bantuan/07-ekstensi-portal.md](../konten/bantuan/07-ekstensi-portal.md)) dan `22-panduan-ekinerja-bkn` ([konten/bantuan/22-panduan-ekinerja-bkn.md](../konten/bantuan/22-panduan-ekinerja-bkn.md)).
