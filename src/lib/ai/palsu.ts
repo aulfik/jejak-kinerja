@@ -22,8 +22,11 @@ export function pastikanBukanVercel(): void {
   }
 }
 
-export function drafImporPalsu(): DrafRencana {
+export function drafImporPalsu(teks?: string): DrafRencana {
   pastikanBukanVercel();
+  const sumber = (teks && (ambilTag(teks, "dokumen") || ambilTag(teks, "dokumen_pdf"))) || teks || "";
+  const mTahun = sumber.match(/\b(?:TAHUN|Tahun|tahun)\s+(20\d{2})\b/) ?? sumber.match(/\b(20\d{2})\b/);
+  const tahun = mTahun ? Number(mTahun[1]) : 2026;
   return {
     dokumenDikenali: true,
     portal: "osdm",
@@ -32,8 +35,8 @@ export function drafImporPalsu(): DrafRencana {
     periodeAkhir: null,
     labelPeriode: null,
     statusPortal: null,
-    tahun: 2026,
-    periode: "1 Januari - 31 Desember 2026",
+    tahun,
+    periode: `1 Januari - 31 Desember ${tahun}`,
     pendekatan: "Kuantitatif",
     instansi: "Universitas Contoh",
     pegawai: {
@@ -372,7 +375,7 @@ export async function buatKeluaranPalsu(
 
   switch (fitur) {
     case "impor":
-      return drafImporPalsu();
+      return drafImporPalsu(teks);
     case "log":
       return drafLogPalsu(teks);
     case "realisasi":
