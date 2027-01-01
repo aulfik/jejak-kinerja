@@ -26,6 +26,7 @@ const KATEGORI_ARTIKEL: Record<string, KategoriBantuan> = {
   "13-bukti-dukung-skp-google-drive": "ekstensi",
   "16-integrasi-telegram-drive-mcp": "ekstensi",
   "18-panduan-mcp-asisten-ai": "ekstensi",
+  "22-panduan-ekinerja-bkn": "ekstensi",
   "06-kredit-dan-paket": "akun",
   "09-privasi-data": "akun",
   "10-faq": "akun",
@@ -81,7 +82,7 @@ const PETA_TERKAIT: Record<string, readonly string[]> = {
   "04-log-dan-salin-berurutan": ["15-impor-log-dan-petakan-rhk", "07-ekstensi-portal", "/fitur/ekstensi"],
   "05-realisasi": ["12-panduan-narasi-realisasi-triwulan", "14-pohon-kinerja-dan-arsip", "/fitur/realisasi"],
   "06-kredit-dan-paket": ["17-pengaturan-asisten-dan-byok", "07-ekstensi-portal", "/fitur"],
-  "07-ekstensi-portal": ["04-log-dan-salin-berurutan", "16-integrasi-telegram-drive-mcp", "/fitur/ekstensi"],
+  "07-ekstensi-portal": ["22-panduan-ekinerja-bkn", "04-log-dan-salin-berurutan", "/fitur/ekstensi"],
   "08-pergantian-tahun": ["20-panduan-rencana-skp-2027", "02-impor-rencana-skp", "14-pohon-kinerja-dan-arsip"],
   "09-privasi-data": ["13-bukti-dukung-skp-google-drive", "17-pengaturan-asisten-dan-byok", "/privasi"],
   "10-faq": ["01-memulai", "06-kredit-dan-paket", "/bantuan/istilah"],
@@ -96,6 +97,7 @@ const PETA_TERKAIT: Record<string, readonly string[]> = {
   "19-panduan-realisasi-tw4-tutup-tahun-2026": ["12-panduan-narasi-realisasi-triwulan", "05-realisasi", "14-pohon-kinerja-dan-arsip"],
   "20-panduan-rencana-skp-2027": ["02-impor-rencana-skp", "08-pergantian-tahun", "13-bukti-dukung-skp-google-drive"],
   "21-panduan-ekinerja-dosen-triwulan": ["11-contoh-log-harian-skp", "12-panduan-narasi-realisasi-triwulan", "07-ekstensi-portal"],
+  "22-panduan-ekinerja-bkn": ["07-ekstensi-portal", "18-panduan-mcp-asisten-ai", "/fitur/ekstensi"],
 };
 
 const TAUTAN_STATIS: Record<string, TautanTerkait> = {

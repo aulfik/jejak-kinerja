@@ -212,6 +212,7 @@ describe("helper SEO & metadata terstruktur", () => {
     expect(urls).toContain(urlPublik("/bantuan/19-panduan-realisasi-tw4-tutup-tahun-2026"));
     expect(urls).toContain(urlPublik("/bantuan/20-panduan-rencana-skp-2027"));
     expect(urls).toContain(urlPublik("/bantuan/21-panduan-ekinerja-dosen-triwulan"));
+    expect(urls).toContain(urlPublik("/bantuan/22-panduan-ekinerja-bkn"));
     for (const a of daftarArtikel()) {
       expect(urls).toContain(urlPublik(`/bantuan/${a.slug}`));
     }

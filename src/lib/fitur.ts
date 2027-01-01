@@ -113,7 +113,7 @@ export const FITUR: Fitur[] = [
       isi: "Memanggil cek_hari_kosong dan susun_draf_log, menemukan 2 tanggal kosong, dan menampilkan draf U-3 untuk konfirmasi Anda.",
     },
     catatan: [
-      "Tersedia 14 tools: membaca data dan ekspor CSV tidak memotong kredit, sementara simpan dan ubah log wajib konfirmasiPengguna: true.",
+      "Tersedia 17 tools: membaca data dan ekspor CSV tidak memotong kredit, sementara simpan dan ubah log wajib konfirmasiPengguna: true.",
       "Data terisolasi per akun dengan Row Level Security (RLS), dan spesifikasi teknis tersedia di /llms.txt.",
     ],
     bantuan: "18-panduan-mcp-asisten-ai",

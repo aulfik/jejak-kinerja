@@ -253,13 +253,14 @@ Simpan kebiasaan kerja berikut ke ingatan Jejak Kinerja setelah saya konfirmasi:
 
 ## Daftar lengkap tool, resource, dan prompt MCP
 
-Server MCP Jejak Kinerja menyediakan 14 tool, 4 resource rujukan, dan 3 prompt bawaan:
+Server MCP Jejak Kinerja menyediakan 17 tool, 4 resource rujukan, dan 3 prompt bawaan:
 
 ### Tool baca dan ekspor (gratis, tidak memotong kredit)
 
 - `ambil_rencana_skp`: membaca Rencana SKP aktif beserta daftar RHK, indikator, dan statistik log per tahun.
 - `cari_log`: menyaring log kegiatan berdasarkan tahun, triwulan, RHK, kata kunci, atau status menunggu RHK.
 - `ambil_realisasi`: membaca narasi realisasi yang sudah tersimpan per tahun, periode, dan RHK.
+- `ambil_rencana_aksi`: membaca butir Rencana Aksi tersimpan milik akun (termasuk kolom Progress Harian bila aktif) berdasarkan tahun, rencana, portal, periode, atau kode RHK.
 - `cek_hari_kosong`: memeriksa tanggal hari kerja dalam satu bulan yang belum memiliki catatan log.
 - `cek_saldo_kredit`: melihat saldo kredit tersedia, kredit tertahan, dan status kunci API pribadi (BYOK).
 - `daftar_ingatan`: membaca daftar ingatan serta kebiasaan kerja aktif Anda.
@@ -269,6 +270,7 @@ Server MCP Jejak Kinerja menyediakan 14 tool, 4 resource rujukan, dan 3 prompt b
 
 - `susun_draf_log`: menyusun draf log harian terstruktur dari cerita kegiatan tanpa langsung menulis ke tabel `logs`.
 - `susun_realisasi_ai`: menyusun draf narasi realisasi satu RHK pada triwulan tertentu dari kumpulan log terkait.
+- `susun_draf_rencana_aksi`: menyusun draf butir Rencana Aksi satu RHK pada suatu periode tanpa langsung menulis ke database.
 - `usulkan_pemetaan_rhk`: mengusulkan RHK paling cocok untuk log yang sebelumnya dicatat sebelum Rencana SKP tahunnya tersedia.
 
 ### Tool mutasi terverifikasi (wajib scope `tulis` dan persetujuan Anda)
@@ -277,6 +279,7 @@ Server MCP Jejak Kinerja menyediakan 14 tool, 4 resource rujukan, dan 3 prompt b
 - `simpan_log_terverifikasi`: menyimpan draf log yang sudah Anda tinjau ke akun (wajib `konfirmasiPengguna: true`, mendukung `idempotencyKey` untuk mencegah duplikasi).
 - `ubah_log_terverifikasi`: memperbarui log tersimpan milik Anda (wajib `konfirmasiPengguna: true`).
 - `simpan_realisasi_terverifikasi`: menyimpan narasi realisasi yang sudah Anda setujui (wajib `konfirmasiPengguna: true`).
+- `simpan_rencana_aksi_terverifikasi`: menyimpan atau memperbarui butir Rencana Aksi yang sudah Anda setujui (wajib `konfirmasiPengguna: true`).
 
 ### Resource dan prompt bawaan MCP
 
@@ -288,8 +291,8 @@ Server MCP Jejak Kinerja menyediakan 14 tool, 4 resource rujukan, dan 3 prompt b
 
 ## Hak akses, kredit, keamanan, dan jejak audit
 
-- **Pembatasan scope**: klien dengan scope `baca` hanya dapat memanggil 7 tool baca dan ekspor, sedangkan tool AI serta mutasi memerlukan scope `tulis`.
-- **Tarif kredit dan BYOK**: tool baca dan ekspor selalu gratis. Pemanggilan `susun_draf_log`, `susun_realisasi_ai`, dan `usulkan_pemetaan_rhk` memotong kredit sesuai tarif fitur kecuali Anda mengaktifkan kunci API pribadi (BYOK); lihat [Kredit dan paket](/bantuan/06-kredit-dan-paket) dan [Pengaturan Asisten dan BYOK](/bantuan/17-pengaturan-asisten-dan-byok).
+- **Pembatasan scope**: klien dengan scope `baca` hanya dapat memanggil 8 tool baca dan ekspor, sedangkan tool AI serta mutasi memerlukan scope `tulis`.
+- **Tarif kredit dan BYOK**: tool baca dan ekspor selalu gratis. Pemanggilan `susun_draf_log`, `susun_realisasi_ai`, `susun_draf_rencana_aksi`, dan `usulkan_pemetaan_rhk` memotong kredit sesuai tarif fitur kecuali Anda mengaktifkan kunci API pribadi (BYOK); lihat [Kredit dan paket](/bantuan/06-kredit-dan-paket) dan [Pengaturan Asisten dan BYOK](/bantuan/17-pengaturan-asisten-dan-byok).
 - **Isolasi data dan audit**: setiap token terikat ke satu akun dengan Row Level Security (RLS). Anda bisa memantau 25 pemanggilan tool terakhir beserta status serta durasinya, mencabut akses, atau menghapus token kapan saja di [Integrasi](/integrasi#mcp).
 - **Batas laju**: server MCP membatasi 60 permintaan per 60 detik per token (maksimal 5 permintaan bersamaan), dan pemanggilan fitur AI dibatasi 20 permintaan per 60 detik per akun.
 

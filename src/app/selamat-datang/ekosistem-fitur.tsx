@@ -358,7 +358,7 @@ export function EkosistemFiturBeranda() {
               <div className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-[13px] text-slate-700">
                 <p className="text-[12px] font-semibold text-slate-800">Ringkasan Kapabilitas</p>
                 <ul className="space-y-1 text-[12px] leading-relaxed">
-                  <li>• 14 tools (baca, susun draf, dan mutasi terverifikasi)</li>
+                  <li>• 17 tools (baca, susun draf, dan mutasi terverifikasi)</li>
                   <li>
                     • Resources: <code className="font-mono">jejak://soul</code>,{" "}
                     <code className="font-mono">jejak://rencana</code>,{" "}

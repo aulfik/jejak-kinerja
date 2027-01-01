@@ -91,7 +91,7 @@ function PratinjauFitur({ slug }: { slug: string }) {
             </code>
             <div className="flex flex-wrap items-center gap-1.5">
               <Tag color="purple">OAuth 2.1 + PKCE</Tag>
-              <Tag color="green">14 tools</Tag>
+              <Tag color="green">17 tools</Tag>
             </div>
           </div>
           <div className="grid gap-2 sm:grid-cols-2 text-[12px]">
