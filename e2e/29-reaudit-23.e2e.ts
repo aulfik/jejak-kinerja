@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./uji";
 
 const EMAIL_DASAR = "reaudit23-uji";
 const emailUntukProyek = (proyek: string) => `${EMAIL_DASAR}-${proyek}@example.com`;
@@ -250,9 +251,8 @@ test.describe("REAUDIT-23: verifikasi UI, filter RHK, dan aksesibilitas", () => 
     await expect(page.getByRole("heading", { name: /Token & Biaya River AI/i })).toBeVisible();
 
     const navLinks = page.locator('nav[aria-label="Bagian admin"] a');
-    const jumlahNav = await navLinks.count();
-    expect(jumlahNav).toBe(5);
-    for (let i = 0; i < jumlahNav; i += 1) {
+    await expect(navLinks).toHaveCount(5);
+    for (let i = 0; i < 5; i += 1) {
       const label = await navLinks.nth(i).getAttribute("aria-label");
       expect(label && label.trim().length > 0).toBe(true);
     }
