@@ -22,6 +22,13 @@ const KEY = env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const APP = process.env.APP_URL || "http://localhost:3000";
 const MAILPIT = env.MAILPIT_URL || "http://127.0.0.1:54324";
 
+// Tahun, tanggal, dan triwulan uji mengikuti waktu berjalan (Asia/Jakarta) agar skrip berlaku sepanjang tahun.
+const HARI_INI = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
+const TAHUN_UJI = Number(HARI_INI.slice(0, 4));
+const TW_UJI = `TW${Math.ceil(Number(HARI_INI.slice(5, 7)) / 3)}`;
+const TANGGAL_LOG = HARI_INI;
+const TANGGAL_EDIT = `${TAHUN_UJI}-01-01`;
+
 let gagal = 0;
 function cek(nama, ok, info = "") {
   console.log(`${ok ? "OK  " : "GAGAL"} ${nama}${info ? " — " + info : ""}`);
@@ -82,7 +89,7 @@ async function app(cookie, path, init = {}) {
 }
 
 const DRAF = {
-  dokumenDikenali: true, tahun: 2026, periode: "01 Januari 2026 s/d 31 Desember 2026", pendekatan: "Kualitatif",
+  dokumenDikenali: true, tahun: TAHUN_UJI, periode: `01 Januari ${TAHUN_UJI} s/d 31 Desember ${TAHUN_UJI}`, pendekatan: "Kualitatif",
   instansi: "Universitas Contoh",
   pegawai: { nama: "Dosen Contoh, S.T., M.T.", nip: "199001012020121001", pangkatGol: "Penata Muda Tk. I (III/b)", jabatan: "Asisten Ahli", unitKerja: "Jurusan Contoh" },
   pejabatPenilai: { nama: "Ketua Jurusan Contoh", nip: null, pangkatGol: null, jabatan: "Ketua Jurusan", unitKerja: "Jurusan Contoh" },
@@ -137,43 +144,47 @@ const DRAF = {
   const u1 = rhkA.find((x) => x.code === "U-1");
 
   r = await app(A.cookie, "/api/log", { method: "POST", body: JSON.stringify({
-    tanggal: "2026-10-28", rhkId: u1.id, namaAktivitas: "Perkuliahan Statistika Kelas B Pertemuan ke-9",
+    tanggal: TANGGAL_LOG, rhkId: u1.id, namaAktivitas: "Perkuliahan Statistika Kelas B Pertemuan ke-9",
     deskripsi: "Terlaksana perkuliahan Statistika Kelas B pertemuan ke-9; presensi terinput di sistem akademik.",
     kuantitas: 1, satuan: "Pertemuan", dokumenPendukung: ["Presensi", "BAP"], isHoliday: false }) });
   cek("simpan log", r.status === 200 && !!r.json?.id, JSON.stringify(r.json));
   const logId = r.json?.id;
 
   r = await app(A.cookie, "/api/log", { method: "POST", body: JSON.stringify({
-    tanggal: "2026-10-28", rhkId: null, namaAktivitas: "x", deskripsi: "deskripsi cukup panjang", kuantitas: 1, satuan: "x", dokumenPendukung: [], isHoliday: false }) });
+    tanggal: TANGGAL_LOG, rhkId: null, namaAktivitas: "x", deskripsi: "deskripsi cukup panjang", kuantitas: 1, satuan: "x", dokumenPendukung: [], isHoliday: false }) });
   cek("log tanpa RHK ditolak", r.status === 400, r.json?.galat);
 
-  r = await app(A.cookie, "/log?tw=TW4");
+  r = await app(A.cookie, `/log?tw=${TW_UJI}`);
   cek("halaman Log menampilkan log + tombol salin", r.teks.includes("Pertemuan ke-9") && r.teks.includes("Salin"));
 
-  r = await app(A.cookie, "/api/realisasi/simpan", { method: "POST", body: JSON.stringify({ rhkId: u1.id, periode: "TW4", tahun: 2026, teks: "Terlaksana 1 pertemuan; Sumber data: Presensi;" }) });
+  r = await app(A.cookie, "/api/realisasi/simpan", { method: "POST", body: JSON.stringify({ rhkId: u1.id, periode: TW_UJI, tahun: TAHUN_UJI, teks: "Terlaksana 1 pertemuan; Sumber data: Presensi;" }) });
   cek("simpan realisasi", r.status === 200, JSON.stringify(r.json));
-  r = await app(A.cookie, "/realisasi?periode=TW4");
+  r = await app(A.cookie, `/realisasi?periode=${TW_UJI}`);
   cek("halaman Realisasi menampilkan teks tersimpan", r.teks.includes("Terlaksana 1 pertemuan"));
 
   // Tambah entri log bertanggal masa depan (terjadwal) untuk A
-  const hariIni = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
-  const besok = new Date(`${hariIni}T00:00:00Z`);
+  const besok = new Date(`${HARI_INI}T00:00:00Z`);
   besok.setUTCDate(besok.getUTCDate() + 1);
   const tanggalMasaDepan = besok.toISOString().slice(0, 10);
-  const rJadwal = await app(A.cookie, "/api/log", { method: "POST", body: JSON.stringify({
-    tanggal: tanggalMasaDepan, rhkId: u1.id, namaAktivitas: "Jadwal Evaluasi Akhir Semester Statistika",
-    deskripsi: "Rencana pelaksanaan evaluasi akhir semester di ruang kelas dan pengawasan.",
-    kuantitas: 2, satuan: "Pertemuan", dokumenPendukung: ["Jadwal"], isHoliday: false }) });
-  cek("simpan log terjadwal (masa depan)", rJadwal.status === 200 && !!rJadwal.json?.id, JSON.stringify(rJadwal.json));
-  const jadwalLogId = rJadwal.json?.id;
+  let jadwalLogId = null;
+  if (tanggalMasaDepan.startsWith(String(TAHUN_UJI))) {
+    const rJadwal = await app(A.cookie, "/api/log", { method: "POST", body: JSON.stringify({
+      tanggal: tanggalMasaDepan, rhkId: u1.id, namaAktivitas: "Jadwal Evaluasi Akhir Semester Statistika",
+      deskripsi: "Rencana pelaksanaan evaluasi akhir semester di ruang kelas dan pengawasan.",
+      kuantitas: 2, satuan: "Pertemuan", dokumenPendukung: ["Jadwal"], isHoliday: false }) });
+    cek("simpan log terjadwal (masa depan)", rJadwal.status === 200 && !!rJadwal.json?.id, JSON.stringify(rJadwal.json));
+    jadwalLogId = rJadwal.json?.id ?? null;
 
-  // Verifikasi statistik RHK ber-RLS & logika isTerjadwal
-  const rStatsA = await app(A.cookie, `/api/rhk/statistik?rhkId=${u1.id}`);
-  const statU1A = rStatsA.json?.stats?.[u1.id];
-  cek("Log terjadwal tidak masuk hitungan realisasi",
-    statU1A && statU1A.totalLogs === 1 && statU1A.totalOutput === 1 && statU1A.terjadwal === 1,
-    JSON.stringify(statU1A)
-  );
+    // Verifikasi statistik RHK ber-RLS & logika isTerjadwal
+    const rStatsA = await app(A.cookie, `/api/rhk/statistik?rhkId=${u1.id}`);
+    const statU1A = rStatsA.json?.stats?.[u1.id];
+    cek("Log terjadwal tidak masuk hitungan realisasi",
+      statU1A && statU1A.totalLogs === 1 && statU1A.totalOutput === 1 && statU1A.terjadwal === 1,
+      JSON.stringify(statU1A)
+    );
+  } else {
+    console.log(`LEWAT simpan log terjadwal (masa depan) — besok (${tanggalMasaDepan}) sudah tahun berikutnya`);
+  }
 
   const rStatsB = await app(B.cookie, `/api/rhk/statistik?rhkId=${u1.id}`);
   const statU1B = rStatsB.json?.stats?.[u1.id];
@@ -183,7 +194,7 @@ const DRAF = {
   );
 
   // Verifikasi ekspor CSV ber-RLS dan UTF-8 BOM
-  const resCsvA = await fetch(APP + "/api/log/ekspor?tw=TW4", { headers: { cookie: A.cookie } });
+  const resCsvA = await fetch(`${APP}/api/log/ekspor?tw=${TW_UJI}`, { headers: { cookie: A.cookie } });
   const bufA = Buffer.from(await resCsvA.arrayBuffer());
   const hasBomA = bufA[0] === 0xEF && bufA[1] === 0xBB && bufA[2] === 0xBF;
   const teksCsvA = bufA.toString("utf8");
@@ -191,7 +202,7 @@ const DRAF = {
     resCsvA.status === 200 && hasBomA && teksCsvA.includes("Perkuliahan Statistika Kelas B Pertemuan ke-9")
   );
 
-  const resCsvB = await fetch(APP + "/api/log/ekspor?tw=TW4", { headers: { cookie: B.cookie } });
+  const resCsvB = await fetch(`${APP}/api/log/ekspor?tw=${TW_UJI}`, { headers: { cookie: B.cookie } });
   const bufB = Buffer.from(await resCsvB.arrayBuffer());
   const teksCsvB = bufB.toString("utf8");
   cek("Ekspor CSV hanya berisi data milik user yang login",
@@ -206,9 +217,9 @@ const DRAF = {
   r = await app(B.cookie, `/api/log/${logId}`, { method: "DELETE" });
   cek("B tidak bisa menghapus log A", r.status === 404, `status ${r.status}`);
   r = await app(B.cookie, "/api/log", { method: "POST", body: JSON.stringify({
-    tanggal: "2026-10-28", rhkId: u1.id, namaAktivitas: "susup", deskripsi: "mencoba memakai RHK pengguna lain", kuantitas: 1, satuan: "x", dokumenPendukung: [], isHoliday: false }) });
+    tanggal: TANGGAL_LOG, rhkId: u1.id, namaAktivitas: "susup", deskripsi: "mencoba memakai RHK pengguna lain", kuantitas: 1, satuan: "x", dokumenPendukung: [], isHoliday: false }) });
   cek("B tidak bisa memakai RHK A", r.status === 400, r.json?.galat);
-  r = await app(B.cookie, "/api/realisasi/simpan", { method: "POST", body: JSON.stringify({ rhkId: u1.id, periode: "TW4", tahun: 2026, teks: "timpa" }) });
+  r = await app(B.cookie, "/api/realisasi/simpan", { method: "POST", body: JSON.stringify({ rhkId: u1.id, periode: TW_UJI, tahun: TAHUN_UJI, teks: "timpa" }) });
   cek("B tidak bisa menimpa realisasi A", r.status === 400, r.json?.galat);
 
   // Pemeriksaan PUT /api/log/[id]
@@ -216,7 +227,7 @@ const DRAF = {
   r = await app(A.cookie, `/api/log/${logId}`, {
     method: "PUT",
     body: JSON.stringify({
-      tanggal: "2026-10-29",
+      tanggal: TANGGAL_EDIT,
       rhkId: u1.id,
       namaAktivitas: "Perkuliahan Statistika Kelas B Pertemuan ke-9 (diedit)",
       deskripsi: "Terlaksana perkuliahan Statistika Kelas B pertemuan ke-9; presensi terinput di sistem akademik (diedit).",
@@ -227,13 +238,13 @@ const DRAF = {
     }),
   });
   const { data: logDiedit } = await A.sb.from("logs").select("nama_aktivitas, tanggal").eq("id", logId).single();
-  cek("pengguna A bisa mengubah lognya sendiri", r.status === 200 && logDiedit?.nama_aktivitas?.includes("(diedit)") && logDiedit?.tanggal === "2026-10-29", JSON.stringify(r.json));
+  cek("pengguna A bisa mengubah lognya sendiri", r.status === 200 && logDiedit?.nama_aktivitas?.includes("(diedit)") && logDiedit?.tanggal === TANGGAL_EDIT, JSON.stringify(r.json));
 
   // 2. Pengguna B tidak bisa mengubah log A (404)
   r = await app(B.cookie, `/api/log/${logId}`, {
     method: "PUT",
     body: JSON.stringify({
-      tanggal: "2026-10-28",
+      tanggal: TANGGAL_LOG,
       rhkId: u1.id,
       namaAktivitas: "B mencoba mengubah log A",
       deskripsi: "deskripsi usaha ubah oleh pengguna B",
@@ -254,7 +265,7 @@ const DRAF = {
   r = await app(A.cookie, `/api/log/${logId}`, {
     method: "PUT",
     body: JSON.stringify({
-      tanggal: "2026-10-29",
+      tanggal: TANGGAL_EDIT,
       rhkId: rhkMilikC,
       namaAktivitas: "A mencoba memakai RHK milik pengguna lain",
       deskripsi: "deskripsi pengujian RHK orang lain",
@@ -323,7 +334,7 @@ const DRAF = {
   cek("pemakaian AI dari server tetap memotong kredit", Number(saldoHabis?.saldo) <= 0, JSON.stringify(saldoHabis));
   r = await app(A.cookie, "/api/catat", { method: "POST", body: JSON.stringify({ pesan: "mengajar lagi" }) });
   cek("catat ditolak 402 saat kredit habis", r.status === 402 && r.json?.kreditHabis === true, JSON.stringify(r.json));
-  r = await app(A.cookie, "/api/realisasi", { method: "POST", body: JSON.stringify({ periode: "TW4", rhkCode: "U-1" }) });
+  r = await app(A.cookie, "/api/realisasi", { method: "POST", body: JSON.stringify({ periode: TW_UJI, rhkCode: "U-1" }) });
   cek("realisasi ditolak 402 saat kredit habis (atau tanpa log, 200 tanpa AI)", r.status === 402 || r.status === 200, JSON.stringify(r.json));
   // Pengguna tidak bisa memundurkan waktu pemakaian (created_at dikunci).
   const { error: galatWaktu } = await A.sb.from("ai_usage").insert({ user_id: A.user.id, fitur: "realisasi", model: "uji", created_at: "2020-01-01T00:00:00Z" });
@@ -345,7 +356,7 @@ const DRAF = {
   await app(D.cookie, "/api/log", {
     method: "POST",
     body: JSON.stringify({
-      tanggal: "2026-10-28",
+      tanggal: `${TAHUN_UJI}-10-28`,
       rhkId: rhkD[0].id,
       namaAktivitas: "Kegiatan Pengguna D",
       deskripsi: "Deskripsi kegiatan D untuk pengujian hapus akun",
@@ -389,30 +400,30 @@ const DRAF = {
   const rhkOsdmId = rhkOsdmList?.[0]?.id;
   const rRealOsdm1 = await app(M.cookie, "/api/realisasi/simpan", {
     method: "POST",
-    body: JSON.stringify({ rhkId: rhkOsdmId, periode: "TW4", tahun: 2026, teks: "Realisasi OSDM awal" }),
+    body: JSON.stringify({ rhkId: rhkOsdmId, periode: "TW4", tahun: TAHUN_UJI, teks: "Realisasi OSDM awal" }),
   });
   const rRealOsdm2 = await app(M.cookie, "/api/realisasi/simpan", {
     method: "POST",
-    body: JSON.stringify({ rhkId: rhkOsdmId, periode: "TW4", tahun: 2026, teks: "Realisasi OSDM diperbarui" }),
+    body: JSON.stringify({ rhkId: rhkOsdmId, periode: "TW4", tahun: TAHUN_UJI, teks: "Realisasi OSDM diperbarui" }),
   });
   cek("(a) simpan & upsert realisasi OSDM pascamigrasi 0051 tanpa galat 42P10", rRealOsdm1.status === 200 && rRealOsdm2.status === 200, `s1=${rRealOsdm1.status}, s2=${rRealOsdm2.status}`);
 
-  // (b) 1 SKP OSDM + 1 SKP BKN aktif pada tahun sama (2026)
+  // (b) 1 SKP OSDM + 1 SKP BKN aktif pada tahun sama
   const { data: bkn1, error: errBkn1 } = await M.sb
     .from("rencana_skp")
     .insert({
       user_id: M.user.id,
-      tahun: 2026,
+      tahun: TAHUN_UJI,
       versi: 1,
       status: "aktif",
       portal: "bkn",
       eksternal_id: `bkn1-${stamp}`,
-      periode_mulai: "2026-01-01",
-      periode_akhir: "2026-06-30",
-      label_periode: "1 Jan - 30 Jun 2026",
+      periode_mulai: `${TAHUN_UJI}-01-01`,
+      periode_akhir: `${TAHUN_UJI}-06-30`,
+      label_periode: `1 Jan - 30 Jun ${TAHUN_UJI}`,
       status_portal: "persetujuan",
       periode_evaluasi: "bulanan",
-      dokumen: { pendekatan: "Kuantitatif", periode: "1 Jan - 30 Jun 2026" },
+      dokumen: { pendekatan: "Kuantitatif", periode: `1 Jan - 30 Jun ${TAHUN_UJI}` },
     })
     .select("id")
     .single();
@@ -431,12 +442,12 @@ const DRAF = {
     })
     .select("id")
     .single();
-  cek("(b) 1 SKP OSDM + 1 SKP BKN aktif bersamaan pada tahun 2026", !errBkn1 && !errRhkBkn1 && !!bkn1?.id && !!rhkBkn1?.id, errBkn1?.message || errRhkBkn1?.message || "");
+  cek(`(b) 1 SKP OSDM + 1 SKP BKN aktif bersamaan pada tahun ${TAHUN_UJI}`, !errBkn1 && !errRhkBkn1 && !!bkn1?.id && !!rhkBkn1?.id, errBkn1?.message || errRhkBkn1?.message || "");
 
   const rLogBkn = await app(M.cookie, "/api/log", {
     method: "POST",
     body: JSON.stringify({
-      tanggal: "2026-06-15",
+      tanggal: `${TAHUN_UJI}-06-15`,
       rhkId: rhkBkn1?.id,
       namaAktivitas: "Aktivitas SKP BKN 1",
       deskripsi: "Catatan kegiatan untuk menguji penyimpanan log ke SKP BKN 1",
@@ -448,7 +459,7 @@ const DRAF = {
   });
   const rRealBkn = await app(M.cookie, "/api/realisasi/simpan", {
     method: "POST",
-    body: JSON.stringify({ rhkId: rhkBkn1?.id, periode: "TW2", tahun: 2026, teks: "Realisasi BKN" }),
+    body: JSON.stringify({ rhkId: rhkBkn1?.id, periode: "TW2", tahun: TAHUN_UJI, teks: "Realisasi BKN" }),
   });
   const rHalamanBeranda = await app(M.cookie, "/");
   const rHalamanRencana = await app(M.cookie, `/rencana?rencana=${bkn1?.id}`);
@@ -463,17 +474,17 @@ const DRAF = {
     .from("rencana_skp")
     .insert({
       user_id: M.user.id,
-      tahun: 2026,
+      tahun: TAHUN_UJI,
       versi: 1,
       status: "aktif",
       portal: "bkn",
       eksternal_id: `bkn2-${stamp}`,
-      periode_mulai: "2026-07-01",
-      periode_akhir: "2026-12-31",
-      label_periode: "1 Jul - 31 Des 2026",
+      periode_mulai: `${TAHUN_UJI}-07-01`,
+      periode_akhir: `${TAHUN_UJI}-12-31`,
+      label_periode: `1 Jul - 31 Des ${TAHUN_UJI}`,
       status_portal: "persetujuan",
       periode_evaluasi: "bulanan",
-      dokumen: { pendekatan: "Kualitatif", periode: "1 Jul - 31 Des 2026" },
+      dokumen: { pendekatan: "Kualitatif", periode: `1 Jul - 31 Des ${TAHUN_UJI}` },
     })
     .select("id")
     .single();
@@ -498,7 +509,7 @@ const DRAF = {
       rhk_id: rhkBkn2?.id,
       indikator_kunci: "ind-1",
       periode,
-      tahun: 2026,
+      tahun: TAHUN_UJI,
       teks: `14 dok (${periode})`,
       sumber_data: "SIMPEG",
     })),
@@ -510,7 +521,7 @@ const DRAF = {
       rhk_id: rhkBkn2?.id,
       indikator_kunci: "ind-1",
       periode: "B07",
-      tahun: 2026,
+      tahun: TAHUN_UJI,
       urutan: 1,
       deskripsi: "Menyusun laporan bulanan Juli",
       target: "1 Laporan",
@@ -524,9 +535,9 @@ const DRAF = {
       rhk_id: rhkBkn2?.id,
       indikator_kunci: "ind-1",
       periode: "B07",
-      tahun: 2026,
-      nama: "Laporan Juli 2026",
-      url: "https://drive.google.com/file/d/uji-juli-2026",
+      tahun: TAHUN_UJI,
+      nama: `Laporan Juli ${TAHUN_UJI}`,
+      url: `https://drive.google.com/file/d/uji-juli-${TAHUN_UJI}`,
       log_id: rLogBkn.json?.id ?? null,
     })
     .select("id, updated_at")
@@ -549,7 +560,7 @@ const DRAF = {
     .single();
   const { data: bdUpd } = await M.sb
     .from("bukti_dukung")
-    .update({ nama: "Laporan Juli 2026 Revisi" })
+    .update({ nama: `Laporan Juli ${TAHUN_UJI} Revisi` })
     .eq("id", bdRow?.id)
     .select("updated_at")
     .single();
@@ -601,7 +612,7 @@ const DRAF = {
       rhkId: rhkBkn2?.id,
       indikatorKunci: "ind-1",
       periode: "B07",
-      tahun: 2026,
+      tahun: TAHUN_UJI,
       deskripsi: "x".repeat(256),
       target: "1 Laporan",
     }),
@@ -612,13 +623,13 @@ const DRAF = {
       rhkId: rhkBkn2?.id,
       indikatorKunci: "ind-1",
       periode: "B07",
-      tahun: 2026,
+      tahun: TAHUN_UJI,
       deskripsi: "Menyelesaikan rekap kinerja bulan Juli",
       target: "1 Rekap",
     }),
   });
   const raBaruId = rRaPost.json?.id;
-  const rRaGet = await app(M.cookie, `/api/rencana-aksi?rhkId=${rhkBkn2?.id}&periode=B07&tahun=2026`);
+  const rRaGet = await app(M.cookie, `/api/rencana-aksi?rhkId=${rhkBkn2?.id}&periode=B07&tahun=${TAHUN_UJI}`);
   const rRaPatch = await app(M.cookie, "/api/rencana-aksi", {
     method: "PATCH",
     body: JSON.stringify({ id: raBaruId, target: "2 Rekap" }),
@@ -643,7 +654,7 @@ const DRAF = {
       rhkId: rhkBkn2?.id,
       indikatorKunci: "ind-1",
       periode: "B07",
-      tahun: 2026,
+      tahun: TAHUN_UJI,
       nama: "Bukti Jahat",
       url: "javascript:alert(1)",
     }),
@@ -654,13 +665,13 @@ const DRAF = {
       rhkId: rhkBkn2?.id,
       indikatorKunci: "ind-1",
       periode: "B07",
-      tahun: 2026,
+      tahun: TAHUN_UJI,
       nama: "Rekap Juli Normalisasi",
       url: "drive.google.com/file/d/uji-normalisasi",
     }),
   });
   const bdBaruId = rBdPost.json?.id;
-  const rBdGet = await app(M.cookie, `/api/bukti-dukung?rhkId=${rhkBkn2?.id}&periode=B07&tahun=2026`);
+  const rBdGet = await app(M.cookie, `/api/bukti-dukung?rhkId=${rhkBkn2?.id}&periode=B07&tahun=${TAHUN_UJI}`);
   const rBdPatch = await app(M.cookie, "/api/bukti-dukung", {
     method: "PATCH",
     body: JSON.stringify({ id: bdBaruId, nama: "Rekap Juli Revisi" }),
@@ -686,7 +697,7 @@ const DRAF = {
       rhkId: rhkBkn2?.id,
       indikatorKunci: "ind-1",
       periode: "B07",
-      tahun: 2026,
+      tahun: TAHUN_UJI,
       teks: "14 laporan bulanan",
       sumberData: "SIMPEG dan rekap presensi",
     }),
@@ -697,7 +708,7 @@ const DRAF = {
       rhkId: rhkBkn2?.id,
       indikatorKunci: "ind-1",
       periode: "B07",
-      tahun: 2026,
+      tahun: TAHUN_UJI,
       teks: "x".repeat(46),
       sumberData: "SIMPEG",
     }),
@@ -770,7 +781,7 @@ const DRAF = {
   const rImpRa1 = await extFetch("/api/ekstensi/impor/rencana-aksi", {
     method: "POST",
     body: JSON.stringify({
-      tahun: 2026,
+      tahun: TAHUN_UJI,
       periode: "B07",
       items: [{ rhkId: rhkBkn2?.id, indikatorKunci: "ind-1", deskripsi: "Sinkron awal BKN", target: "1 Dok", eksternalId: raEksId }],
     }),
@@ -778,7 +789,7 @@ const DRAF = {
   const rImpRa2 = await extFetch("/api/ekstensi/impor/rencana-aksi", {
     method: "POST",
     body: JSON.stringify({
-      tahun: 2026,
+      tahun: TAHUN_UJI,
       periode: "B07",
       items: [{ rhkId: rhkBkn2?.id, indikatorKunci: "ind-1", deskripsi: "Sinkron ulang BKN", target: "2 Dok", eksternalId: raEksId }],
     }),
@@ -786,7 +797,7 @@ const DRAF = {
   const rImpBd1 = await extFetch("/api/ekstensi/impor/bukti-dukung", {
     method: "POST",
     body: JSON.stringify({
-      tahun: 2026,
+      tahun: TAHUN_UJI,
       periode: "B07",
       items: [{ rhkId: rhkBkn2?.id, indikatorKunci: "ind-1", nama: "Bukti awal BKN", url: "drive.google.com/file/d/sinkron-1", eksternalId: bdEksId }],
     }),
@@ -794,7 +805,7 @@ const DRAF = {
   const rImpBd2 = await extFetch("/api/ekstensi/impor/bukti-dukung", {
     method: "POST",
     body: JSON.stringify({
-      tahun: 2026,
+      tahun: TAHUN_UJI,
       periode: "B07",
       items: [{ rhkId: rhkBkn2?.id, indikatorKunci: "ind-1", nama: "Bukti ulang BKN", url: "drive.google.com/file/d/sinkron-1", eksternalId: bdEksId }],
     }),
@@ -841,7 +852,7 @@ const DRAF = {
       rhkId: rhkBkn2?.id,
       indikatorKunci: "ind-1",
       periode: "B07",
-      tahun: 2026,
+      tahun: TAHUN_UJI,
       deskripsi: "Coba trajectory saat flag nonaktif",
       target: "100%",
       isTrajectory: true,
@@ -859,7 +870,7 @@ const DRAF = {
       rhkId: rhkBkn2?.id,
       indikatorKunci: "ind-1",
       periode: "B07",
-      tahun: 2026,
+      tahun: TAHUN_UJI,
       deskripsi: "Rencana aksi trajectory BKN",
       target: "100%",
       isTrajectory: true,
@@ -867,7 +878,7 @@ const DRAF = {
       targetSatuan: "%",
     }),
   });
-  const rGetRaKh = await app(M.cookie, `/api/rencana-aksi?rhkId=${rhkBkn2?.id}&periode=B07&tahun=2026`);
+  const rGetRaKh = await app(M.cookie, `/api/rencana-aksi?rhkId=${rhkBkn2?.id}&periode=B07&tahun=${TAHUN_UJI}`);
   const raKhCocok = (rGetRaKh.json?.items || []).find((x) => x.id === rRaKh.json?.id);
   cek(
     "Tahap 4: toggle isKinerjaHarian dan validasi kolom trajectory rencana_aksi",
@@ -881,17 +892,17 @@ const DRAF = {
     `off=${rKhOff.status}, on=${rKhOn.status}/${rKhOn.json?.isKinerjaHarian}, post=${rRaKh.status}, get=${JSON.stringify({ isTrajectory: raKhCocok?.isTrajectory, targetAngka: raKhCocok?.targetAngka, targetSatuan: raKhCocok?.targetSatuan })}`,
   );
 
-  const rArsipJson = await app(M.cookie, `/api/arsip?tahun=2026&rencanaId=${bkn2?.id}&format=json`);
-  const rArsipPdfRes = await fetch(`${APP}/api/arsip?tahun=2026&rencanaId=${bkn2?.id}&format=pdf`, {
+  const rArsipJson = await app(M.cookie, `/api/arsip?tahun=${TAHUN_UJI}&rencanaId=${bkn2?.id}&format=json`);
+  const rArsipPdfRes = await fetch(`${APP}/api/arsip?tahun=${TAHUN_UJI}&rencanaId=${bkn2?.id}&format=pdf`, {
     headers: { cookie: M.cookie },
   });
   const pdfHead = Buffer.from(await rArsipPdfRes.arrayBuffer()).subarray(0, 5).toString("ascii");
-  const rArsipZipRes = await fetch(`${APP}/api/arsip?tahun=2026&rencanaId=${bkn2?.id}&format=zip`, {
+  const rArsipZipRes = await fetch(`${APP}/api/arsip?tahun=${TAHUN_UJI}&rencanaId=${bkn2?.id}&format=zip`, {
     headers: { cookie: M.cookie },
   });
   const zipBuf = Buffer.from(await rArsipZipRes.arrayBuffer());
-  const adaLampiranCsvZip = zipBuf.indexOf(Buffer.from("lampiran-ekinerja-bkn-2026.csv")) !== -1;
-  const rEksporCsvRes = await fetch(`${APP}/api/log/ekspor?tahun=2026&rencanaId=${bkn2?.id}`, {
+  const adaLampiranCsvZip = zipBuf.indexOf(Buffer.from(`lampiran-ekinerja-bkn-${TAHUN_UJI}.csv`)) !== -1;
+  const rEksporCsvRes = await fetch(`${APP}/api/log/ekspor?tahun=${TAHUN_UJI}&rencanaId=${bkn2?.id}`, {
     headers: { cookie: M.cookie },
   });
   const csvHeader = (await rEksporCsvRes.text()).replace(/^\uFEFF/, "").split(/\r?\n/)[0] || "";
