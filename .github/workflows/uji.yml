@@ -32,9 +32,9 @@ jobs:
         run: npm test
 
   uji-keamanan:
-    name: Uji Keamanan dan Alur dengan Supabase Lokal
+    name: Uji Keamanan, Alur, dan E2E dengan Supabase Lokal
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout repositori
         uses: actions/checkout@v4
@@ -52,6 +52,9 @@ jobs:
 
       - name: Pasang dependensi
         run: npm ci
+
+      - name: Pasang browser Playwright (Chromium)
+        run: npx playwright install --with-deps chromium
 
       - name: Nyalakan Supabase lokal
         run: supabase start -x studio,imgproxy,logflare,vector,supavisor,realtime,storage-api,edge-runtime
@@ -91,7 +94,7 @@ jobs:
       - name: Build produksi Next.js
         run: NEXT_DIST_DIR=.next-build npm run build
 
-      - name: Jalankan dev server, uji keamanan, dan uji alur
+      - name: Jalankan dev server, uji keamanan, uji alur, dan E2E
         run: |
           PORT=3000 npm run dev > /tmp/jejak-dev.log 2>&1 &
           DEV_PID=$!
@@ -129,5 +132,12 @@ jobs:
 
           if ! npm run uji:alur; then
             cetak_diagnostik
+            exit 1
+          fi
+
+          if ! npm run uji:e2e:prod; then
+            cetak_diagnostik
+            echo "=== Log server E2E (60 baris terakhir) ==="
+            tail -n 60 .next-uji/server.log || true
             exit 1
           fi
