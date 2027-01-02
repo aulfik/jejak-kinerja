@@ -23,8 +23,18 @@ const artikel = (await getCollection("artikel", ({ data }) => !data.draf && data
   .sort((a, b) => b.data.tanggal.localeCompare(a.data.tanggal));
 ---
 <BaseLayout judul={`Tag: ${nama} · Blog Jejak Kinerja`} deskripsi={`Artikel dengan tag ${nama}.`} kanonis={`/tag/${slugTag(nama)}/`}>
-  <h1 style="margin:2rem 0 1rem; font-size:1.6rem">Tag: {nama}</h1>
-  <div style="display:grid; gap:.75rem">
-    {artikel.map((a) => <KartuArtikel artikel={a} />)}
-  </div>
+  <section class="halaman-daftar" aria-labelledby="judul-tag">
+    <header class="halaman-daftar__intro">
+      <p class="beranda__eyebrow">Topik</p>
+      <h1 id="judul-tag">{nama}</h1>
+      <p>{artikel.length} tulisan dengan topik ini.</p>
+    </header>
+    {artikel.length > 0 ? (
+      <div class="feed-cerita">
+        {artikel.map((a) => <KartuArtikel artikel={a} />)}
+      </div>
+    ) : (
+      <p class="empty-state">Belum ada tulisan dengan topik ini.</p>
+    )}
+  </section>
 </BaseLayout>

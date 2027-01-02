@@ -32,6 +32,16 @@ blog/
 └── deploy/Caddyfile.example
 ```
 
+## Tampilan editorial
+
+- `src/components/Kepala.astro` — masthead global (`<header class="masthead">`) dengan nav berlabel `Navigasi publikasi`: Latest, Produk, Si Mer, Dosen, Pengumuman, Tentang, dan CTA ke aplikasi utama (UTM `blog/nav`).
+- `src/components/KartuArtikel.astro` — baris cerita untuk feed; prop `unggulan` dipakai cerita utama beranda. Metadata menampilkan kategori, penulis, tanggal, dan estimasi waktu baca. Thumbnail hanya dirender bila frontmatter punya `gambar`; bila tidak ada, teks memakai lebar penuh (cerita unggulan memakai inisial `JK`).
+- `src/pages/index.astro` — susunan publikasi: intro + navigasi topik, cerita "Pilihan" (artikel `unggulan: true` terbaru; fallback artikel terbaru), lalu feed "Latest" tanpa menduplikasi cerita unggulan.
+- `src/pages/artikel/[...slug].astro` — kolom baca 700 px, byline + tanggal + waktu baca, hero opsional, prosa, sumber, CTA demo, dan artikel terkait.
+- `src/pages/{kategori,tag,tentang,404}.astro` — memakai pola daftar editorial yang sama; empty state tidak kosong.
+- `src/styles/global.css` — token warna/typography/radius, breakpoint `760px` dan `480px`, serta mode gelap `prefers-color-scheme: dark`. Warna kategori selalu berasal dari `WARNA_KATEGORI` (`src/konstanta.ts`).
+- Kontrak SEO dan routing tidak berubah: canonical, OpenGraph/Twitter, JSON-LD (`WebSite`, `Organization`, `BlogPosting`, `BreadcrumbList`), RSS, sitemap, `robots.txt`, `llms.txt`, dan pengecualian `draf: true` tetap sama. `tests/build.test.mjs` mengunci masthead, nonduplikasi cerita unggulan, dan metadata editorial.
+
 ## Format frontmatter artikel
 
 Setiap berkas `konten/artikel/<slug>.md` wajib memiliki frontmatter YAML:

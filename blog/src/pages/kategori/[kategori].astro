@@ -12,8 +12,17 @@ const artikel = (await getCollection("artikel", ({ data }) => !data.draf && data
   .sort((a, b) => b.data.tanggal.localeCompare(a.data.tanggal));
 ---
 <BaseLayout judul={`${LABEL_KATEGORI[kategori]} · Blog Jejak Kinerja`} deskripsi={`Daftar artikel kategori ${LABEL_KATEGORI[kategori]}.`} kanonis={`/kategori/${kategori}/`}>
-  <h1 style="margin:2rem 0 1rem; font-size:1.6rem">{LABEL_KATEGORI[kategori]}</h1>
-  <div style="display:grid; gap:.75rem">
-    {artikel.map((a) => <KartuArtikel artikel={a} />)}
-  </div>
+  <section class="halaman-daftar" aria-labelledby="judul-kategori">
+    <header class="halaman-daftar__intro">
+      <h1 id="judul-kategori">{LABEL_KATEGORI[kategori]}</h1>
+      <p>{artikel.length} tulisan dari publikasi Jejak Kinerja &amp; Si Mer.</p>
+    </header>
+    {artikel.length > 0 ? (
+      <div class="feed-cerita">
+        {artikel.map((a) => <KartuArtikel artikel={a} />)}
+      </div>
+    ) : (
+      <p class="empty-state">Belum ada tulisan di kategori ini.</p>
+    )}
+  </section>
 </BaseLayout>

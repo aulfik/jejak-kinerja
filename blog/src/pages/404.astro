@@ -6,13 +6,10 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   deskripsi="Halaman yang diminta tidak tersedia di Blog Jejak Kinerja."
   kanonis="/404.html"
 >
-  <section class="baca" style="padding:4rem 0">
-    <h1 style="font-size:1.8rem; margin:0 0 .5rem">Halaman tidak ditemukan</h1>
-    <p style="color:var(--tinta-redup); margin:0 0 1.25rem">
-      Artikel atau alamat yang Anda buka tidak tersedia atau sudah dipindahkan.
-    </p>
-    <a href="/" style="display:inline-block; background:var(--biru); color:#fff; text-decoration:none; padding:.5rem .9rem; border-radius:6px">
-      Kembali ke beranda
-    </a>
+  <section class="baca halaman-404" aria-labelledby="judul-404">
+    <p class="beranda__eyebrow">404 · Tidak ditemukan</p>
+    <h1 id="judul-404">Halaman tidak ditemukan</h1>
+    <p>Artikel atau alamat yang Anda buka tidak tersedia atau sudah dipindahkan.</p>
+    <a href="/">Kembali ke Latest</a>
   </section>
 </BaseLayout>
