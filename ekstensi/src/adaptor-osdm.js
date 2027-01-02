@@ -20,6 +20,7 @@
     tw: L.twDariHalaman(location.pathname + location.search),
     idx: 0,
     targetTanggal: null,
+    tanggalKalenderTerakhir: null,
     lewatiSudah: true,
     tab: L.tabDariHalaman(location.pathname + location.search) || "log",
     tabManual: false,
@@ -397,7 +398,12 @@
           return;
         }
         const aktifSekarang = logs()[keadaan.idx];
-        if (!aktifSekarang || aktifSekarang.tanggal !== tglFokus) {
+        // Ikuti tanggal kalender hanya saat tanggalnya berubah (mis. pengguna memilih tanggal lain di portal),
+        // bukan setiap refresh; agar pilihan log berikutnya sesudah ditandai tidak dikembalikan ke log sebelumnya.
+        const tanggalKalenderBerubah =
+          Boolean(tanggalKalender) && tanggalKalender !== keadaan.tanggalKalenderTerakhir;
+        if (tanggalKalender) keadaan.tanggalKalenderTerakhir = tanggalKalender;
+        if (!aktifSekarang || (tanggalKalenderBerubah && aktifSekarang.tanggal !== tanggalKalender)) {
           const i = L.indeksUntukTanggal(logs(), tglFokus);
           if (i !== -1) keadaan.idx = i;
         }
