@@ -2,6 +2,7 @@
 import type { CollectionEntry } from "astro:content";
 import { formatTanggal, waktuBaca } from "../lib/format";
 import LencanaKategori from "./LencanaKategori.astro";
+import LogoJejakKinerja from "./LogoJejakKinerja.astro";
 interface Props { artikel: CollectionEntry<"artikel">; unggulan?: boolean; }
 const { artikel, unggulan = false } = Astro.props;
 const d = artikel.data;
@@ -34,6 +35,8 @@ const kelas = unggulan
     />
   )}
   {unggulan && !d.gambar && (
-    <div class="cerita-utama__image cerita-utama__image--placeholder" aria-hidden="true">JK</div>
+    <div class="cerita-utama__image cerita-utama__image--placeholder" aria-hidden="true">
+      <LogoJejakKinerja kelas="cerita-utama__logo" />
+    </div>
   )}
 </article>

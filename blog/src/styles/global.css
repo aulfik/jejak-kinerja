@@ -34,7 +34,9 @@ a:hover { color: var(--tautan-gelap); }
 .masthead { border-bottom: 1px solid var(--garis); background: var(--latar); }
 .masthead__inner { min-height: 86px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 2rem; padding-block: 0.85rem; }
 .masthead__brand { display: inline-flex; align-items: center; gap: 0.7rem; color: var(--tinta); text-decoration: none; min-width: 0; }
-.masthead__mark { display: grid; place-items: center; width: 38px; height: 38px; flex: 0 0 38px; border-radius: var(--radius); color: #fff; background: var(--biru); font-size: 0.85rem; font-weight: 750; }
+.logo-jk { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; border-radius: 10px; color: #fff; background: #2563eb; }
+.logo-jk__ikon { display: block; width: 62%; height: 62%; }
+.masthead__mark { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; flex: 0 0 38px; border-radius: 10px; color: #fff; background: #2563eb; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08); }
 .masthead__identity { display: grid; gap: 0.08rem; line-height: 1.2; }
 .masthead__identity strong { font-size: 1.13rem; }
 .masthead__identity > span { color: var(--tinta-redup); font-size: 0.76rem; }
@@ -75,7 +77,8 @@ a:hover { color: var(--tautan-gelap); }
 .cerita-utama .cerita__title { max-width: 650px; margin-top: 0.7rem; font-size: 1.9rem; line-height: 1.14; }
 .cerita-utama .cerita__summary { font-size: 0.98rem; }
 .cerita-utama__image { width: 100%; height: 100%; min-height: 220px; max-height: 300px; object-fit: cover; border-radius: var(--radius); background: var(--latar-lembut); }
-.cerita-utama__image--placeholder { display: grid; place-items: center; color: var(--biru); background: #e8f1f9; font-size: 1.25rem; font-weight: 750; }
+.cerita-utama__image--placeholder { display: grid; place-items: center; background: #e8f1f9; }
+.cerita-utama__logo { width: 72px; height: 72px; border-radius: 18px; box-shadow: 0 6px 18px rgba(37, 99, 235, 0.18); }
 
 .halaman-daftar { padding-top: 2rem; padding-bottom: 4rem; }
 .halaman-daftar__intro { padding-bottom: 1rem; border-bottom: 1px solid var(--garis); }
@@ -161,5 +164,5 @@ a:hover { color: var(--tautan-gelap); }
 
 @media (prefers-color-scheme: dark) {
   :root { --latar: #171b1a; --latar-lembut: #222826; --tinta: #edf0ee; --tinta-redup: #aeb8b3; --garis: rgba(237, 240, 238, 0.15); --tautan: #7ab8f0; --tautan-gelap: #a8cff5; color-scheme: dark; }
-  .cerita-utama__image--placeholder { color: #b9d9f5; background: #223546; }
+  .cerita-utama__image--placeholder { background: #223546; }
 }

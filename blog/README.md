@@ -23,7 +23,7 @@ blog/
 │   │   └── opsi-analitik.ts # buatOpsiPostHog (dites node:test)
 │   ├── scripts/analitik.ts # memuat posthog-js hanya bila PUBLIC_POSTHOG_KEY terisi
 │   ├── layouts/BaseLayout.astro
-│   ├── components/          # Kepala, Kaki, KartuArtikel, LencanaKategori
+│   ├── components/          # Kepala, Kaki, KartuArtikel, LencanaKategori, LogoJejakKinerja
 │   ├── pages/               # index, artikel/[...slug], kategori/[kategori], tag/[tag], tentang, 404
 │   │                          # rss.xml.ts, robots.txt.ts, llms.txt.ts
 │   └── styles/global.css
@@ -34,13 +34,14 @@ blog/
 
 ## Tampilan editorial
 
-- `src/components/Kepala.astro` — masthead global (`<header class="masthead">`) dengan nav berlabel `Navigasi publikasi`: Latest, Produk, Si Mer, Dosen, Pengumuman, Tentang, dan CTA ke aplikasi utama (UTM `blog/nav`).
-- `src/components/KartuArtikel.astro` — baris cerita untuk feed; prop `unggulan` dipakai cerita utama beranda. Metadata menampilkan kategori, penulis, tanggal, dan estimasi waktu baca. Thumbnail hanya dirender bila frontmatter punya `gambar`; bila tidak ada, teks memakai lebar penuh (cerita unggulan memakai inisial `JK`).
+- `src/components/LogoJejakKinerja.astro` — ikon logo resmi (kotak `#2563eb` dengan ikon clipboard dan centang putih) yang mengikuti `src/components/logo.tsx` di aplikasi utama; `public/favicon.svg` adalah salinan `src/app/icon.svg`.
+- `src/components/Kepala.astro` — masthead global (`<header class="masthead">`) dengan `LogoJejakKinerja` serta nav berlabel `Navigasi publikasi`: Latest, Produk, Si Mer, Dosen, Pengumuman, Tentang, dan CTA ke aplikasi utama (UTM `blog/nav`).
+- `src/components/KartuArtikel.astro` — baris cerita untuk feed; prop `unggulan` dipakai cerita utama beranda. Metadata menampilkan kategori, penulis, tanggal, dan estimasi waktu baca. Thumbnail hanya dirender bila frontmatter punya `gambar`; bila tidak ada, teks memakai lebar penuh (cerita unggulan menampilkan ikon `LogoJejakKinerja`).
 - `src/pages/index.astro` — susunan publikasi: intro + navigasi topik, cerita "Pilihan" (artikel `unggulan: true` terbaru; fallback artikel terbaru), lalu feed "Latest" tanpa menduplikasi cerita unggulan.
 - `src/pages/artikel/[...slug].astro` — kolom baca 700 px, byline + tanggal + waktu baca, hero opsional, prosa, sumber, CTA demo, dan artikel terkait.
 - `src/pages/{kategori,tag,tentang,404}.astro` — memakai pola daftar editorial yang sama; empty state tidak kosong.
 - `src/styles/global.css` — token warna/typography/radius, breakpoint `760px` dan `480px`, serta mode gelap `prefers-color-scheme: dark`. Warna kategori selalu berasal dari `WARNA_KATEGORI` (`src/konstanta.ts`).
-- Kontrak SEO dan routing tidak berubah: canonical, OpenGraph/Twitter, JSON-LD (`WebSite`, `Organization`, `BlogPosting`, `BreadcrumbList`), RSS, sitemap, `robots.txt`, `llms.txt`, dan pengecualian `draf: true` tetap sama. `tests/build.test.mjs` mengunci masthead, nonduplikasi cerita unggulan, dan metadata editorial.
+- Kontrak SEO dan routing tidak berubah: canonical, OpenGraph/Twitter, JSON-LD (`WebSite`, `Organization`, `BlogPosting`, `BreadcrumbList`), RSS, sitemap, `robots.txt`, `llms.txt`, dan pengecualian `draf: true` tetap sama. `tests/build.test.mjs` mengunci masthead, ikon logo dan favicon resmi, nonduplikasi cerita unggulan, dan metadata editorial.
 
 ## Format frontmatter artikel
 

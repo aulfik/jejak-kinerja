@@ -15,6 +15,7 @@ test("dist/ memuat berkas inti SEO, RSS, dan halaman 404 setelah build", () => {
     "robots.txt",
     "llms.txt",
     "sitemap-index.xml",
+    "favicon.svg",
   ]) {
     assert.ok(existsSync(path.join(DIST, berkas)), `berkas hilang di dist/: ${berkas}`);
   }
@@ -59,5 +60,35 @@ test("artikel terbit masuk dist/ dengan JSON-LD BlogPosting, artikel draf dikecu
       const html = readFileSync(htmlPath, "utf8");
       assert.match(html, /"@type":"BlogPosting"/);
     }
+  }
+});
+
+test("masthead, placeholder unggulan, dan favicon memakai ikon logo resmi Jejak Kinerja", () => {
+  const html = readFileSync(path.join(DIST, "index.html"), "utf8");
+  const mastheadLogo = html.match(/<span class="[^"]*\bmasthead__mark\b[^"]*"[^>]*>([\s\S]*?)<\/span>/);
+  assert.ok(mastheadLogo, "elemen logo masthead__mark tidak ditemukan");
+  assert.match(mastheadLogo[1], /<svg\b[^>]*viewBox="0 0 24 24"/);
+  assert.match(mastheadLogo[1], /aria-hidden="true"/);
+  assert.match(mastheadLogo[1], /focusable="false"/);
+  assert.match(mastheadLogo[1], /M8\.5 14\.5l2 2 4\.5-4\.5/);
+  assert.equal(html.includes(">JK<"), false, "monogram teks JK tidak boleh lagi muncul di beranda");
+
+  const placeholder = html.match(/<div class="[^"]*\bcerita-utama__image--placeholder\b[^"]*"[^>]*>([\s\S]*?)<\/div>/);
+  assert.ok(placeholder, "placeholder cerita unggulan tidak ditemukan");
+  assert.match(placeholder[1], /\bcerita-utama__logo\b/);
+  assert.match(placeholder[1], /<svg\b[^>]*viewBox="0 0 24 24"/);
+  assert.equal(placeholder[1].includes("JK"), false, "placeholder cerita unggulan tidak boleh memuat teks JK");
+
+  const faviconDistPath = path.join(DIST, "favicon.svg");
+  assert.ok(existsSync(faviconDistPath), "dist/favicon.svg tidak ditemukan");
+  const faviconDist = readFileSync(faviconDistPath, "utf8");
+  assert.match(faviconDist, /#2563eb/);
+  assert.match(faviconDist, /M12 18\.5l2\.5 2\.5 5\.5-5\.5/);
+  assert.equal(faviconDist.includes("JK"), false, "favicon tidak boleh memuat teks JK");
+
+  const appIconPath = path.resolve(import.meta.dirname, "..", "..", "src", "app", "icon.svg");
+  if (existsSync(appIconPath)) {
+    const appIcon = readFileSync(appIconPath, "utf8");
+    assert.equal(faviconDist.trim(), appIcon.trim(), "dist/favicon.svg harus sama dengan src/app/icon.svg");
   }
 });
